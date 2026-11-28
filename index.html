@@ -183,7 +183,7 @@ function waitProfile(){if(currentProfile&&auth&&auth.currentUser)return Promise.
 function flushWaiters(p){const w=waiters;waiters=[];w.forEach(x=>x.res(p))}
 function rejectWaiters(e){if(waiters.length)needsReload=true;const w=waiters;waiters=[];w.forEach(x=>x.rej(e))}
 let pendingUnsub=null,pendingInit=false,pendingPrev=0;
-function pendingToast(n){const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:130px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
+function pendingToast(n){const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:190px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
 function watchPending(on){
  if(pendingUnsub){try{pendingUnsub()}catch(_){}pendingUnsub=null}
  const base='إدارة المستخدمين والصلاحيات';adminBtn.textContent=base;adminBtn.style.background='';
@@ -610,7 +610,134 @@ async function download(route,filename){
   throw Error('هذا النوع من التنزيل غير متاح بعد (المرفقات تتطلب Firebase Storage).');
 }
 
-window.IRSHAD_DATA={api,download,seed,grantsFor};
+
+
+/* ---------- استيراد محاضر المجالس السابقة من Word ---------- */
+const AR_DIG='٠١٢٣٤٥٦٧٨٩';
+const normDigits=s=>String(s||'').replace(/[٠-٩]/g,d=>AR_DIG.indexOf(d)).replace(/[\u200e\u200f\u00a0]/g,' ');
+const p2=n=>String(n).padStart(2,'0');
+const MONTHS={'يناير':1,'فبراير':2,'مارس':3,'أبريل':4,'ابريل':4,'مايو':5,'يونيو':6,'يوليو':7,'أغسطس':8,'اغسطس':8,'سبتمبر':9,'أكتوبر':10,'اكتوبر':10,'نوفمبر':11,'ديسمبر':12};
+function findDate(t){
+  let m=t.match(/(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})/);if(m)return m[1]+'-'+p2(m[2])+'-'+p2(m[3]);
+  m=t.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);if(m)return m[3]+'-'+p2(m[2])+'-'+p2(m[1]);
+  m=t.match(new RegExp('(\\d{1,2})\\s+('+Object.keys(MONTHS).join('|')+')\\s+(\\d{4})'));if(m)return m[3]+'-'+p2(MONTHS[m[2]])+'-'+p2(m[1]);
+  return '';
+}
+const ORD='الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|الحادي عشر|الثاني عشر|الثالث عشر|الرابع عشر|الخامس عشر';
+function parseCouncil(rawText,fileName){
+  const text=normDigits(rawText).replace(/\r/g,'');
+  const head=text.slice(0,1800);
+  let number='';
+  let m=head.match(/(?:مجلس|جلسة)[^\n\d]{0,70}?(?:رقم)?\s*[\(\[]?\s*(\d{1,4})/);
+  if(m)number=m[1];
+  if(!number){m=normDigits(fileName).match(/(\d{1,4})/);if(m)number=m[1]}
+  const date=findDate(head)||findDate(text);
+  let chair='';
+  m=text.match(/برئاسة\s*[:：]?\s*([^\n،,؛;]{3,70})/)||text.match(/رئيس\s+المجلس\s*[:：]\s*([^\n]{3,70})/);
+  if(m)chair=m[1].replace(/\s+و?(?:بحضور|وبحضور).*$/,'').trim();
+  let attendees='';
+  const stop='(?=\\n\\s*\\n|الاعتذار|اعتذر|جدول الأعمال|جدول الاعمال|الموضوعات|الموضوع\\s)';
+  m=text.match(new RegExp('(?:^|[\\s،])(?:بحضور|وبحضور|الحضور|حضر)\\s*[:：]\\s*([\\s\\S]{1,700}?)'+stop))||text.match(new RegExp('(?:^|[\\s،])(?:وبحضور|بحضور|الحضور)\\s+([\\s\\S]{1,700}?)'+stop));
+  if(m)attendees=m[1].replace(/\s*\n\s*/g,'، ').replace(/\s{2,}/g,' ').trim().slice(0,700);
+  // البنود
+  const re=new RegExp('^[ \\t]*(?:الموضوع|البند)\\s*(?:رقم)?\\s*(?:\\(?\\d{1,3}\\)?|'+ORD+')\\s*[:：\\-–.]*','gm');
+  let marks=[...text.matchAll(re)];
+  if(marks.length<1){const re2=/^[ \t]*(\d{1,2})\s*[-–.)]\s*(?=\S)/gm;const alt=[...text.matchAll(re2)];if(alt.length>=2)marks=alt}
+  const items=[];
+  marks.forEach((mk,i)=>{
+    const start=mk.index+mk[0].length, end=i+1<marks.length?marks[i+1].index:text.length;
+    const chunk=text.slice(start,end).trim();if(!chunk)return;
+    const lines=chunk.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    const title=(lines[0]||'').slice(0,200);
+    const body=lines.slice(1).join('\n');
+    let decision='';const dm=chunk.match(/(?:القرار|قرر المجلس|وافق المجلس|يوصي المجلس|رأى المجلس)\s*[:：\-–]?\s*([\s\S]*)$/);
+    if(dm)decision=dm[0].trim().slice(0,1500);
+    const details=(decision?body.replace(decision,''):body).trim().slice(0,3000);
+    items.push({title,details,decision,vote:/وافق|موافقة|بالإجماع/.test(decision)?'موافقة':''});
+  });
+  return {number,date,chair,attendees,items,minutes:text.trim().slice(0,200000)};
+}
+async function mammothText(file){
+  if(!/\.docx$/i.test(file.name))throw Error('الصيغة غير مدعومة (.doc القديم): افتح الملف في Word واحفظه بصيغة .docx ثم أعد رفعه');
+  if(!window.mammoth)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
+  const r=await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return r.value||'';
+}
+async function saveCouncils(parsed){
+  const existing=new Set((await modRecords('councils')).map(r=>String((r.data||{}).number||'')));
+  const ops=[];let nc=0,na=0,nd=0,skipped=[];
+  const t=now();
+  parsed.forEach(p=>{
+    if(!p.include)return;
+    if(p.number&&existing.has(String(p.number))){skipped.push(p.number);return}
+    const cid=uuid();
+    const base={created_by:uid(),created_at:t,updated_at:t,version:1,archived:false,imported:true};
+    ops.push([cid,{...base,module:'councils',title:'مجلس قسم الإرشاد السياحي رقم ('+(p.number||'؟')+')',status:'مسودة',parent_id:null,
+      data:clean({number:String(p.number||''),date:p.date||'',chair:p.chair||'',attendees:p.attendees||'',source_status:'منعقد',minutes:p.minutes,source_file:p.name,notes:'مستورد من ملف Word ('+p.name+')؛ يتطلب مراجعة بشرية ولا يمثل اعتمادًا إلكترونيًا أو محضرًا موقعًا.'})}]);nc++;
+    p.items.forEach(it=>{
+      const aid=uuid();
+      ops.push([aid,{...base,module:'agenda',title:it.title||'بند بدون عنوان',status:'مسودة',parent_id:cid,data:clean({details:it.details,decision:it.decision,source_vote:it.vote,source:'ملف Word: '+p.name})}]);na++;
+      if(it.decision){
+        ops.push([uuid(),{...base,module:'decisions',title:it.title||'قرار',status:'مقترح',parent_id:cid,data:clean({text:it.decision,source_agenda_id:aid,source:'ملف Word؛ موافقة المصدر لا تعادل اعتمادًا إلكترونيًا'})}]);nd++;
+      }
+    });
+  });
+  for(let i=0;i<ops.length;i+=400){
+    const b=db().batch();ops.slice(i,i+400).forEach(([id,doc])=>b.set(RC().doc(id),doc));await b.commit();
+  }
+  await audit('import.councils','irshad_records',{councils:nc,agenda:na,decisions:nd});
+  return {nc,na,nd,skipped};
+}
+function openCouncilImport(){
+  if(!can('councils','create')){alert('ليست لديك صلاحية إضافة مجالس.');return}
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;z-index:2147481500;background:#07172bcc;display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:inherit';
+  ov.innerHTML='<div style="background:#fff;color:#102b55;border-radius:18px;max-width:880px;width:100%;max-height:92vh;overflow:auto;padding:20px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">استيراد محاضر المجالس السابقة من Word</h3><button id="ciClose" style="border:0;background:#eef2f7;border-radius:10px;padding:8px 12px;cursor:pointer">إغلاق</button></div><p style="color:#5b6b82;line-height:1.8;font-size:13px">اختر ملفات <b>.docx</b> (يمكن عدة ملفات). يستخرج النظام رقم المجلس وتاريخه ورئيسه وبنوده وقراراته، ويحفظها كمجلس بحالة «مسودة» تظهر في «مجالس القسم» بنفس شكل المجلس رقم (71). راجع البيانات قبل الحفظ؛ التحليل آلي وقد يخطئ. الملف الأصلي نفسه لا يُرفع (المرفقات غير مفعّلة)، ويُحفظ نصه كاملًا في حقل المحضر.</p><input type="file" id="ciFiles" accept=".docx" multiple style="margin:6px 0 12px"><div id="ciList"></div><div id="ciMsg" style="margin:10px 0;font-weight:700"></div><button id="ciSave" style="display:none;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 18px;cursor:pointer;font-weight:800">حفظ المحدد في Firestore</button></div>';
+  document.body.append(ov);
+  const $=s=>ov.querySelector(s);let parsed=[];
+  $('#ciClose').onclick=()=>ov.remove();
+  const inp='style="width:100%;border:1px solid #cdd6e3;border-radius:8px;padding:6px"';
+  function render(){
+    $('#ciList').innerHTML='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="background:#f1f4f8"><th>✓</th><th>الملف</th><th>الرقم</th><th>التاريخ</th><th>الرئيس</th><th>البنود</th><th>ملاحظة</th></tr>'+parsed.map((p,i)=>`<tr style="border-top:1px solid #e3e8f0"><td><input type="checkbox" data-i="${i}" data-k="include" ${p.include?'checked':''} ${p.err?'disabled':''}></td><td>${esc(p.name)}</td><td>${p.err?'':`<input ${inp} data-i="${i}" data-k="number" value="${esc(p.number)}" size="4">`}</td><td>${p.err?'':`<input ${inp} data-i="${i}" data-k="date" value="${esc(p.date)}" placeholder="YYYY-MM-DD">`}</td><td>${p.err?'':`<input ${inp} data-i="${i}" data-k="chair" value="${esc(p.chair)}">`}</td><td>${p.err?'':p.items.length}</td><td style="color:${p.err?'#a22d26':'#5b6b82'}">${esc(p.err||p.note||'')}</td></tr>`).join('')+'</table></div>';
+    $('#ciList').querySelectorAll('input[data-k]').forEach(el=>el.onchange=()=>{const p=parsed[+el.dataset.i];p[el.dataset.k]=el.type==='checkbox'?el.checked:el.value});
+    $('#ciSave').style.display=parsed.some(p=>!p.err)?'inline-block':'none';
+  }
+  $('#ciFiles').onchange=async e=>{
+    parsed=[];$('#ciMsg').textContent='جارٍ قراءة الملفات...';
+    let ex=new Set();try{ex=new Set((await modRecords('councils')).map(r=>String((r.data||{}).number||'')))}catch(_){}
+    for(const f of e.target.files){
+      try{const p=parseCouncil(await mammothText(f),f.name);p.name=f.name;p.include=true;
+        if(p.number&&ex.has(String(p.number))){p.include=false;p.note='المجلس رقم '+p.number+' موجود بالفعل؛ لن يُكرر (غيّر الرقم لتحفظه).'}
+        else if(!p.items.length)p.note='لم تُكتشف بنود؛ سيُحفظ المحضر كاملًا في حقل المحضر.';
+        parsed.push(p)}
+      catch(er){parsed.push({name:f.name,err:er.message,include:false,items:[]})}
+    }
+    $('#ciMsg').textContent='';render();
+  };
+  $('#ciSave').onclick=async()=>{
+    try{
+      const sel=parsed.filter(p=>p.include&&!p.err);
+      if(!sel.length){$('#ciMsg').textContent='لم تحدد أي ملف.';return}
+      $('#ciMsg').textContent='جارٍ الحفظ...';
+      const r=await saveCouncils(parsed);
+      $('#ciMsg').style.color='#1b7a3d';
+      $('#ciMsg').textContent='تم حفظ '+r.nc+' مجلس و'+r.na+' بندًا و'+r.nd+' قرارًا.'+(r.skipped.length?' تم تخطي أرقام موجودة: '+r.skipped.join('، '):'')+' سيُعاد تحميل الصفحة...';
+      setTimeout(()=>location.reload(),1800);
+    }catch(er){$('#ciMsg').style.color='#a22d26';$('#ciMsg').textContent=friendly(er)}
+  };
+}
+(function addImportButton(){
+  const iv=setInterval(()=>{
+    if(!A.getProfile()||!window.IRSHAD_CAN)return;
+    clearInterval(iv);
+    if(!can('councils','create'))return;
+    const b=document.createElement('button');b.textContent='⬆ استيراد مجالس من Word';
+    b.style.cssText='position:fixed;bottom:134px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:11px 16px;cursor:pointer;box-shadow:0 8px 24px #0003;font-family:inherit;font-weight:700';
+    b.onclick=openCouncilImport;document.body.append(b);
+  },1000);
+})();
+
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport};
 })();
 
 </script>
