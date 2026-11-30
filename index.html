@@ -291,8 +291,18 @@ const byCreated=(a,b)=>String(a.created_at)<String(b.created_at)?-1:1;
 const RC=()=>db().collection('irshad_records');
 
 /* ---------- رسائل أخطاء مفهومة ---------- */
+const AUTHERR={
+ 'auth/email-already-in-use':'هذا البريد مسجّل بالفعل في Firebase Authentication (غالبًا من محاولة تسجيل سابقة). احذف الحساب من Firebase ← Authentication ← Users ثم أعد إنشاءه من هنا.',
+ 'auth/invalid-email':'صيغة البريد الإلكتروني غير صحيحة.',
+ 'auth/weak-password':'كلمة المرور ضعيفة (8 أحرف على الأقل).',
+ 'auth/operation-not-allowed':'تسجيل البريد وكلمة المرور غير مفعّل: فعّله من Firebase ← Authentication ← Sign-in method ← Email/Password.',
+ 'auth/admin-restricted-operation':'إنشاء الحسابات معطّل في إعدادات Firebase (Enable create). فعّله من Authentication ← Settings ← User actions.',
+ 'auth/network-request-failed':'تعذر الاتصال بخدمة Firebase Authentication — تحقق من الإنترنت ومن النطاقات المصرّح بها (Authorized domains).',
+ 'auth/too-many-requests':'محاولات كثيرة، انتظر قليلًا ثم أعد المحاولة.'
+};
 function friendly(e){
   const c=(e&&e.code)||'', m=(e&&e.message)||String(e);
+  if(AUTHERR[c])return AUTHERR[c];
   if(c==='permission-denied'||/insufficient permissions/i.test(m))return 'رفضت قواعد Firestore العملية (permission-denied). انشر ملف firestore.rules المرفق من Firebase Console ← Firestore Database ← Rules، وتأكد أن مستند حسابك في irshad_users حالته approved.';
   if(c==='failed-precondition'||/requires an index/i.test(m))return 'Firestore يطلب إنشاء فهرس (Index) لهذا الاستعلام: '+m;
   if(c==='unavailable'||/offline/i.test(m))return 'تعذر الوصول إلى Firestore — تحقق من الاتصال بالإنترنت.';
