@@ -188,7 +188,7 @@ function waitProfile(){if(currentProfile&&auth&&auth.currentUser)return Promise.
 function flushWaiters(p){const w=waiters;waiters=[];w.forEach(x=>x.res(p))}
 function rejectWaiters(e){if(waiters.length)needsReload=true;const w=waiters;waiters=[];w.forEach(x=>x.rej(e))}
 let pendingUnsub=null,pendingInit=false,pendingPrev=0;
-function pendingToast(n){const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:310px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
+function pendingToast(n){try{window.IRSHAD_NOTIFY&&window.IRSHAD_NOTIFY('طلب حساب جديد','وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n,'irshad-pending')}catch(_){}const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:310px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
 function watchPending(on){
  if(pendingUnsub){try{pendingUnsub()}catch(_){}pendingUnsub=null}
  const base='إدارة المستخدمين والصلاحيات';adminBtn.textContent=base;adminBtn.style.background='';
@@ -886,12 +886,20 @@ async function tMinutes(body){
 async function tRemind(body){
   const all=await collectReminders();
   const canAdd=can('events','create');
-  body.innerHTML=`<div>نطاق العرض: <select id="rW"><option value="7">7 أيام</option><option value="30" selected>30 يومًا</option><option value="90">90 يومًا</option><option value="9999">الكل</option></select></div><div id="rL"></div>${canAdd?`<hr><b>إضافة تذكير جديد</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:6px"><input id="rT" placeholder="العنوان"><input id="rD" type="date"><select id="rK"><option>اجتماع</option><option>مجلس</option><option>تسجيل رسالة علمية</option><option>أخرى</option></select><input id="rX" placeholder="تفاصيل (اختياري)"></div><button class="bt pr" id="rA" style="margin-top:8px">إضافة</button> <span id="rM"></span>`:''}<p class="mu">تُجمع التذكيرات تلقائيًا من: تواريخ المجالس، نهاية مدد تسجيل الرسائل، مواعيد القرارات والطلبات، وما تضيفه هنا. الإشعارات الفورية خارج الصفحة تحتاج Firebase Cloud Messaging (مرحلة لاحقة).</p>`;
+  body.innerHTML=`<div>نطاق العرض: <select id="rW"><option value="7">7 أيام</option><option value="30" selected>30 يومًا</option><option value="90">90 يومًا</option><option value="9999">الكل</option></select></div><div id="rN" style="margin:8px 0"></div><div id="rL"></div>${canAdd?`<hr><b>إضافة تذكير جديد</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:6px"><input id="rT" placeholder="العنوان"><input id="rD" type="date"><select id="rK"><option>اجتماع</option><option>مجلس</option><option>تسجيل رسالة علمية</option><option>أخرى</option></select><input id="rX" placeholder="تفاصيل (اختياري)"></div><button class="bt pr" id="rA" style="margin-top:8px">إضافة</button> <span id="rM"></span>`:''}<p class="mu">تُجمع التذكيرات تلقائيًا من: تواريخ المجالس، نهاية مدد تسجيل الرسائل، مواعيد القرارات والطلبات، وما تضيفه هنا. الإشعارات الفورية خارج الصفحة تحتاج Firebase Cloud Messaging (مرحلة لاحقة).</p>`;
   const draw=()=>{
     const w=+body.querySelector('#rW').value, l=all.filter(x=>x.days<=w);
     body.querySelector('#rL').innerHTML=l.length?'<table><tr><th>الموعد</th><th>النوع</th><th>البند</th><th>المتبقي</th></tr>'+l.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.kind)}</td><td>${esc(x.title)}${x.extra?'<div class="mu">'+esc(x.extra)+'</div>':''}</td><td class="${x.days<0?'rd':x.days<=7?'rd':''}">${dayTxt(x.days)}</td></tr>`).join('')+'</table>':'<p class="mu">لا توجد تذكيرات في هذا النطاق.</p>';
   };
   body.querySelector('#rW').onchange=draw;draw();
+  const nbox=body.querySelector('#rN');
+  const drawN=()=>{
+    if(!('Notification' in window)){nbox.innerHTML='<span class="mu">هذا المتصفح لا يدعم الإشعارات.</span>';return}
+    const p=Notification.permission;
+    nbox.innerHTML=p==='granted'?'<span class="gn">إشعارات الجهاز مفعّلة ✓</span> <button class="bt" id="rTest">إشعار تجريبي</button>':p==='denied'?'<span class="rd">الإشعارات محجوبة من إعدادات المتصفح لهذا الموقع (أيقونة القفل بجانب الرابط ← الإشعارات ← سماح).</span>':'<button class="bt pr" id="rEn">🔔 تفعيل إشعارات الجهاز</button> <span class="mu">تظهر التذكيرات القريبة وطلبات الحسابات الجديدة كإشعار على جهازك.</span>';
+    const en=nbox.querySelector('#rEn');if(en)en.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}drawN();checkAndNotify()};
+    const ts_=nbox.querySelector('#rTest');if(ts_)ts_.onclick=()=>notifyNow('قسم الإرشاد السياحي','هذا إشعار تجريبي — الإشعارات تعمل.','irshad-test');
+  };drawN();
   const a=body.querySelector('#rA');
   if(a)a.onclick=async()=>{
     const t=body.querySelector('#rT').value.trim(),d=body.querySelector('#rD').value;
@@ -925,6 +933,30 @@ async function tLetters(body){
   };
   body.querySelector('#lD').onclick=()=>{body.querySelector('#lR').value=DEF_ROUTES};
 }
+
+/* ---- إشعارات المتصفح (تعمل والصفحة أو التطبيق مفتوح أو في الخلفية) ---- */
+function notifyNow(title,body,tag){
+  try{
+    if(!('Notification' in window)||Notification.permission!=='granted')return;
+    const opt={body,icon:'icon-192.png',badge:'icon-192.png',dir:'rtl',lang:'ar',tag:tag||'irshad'};
+    if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(r=>r.showNotification(title,opt)).catch(()=>{try{new Notification(title,opt)}catch(_){}});
+    else new Notification(title,opt);
+  }catch(e){}
+}
+window.IRSHAD_NOTIFY=notifyNow;
+async function checkAndNotify(){
+  try{
+    if(!('Notification' in window)||Notification.permission!=='granted')return 0;
+    const list=(await collectReminders()).filter(x=>x.days<=3);
+    const key='irshad_notified_'+now().slice(0,10);let seen=[];
+    try{seen=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){}
+    const id=x=>x.kind+'|'+x.title+'|'+x.date, fresh=list.filter(x=>!seen.includes(id(x)));
+    if(!fresh.length)return 0;
+    notifyNow('تذكيرات قسم الإرشاد السياحي',fresh.slice(0,4).map(x=>x.kind+': '+x.title+' ('+dayTxt(x.days)+')').join('\n')+(fresh.length>4?'\n+'+(fresh.length-4)+' أخرى':''),'irshad-reminders');
+    try{localStorage.setItem(key,JSON.stringify([...seen,...fresh.map(id)]))}catch(e){}
+    return fresh.length;
+  }catch(e){return 0}
+}
 (function addToolsButton(){
   const iv=setInterval(async()=>{
     if(!A.getProfile()||!window.IRSHAD_CAN)return;
@@ -939,10 +971,11 @@ async function tLetters(body){
         t.style.cssText='position:fixed;bottom:250px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
         t.onclick=()=>{t.remove();openTools('remind')};document.body.append(t);setTimeout(()=>t.remove(),9000)}
     }catch(e){}
+    checkAndNotify();setInterval(checkAndNotify,30*60e3);
   },1000);
 })();
 
-window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
 </script>
