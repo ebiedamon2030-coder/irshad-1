@@ -124,21 +124,30 @@ service cloud.firestore {
     }
 
     // ---------- سجلات النظام (كل الوحدات) ----------
+    // الطلبات الإدارية: يقرؤها صاحبها ومن يملك صلاحية اعتماد الطلبات فقط
+    function canReadRecord(r) {
+      return r.module == 'requests'
+        ? (can('requests', 'approve') || (isApproved() && r.created_by == request.auth.uid))
+        : can(r.module, 'view');
+    }
+    function requestAccessOk(r) {
+      return r.module != 'requests' || can('requests', 'approve') || r.created_by == request.auth.uid;
+    }
     match /irshad_records/{rid} {
-      allow read: if can(resource.data.module, 'view');
+      allow read: if canReadRecord(resource.data);
       allow create: if can(request.resource.data.module, 'create')
-        && request.resource.data.created_by == request.auth.uid;
-      allow update: if request.resource.data.module == resource.data.module && (
-        // تعديل بيانات فقط
+        && request.resource.data.created_by == request.auth.uid
+        && (request.resource.data.status in ['مسودة', 'مقترح', 'محال']
+            || can(request.resource.data.module, 'approve'));
+      allow update: if requestAccessOk(resource.data)
+        && request.resource.data.module == resource.data.module && (
         (request.resource.data.status == resource.data.status
           && request.resource.data.archived == resource.data.archived
           && can(resource.data.module, 'edit'))
-        // انتقال حالة: الاعتماد/الإصدار يحتاج approve
         || (request.resource.data.status != resource.data.status
           && (can(resource.data.module, 'approve')
             || (can(resource.data.module, 'edit')
               && !(request.resource.data.status in ['معتمد', 'صادر', 'مؤرشف']))))
-        // أرشفة/استعادة
         || (request.resource.data.archived != resource.data.archived
           && can(resource.data.module, 'archive'))
       );
@@ -370,6 +379,10 @@ async function audit(action,target,details){
 
 /* ---------- السجلات ---------- */
 async function modRecords(m){
+  if(m==='requests'&&!can('requests','approve')){
+    const s=await RC().where('module','==','requests').where('created_by','==',uid()).get();
+    return s.docs.map(d=>({...d.data(),id:d.id}));
+  }
   if(!can(m,'view'))return [];
   const s=await RC().where('module','==',m).get();
   return s.docs.map(d=>({...d.data(),id:d.id}));
@@ -394,6 +407,7 @@ async function createRecord(mod,w){
   const rec={module:mod,title:String(w.title||'').trim(),status:w.status||'مسودة',data:clean(w.data||{}),parent_id:w.parent_id||null,created_by:uid(),created_at:t,updated_at:t,version:1,archived:false};
   await RC().doc(id).set(rec);
   await audit('create',id,{module:mod,title:rec.title});
+  if(mod==='councils')setTimeout(()=>{syncRequests().then(announceSync).catch(()=>{})},500);
   return {...rec,id};
 }
 async function mutate(id,expectVersion,fn){
@@ -909,7 +923,7 @@ function openTools(start){
   injectToolsCss();
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
-  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
+  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
   ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb">'+TABS.map(x=>'<button data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><div id="tBody">جارٍ التحميل...</div></div>';
   document.body.append(ov);
   const body=ov.querySelector('#tBody');
@@ -917,7 +931,7 @@ function openTools(start){
   const show=async t=>{
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     body.textContent='جارٍ التحميل...';
-    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,profile:tProfile,members:tMembers,backup:tBackup,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
+    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,profile:tProfile,members:tMembers,backup:tBackup,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
   ov.querySelectorAll('.tb button').forEach(b=>b.onclick=()=>show(b.dataset.t));
   show(TABS.some(x=>x[0]===start)?start:TABS[0][0]);
@@ -988,7 +1002,7 @@ async function tLetters(body){
 
 
 /* ======== الملف الشخصي + بيانات الأعضاء + النسخ الاحتياطي + دليل الاستخدام ======== */
-const GUIDE_HTML="<div class=\"gd\">\n<h2>1) ما هو نظام «إرشاد»؟</h2>\n<p>نظام إلكتروني لإدارة شؤون قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر: المجالس والقرارات والخطابات والطلبات وبيانات الأعضاء. تُنشأ الحسابات بواسطة مدير النظام فقط.</p>\n\n<h2>2) الدخول لأول مرة</h2>\n<ol>\n<li>افتح الرابط: <b dir=\"ltr\" style=\"unicode-bidi:isolate\">https://ebiedamon2030-coder.github.io/irshad-1/</b></li>\n<li>ادخل ببريدك وكلمة المرور <b>المؤقتة</b> التي أرسلتها لك الإدارة.</li>\n<li>ستظهر نافذة <b>«تعيين كلمة مرور جديدة»</b>: اكتب المؤقتة ثم كلمة جديدة (<b>8 أحرف على الأقل</b>) مرتين.</li>\n<li>بعدها تدخل النظام مباشرة. إن نسيت كلمتك: «نسيت كلمة المرور؟» في شاشة الدخول ثم افتح الرابط الذي يصلك على بريدك.</li>\n</ol>\n\n<h2>3) تثبيته على الجوال كتطبيق</h2>\n<ul>\n<li><b>أندرويد (Chrome):</b> ⋮ ← «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>\n<li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li>\n</ul>\n\n<h2>4) ماذا تجد في النظام؟</h2>\n<ul>\n<li><b>لوحة القيادة:</b> ملخص المجالس والقرارات والمتأخرات.</li>\n<li><b>أعضاء القسم، مجالس القسم، القرارات والتكليفات، الخطابات الرسمية، الطلبات الإدارية…</b> من القائمة الجانبية، وتظهر لك الوحدات المسموحة لدورك فقط.</li>\n<li>إن لم ترَ وحدة تحتاجها، اطلب من الإدارة تعديل صلاحيتك.</li>\n</ul>\n\n<h2>5) «🗂 أدوات القسم» (الزر أسفل يسار الشاشة)</h2>\n<ul>\n<li><b>ملفي الشخصي:</b> استكمل بياناتك (انظر البند التالي).</li>\n<li><b>التذكيرات:</b> مواعيد المجالس والاجتماعات ونهاية تسجيل الرسائل والقرارات. فعّل «إشعارات الجهاز» ليصلك تنبيه.</li>\n<li><b>محضر المجلس الرسمي:</b> طباعة محضر بشعار الكلية والقسم، أو حفظه PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>إحصائيات القرارات</b> و<b>توجيه الخطابات</b> (لمن يملك الصلاحية).</li>\n</ul>\n\n<h2>6) استكمال بياناتك الشخصية</h2>\n<ol>\n<li>اضغط «أدوات القسم» ← <b>«ملفي الشخصي»</b>.</li>\n<li>أكمل الحقول: الاسم بالعربية والإنجليزية، الدرجة العلمية، التخصص العام والدقيق، أعلى مؤهل وسنته، الهاتف، الروابط البحثية، نبذة مختصرة، وصورتك الشخصية.</li>\n<li>اضغط <b>«حفظ بياناتي»</b>. يمكنك التعديل في أي وقت، ويُظهر الشريط نسبة اكتمال ملفك.</li>\n<li>بياناتك يراها <b>أنت ومدير النظام فقط</b>. لا يُطلب منك رقم قومي ولا بيانات مالية.</li>\n</ol>\n\n<h2>7) نصائح الأمان</h2>\n<ul>\n<li>لا تشارك كلمة مرورك مع أحد، ولا تحفظها على أجهزة مشتركة.</li>\n<li>اضغط «تسجيل الخروج» عند الانتهاء على أي جهاز غير شخصي. ويُسجَّل خروجك تلقائيًا بعد <b>30 دقيقة</b> من عدم النشاط.</li>\n<li>غيّر كلمتك من <b>الإعدادات ← تغيير كلمة المرور</b> إن شككت في تسريبها.</li>\n</ul>\n\n<h2>8) مشكلة؟</h2>\n<ul>\n<li><b>«الحساب غير مسجّل»:</b> تواصل مع مدير النظام لإنشاء حسابك.</li>\n<li><b>لا يفتح أو يعرض نسخة قديمة:</b> حدّث الصفحة (Ctrl+F5) أو أغلق التطبيق وافتحه من جديد.</li>\n<li><b>لا تظهر الإشعارات:</b> تأكد من السماح بها في إعدادات المتصفح للموقع.</li>\n</ul>\n</div>\n";
+const GUIDE_HTML="<div class=\"gd\">\n<h2>1) ما هو نظام «إرشاد»؟</h2>\n<p>نظام إلكتروني لإدارة شؤون قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر: المجالس والقرارات والخطابات والطلبات وبيانات الأعضاء. تُنشأ الحسابات بواسطة مدير النظام فقط.</p>\n\n<h2>2) الدخول لأول مرة</h2>\n<ol>\n<li>افتح الرابط: <b dir=\"ltr\" style=\"unicode-bidi:isolate\">https://ebiedamon2030-coder.github.io/irshad-1/</b></li>\n<li>ادخل ببريدك وكلمة المرور <b>المؤقتة</b> التي أرسلتها لك الإدارة.</li>\n<li>ستظهر نافذة <b>«تعيين كلمة مرور جديدة»</b>: اكتب المؤقتة ثم كلمة جديدة (<b>8 أحرف على الأقل</b>) مرتين.</li>\n<li>بعدها تدخل النظام مباشرة. إن نسيت كلمتك: «نسيت كلمة المرور؟» في شاشة الدخول ثم افتح الرابط الذي يصلك على بريدك.</li>\n</ol>\n\n<h2>3) تثبيته على الجوال كتطبيق</h2>\n<ul>\n<li><b>أندرويد (Chrome):</b> ⋮ ← «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>\n<li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li>\n</ul>\n\n<h2>4) ماذا تجد في النظام؟</h2>\n<ul>\n<li><b>لوحة القيادة:</b> ملخص المجالس والقرارات والمتأخرات.</li>\n<li><b>أعضاء القسم، مجالس القسم، القرارات والتكليفات، الخطابات الرسمية، الطلبات الإدارية…</b> من القائمة الجانبية، وتظهر لك الوحدات المسموحة لدورك فقط.</li>\n<li>إن لم ترَ وحدة تحتاجها، اطلب من الإدارة تعديل صلاحيتك.</li>\n</ul>\n\n<h2>5) «🗂 أدوات القسم» (الزر أسفل يسار الشاشة)</h2>\n<ul>\n<li><b>ملفي الشخصي:</b> استكمل بياناتك (انظر البند التالي).</li>\n<li><b>الطلبات:</b> قدّم طلبك إلى رئيس القسم (نوع الطلب، الموضوع، التفاصيل). يُدرج طلبك <b>تلقائيًا في جدول أعمال المجلس القادم</b>، وتتابع حالته وقرار المجلس من نفس الصفحة. لا يرى طلبك غيرك وغير رئيس القسم.</li>\n<li><b>التذكيرات:</b> مواعيد المجالس والاجتماعات ونهاية تسجيل الرسائل والقرارات. فعّل «إشعارات الجهاز» ليصلك تنبيه.</li>\n<li><b>محضر المجلس الرسمي:</b> طباعة محضر بشعار الكلية والقسم، أو حفظه PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>تقرير الفصل:</b> تقرير بما أُنجز وناقشه المجلس خلال الفصل الدراسي، للطباعة أو الحفظ PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>إحصائيات القرارات</b> و<b>توجيه الخطابات</b> (لمن يملك الصلاحية).</li>\n</ul>\n\n<h2>6) استكمال بياناتك الشخصية</h2>\n<ol>\n<li>اضغط «أدوات القسم» ← <b>«ملفي الشخصي»</b>.</li>\n<li>أكمل الحقول: الاسم بالعربية والإنجليزية، الدرجة العلمية، التخصص العام والدقيق، أعلى مؤهل وسنته، الهاتف، الروابط البحثية، نبذة مختصرة، وصورتك الشخصية.</li>\n<li>اضغط <b>«حفظ بياناتي»</b>. يمكنك التعديل في أي وقت، ويُظهر الشريط نسبة اكتمال ملفك.</li>\n<li>بياناتك يراها <b>أنت ومدير النظام فقط</b>. لا يُطلب منك رقم قومي ولا بيانات مالية.</li>\n</ol>\n\n<h2>7) نصائح الأمان</h2>\n<ul>\n<li>لا تشارك كلمة مرورك مع أحد، ولا تحفظها على أجهزة مشتركة.</li>\n<li>اضغط «تسجيل الخروج» عند الانتهاء على أي جهاز غير شخصي. ويُسجَّل خروجك تلقائيًا بعد <b>30 دقيقة</b> من عدم النشاط.</li>\n<li>غيّر كلمتك من <b>الإعدادات ← تغيير كلمة المرور</b> إن شككت في تسريبها.</li>\n</ul>\n\n<h2>8) مشكلة؟</h2>\n<ul>\n<li><b>«الحساب غير مسجّل»:</b> تواصل مع مدير النظام لإنشاء حسابك.</li>\n<li><b>لا يفتح أو يعرض نسخة قديمة:</b> حدّث الصفحة (Ctrl+F5) أو أغلق التطبيق وافتحه من جديد.</li>\n<li><b>لا تظهر الإشعارات:</b> تأكد من السماح بها في إعدادات المتصفح للموقع.</li>\n</ul>\n</div>\n";
 const GUIDE_CSS='.gd{line-height:1.9;font-size:13px;color:#102b55}.gd h2{color:#102b55;font-size:16px;border-bottom:2px solid #c5a15a;padding-bottom:3px;margin:14px 0 6px}.gd ol,.gd ul{margin:4px 18px 8px;padding:0 0 0 0}.gd li{margin:2px 0}.gd p{margin:4px 0}';
 const PROF_FIELDS=[
  ['name_ar','الاسم بالعربية','text'],['name_en','الاسم بالإنجليزية','text'],
@@ -1052,10 +1066,11 @@ async function tMembers(body){
   const rows=us.docs.map(x=>{const u=x.data(),p=pm[x.id]||{};return {u,p,id:x.id,name:p.name_ar||u.name||'',pct:profPct(p)}}).sort((a,b)=>a.pct-b.pct);
   const avg=rows.length?Math.round(rows.reduce((a,r)=>a+r.pct,0)/rows.length):0;
   body.innerHTML=`<div class="cards"><div class="cd"><b>${rows.length}</b>الحسابات</div><div class="cd"><b class="gn">${rows.filter(r=>r.pct===100).length}</b>ملفات مكتملة</div><div class="cd"><b class="rd">${rows.filter(r=>r.pct<50).length}</b>أقل من 50%</div><div class="cd"><b>${avg}%</b>متوسط الاكتمال</div></div>
-<input id="mQ" placeholder="بحث بالاسم أو التخصص" style="width:100%;margin:6px 0"> <button class="bt" id="mX">تصدير Excel</button><div id="mT"></div>`;
+<input id="mQ" placeholder="بحث بالاسم أو التخصص" style="width:100%;margin:6px 0"> <button class="bt" id="mX">تصدير Excel</button><div id="mT"></div><div id="mL"></div>`;
   const draw=()=>{const q=arN(body.querySelector('#mQ').value);
     body.querySelector('#mT').innerHTML='<table><tr><th>الاسم</th><th>الدور</th><th>الدرجة</th><th>التخصص</th><th>الهاتف</th><th>الاكتمال</th></tr>'+rows.filter(r=>!q||arN([r.name,r.p.general_spec,r.p.specific_spec,r.u.email].join(' ')).includes(q)).map(r=>`<tr><td>${esc(r.name)}<div class="mu">${esc(r.u.email||'')}${r.u.status!=='approved'?' — '+esc(r.u.status):''}</div></td><td>${esc(ROLES[r.u.role]||r.u.role||'')}</td><td>${esc(r.p.rank||'')}</td><td>${esc(r.p.general_spec||'')}</td><td>${esc(r.p.phone||'')}</td><td class="${r.pct<50?'rd':r.pct===100?'gn':''}">${r.pct}%</td></tr>`).join('')+'</table>'};
   body.querySelector('#mQ').oninput=draw;draw();
+  linkSection(body.querySelector('#mL'),us,pm,()=>tMembers(body)).catch(e=>{body.querySelector('#mL').innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'});
   body.querySelector('#mX').onclick=async()=>{
     try{
       const head=['الاسم','البريد','الدور','الحالة',...PROF_FIELDS.map(f=>f[1]),'الاكتمال %'];
@@ -1119,6 +1134,205 @@ function tGuide(body){
   };
 }
 
+
+/* ======== ربط الملفات الشخصية بسجل الأعضاء + طلبات الأعضاء + التقرير الفصلي ======== */
+if(MODS.requests)Object.assign(MODS.requests.fields,{kind:'نوع الطلب',council_number:'مجلس الإدراج',council_decision:'قرار المجلس',agenda_id:'معرّف بند الجدول',requester_uid:'معرّف مقدّم الطلب'});
+if(MODS.faculty)Object.assign(MODS.faculty.fields,{user_uid:'حساب الدخول المرتبط (UID)',profile_synced_at:'آخر مزامنة من الملف الشخصي'});
+if(MODS.agenda)Object.assign(MODS.agenda.fields,{source_request_id:'مصدر البند (طلب)'});
+
+let toastN=0;
+function showToast(txt,tab){
+  const t=document.createElement('div');t.textContent=txt;
+  t.style.cssText='position:fixed;bottom:'+(430+(toastN++%3)*62)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
+  t.onclick=()=>{t.remove();if(tab)openTools(tab)};document.body.append(t);setTimeout(()=>t.remove(),12000);
+}
+
+/* ---------- مطابقة الأسماء وربط الملف الشخصي بسجل العضو ---------- */
+const NAME_STOP=new Set(['ا','م','د','استاذ','دكتور','مساعد','مدرس','معيد']);
+const nameTokens=s=>arN(s).replace(/[\.\/\\،,\-_()\[\]:؛]/g,' ').split(/\s+/).filter(t=>t&&!NAME_STOP.has(t));
+function nameMatch(a,b){const A=nameTokens(a),B=nameTokens(b);if(!A.length||!B.length)return 0;const sh=A.filter(t=>B.includes(t)).length;if(sh===A.length&&sh===B.length)return 2;return sh>=2&&sh>=Math.min(A.length,B.length)*0.75?1:0}
+function suggestFaculty(x,fac,taken){
+  const em=String(x.u.email||'').toLowerCase();
+  let r=fac.find(f=>!taken.has(f.id)&&em&&String((f.data||{}).email||'').toLowerCase()===em);if(r)return {rec:r,how:'البريد'};
+  let best=null,bs=0;
+  fac.forEach(f=>{if(taken.has(f.id))return;const s=Math.max(nameMatch(x.p.name_ar||x.u.name,f.title),x.p.name_en?nameMatch(x.p.name_en,(f.data||{}).name_en||''):0);if(s>bs){bs=s;best=f}});
+  return best?{rec:best,how:bs===2?'الاسم مطابق':'الاسم متقارب'}:null;
+}
+function facultyFromProfile(p,email){
+  const m={},put=(k,v)=>{if(v&&String(v).trim())m[k]=String(v).trim()};
+  put('name_en',p.name_en);put('rank',p.rank);put('role',p.position);put('specialty',p.general_spec);put('specialty_detail',p.specific_spec);
+  put('email',email||p.email);put('phone',p.phone);
+  put('qualifications',[p.highest_degree_univ,p.highest_degree_year].filter(Boolean).join(' — '));
+  put('cv',p.bio);
+  put('publications',[p.orcid&&'ORCID: '+p.orcid,p.scholar&&'Google Scholar: '+p.scholar,p.researchgate&&'ResearchGate: '+p.researchgate].filter(Boolean).join('\n'));
+  return m;
+}
+const linkFaculty=(frId,userId,prof,email)=>mutate(frId,null,c=>({data:clean({...(c.data||{}),...facultyFromProfile(prof,email),user_uid:userId,profile_synced_at:now()})}));
+const unlinkFaculty=frId=>mutate(frId,null,c=>{const d={...(c.data||{})};delete d.user_uid;delete d.profile_synced_at;return {data:clean(d)}});
+async function autoSyncProfiles(){
+  if(!isAdmin())return 0;
+  let n=0;
+  try{
+    const fac=(await modRecords('faculty')).filter(f=>!f.archived&&(f.data||{}).user_uid);
+    for(const f of fac){
+      const s=await PCOL().doc(f.data.user_uid).get();if(!s.exists)continue;
+      const p=plain(s.data()),pu=String(p.updatedAt||''),ps=String(f.data.profile_synced_at||'');
+      if(pu&&(!ps||pu>ps)){const us=await db().collection('irshad_users').doc(f.data.user_uid).get();await linkFaculty(f.id,f.data.user_uid,p,us.exists?us.data().email:p.email);n++}
+    }
+  }catch(e){console.warn('profile sync failed',e)}
+  return n;
+}
+async function linkSection(box,us,pm,reload){
+  if(!can('faculty','edit')){box.innerHTML='';return}
+  const fac=(await modRecords('faculty')).filter(r=>!r.archived).sort(ordCmp);
+  const users=us.docs.map(d=>({id:d.id,u:d.data(),p:pm[d.id]||{}})).filter(x=>x.u.status==='approved');
+  const linked={};fac.forEach(f=>{if((f.data||{}).user_uid)linked[f.data.user_uid]=f.id});
+  const taken=new Set(Object.values(linked));
+  const rows=users.map(x=>{let sel=linked[x.id]||'',how=sel?'مرتبط ✓':'';if(!sel){const sg=suggestFaculty(x,fac,taken);if(sg){sel=sg.rec.id;how='مقترح — '+sg.how;taken.add(sg.rec.id)}}return {...x,sel,how,was:linked[x.id]||''}});
+  box.innerHTML=`<hr><b>ربط الملفات الشخصية بسجل «أعضاء القسم»</b><p class="mu">يربط حساب العضو بسجله في «أعضاء القسم»، فتُنسخ بياناته (الدرجة، التخصص، الهاتف، المؤهل، النبذة، الروابط…) من ملفه الشخصي إلى السجل، وتتجدد تلقائيًا عند دخولك كمدير كلما عدّل العضو ملفه. لا يتغير اسم السجل.</p>
+<table><tr><th>الحساب</th><th>سجل العضو</th><th>الحالة</th><th></th></tr>${rows.map((r,i)=>`<tr><td>${esc(r.p.name_ar||r.u.name||'')}<div class="mu">${esc(r.u.email||'')}</div></td><td><select data-l="${i}" style="max-width:220px"><option value="">— بلا ربط —</option>${fac.map(f=>`<option value="${f.id}" ${f.id===r.sel?'selected':''}>${esc(f.title)}</option>`).join('')}</select></td><td class="${r.was?'gn':''}">${esc(r.how)}</td><td><button class="bt" data-b="${i}">ربط ومزامنة</button></td></tr>`).join('')}</table>
+<button class="bt pr" id="lAuto" style="margin-top:8px">ربط كل المقترحات ومزامنة الجميع</button> <button class="bt" id="lMk">إنشاء سجلات للأعضاء بلا سجل</button> <span id="lMsg"></span>`;
+  const msg=(t,c)=>{const m=box.querySelector('#lMsg');m.className=c||'';m.textContent=t};
+  const apply=async r=>{
+    const v=box.querySelector('select[data-l="'+rows.indexOf(r)+'"]').value;
+    if(!v){if(r.was)await unlinkFaculty(r.was);return 'unlinked'}
+    const other=fac.find(f=>f.id===v&&(f.data||{}).user_uid&&f.data.user_uid!==r.id);
+    if(other&&!confirm('هذا السجل مرتبط بحساب آخر. هل تريد نقله إلى هذا الحساب؟'))return 'skip';
+    if(r.was&&r.was!==v)await unlinkFaculty(r.was);
+    await linkFaculty(v,r.id,r.p,r.u.email);return 'linked';
+  };
+  box.querySelectorAll('button[data-b]').forEach(b=>b.onclick=async()=>{try{msg('جارٍ الحفظ...');const o=await apply(rows[+b.dataset.b]);await audit('faculty.link',rows[+b.dataset.b].id,{result:o});msg('تم ✓','gn');reload()}catch(e){msg(friendly(e),'rd')}});
+  box.querySelector('#lAuto').onclick=async()=>{try{msg('جارٍ الربط...');let n=0;for(const r of rows){if(r.sel&&(!r.was||r.was===r.sel)&&(r.how.startsWith('مقترح')||r.was)){await linkFaculty(r.sel,r.id,r.p,r.u.email);n++}}await audit('faculty.link.bulk','',{count:n});msg('تم ربط/مزامنة '+n+' عضوًا ✓','gn');setTimeout(reload,900)}catch(e){msg(friendly(e),'rd')}};
+  box.querySelector('#lMk').onclick=async()=>{try{
+    const todo=rows.filter(r=>!r.sel&&(r.p.name_ar||'').trim());
+    if(!todo.length){msg('لا يوجد أعضاء بلا سجل ولديهم اسم في ملفهم.');return}
+    if(!confirm('سيتم إنشاء '+todo.length+' سجلًا جديدًا في «أعضاء القسم» من الملفات الشخصية. متابعة؟'))return;
+    msg('جارٍ الإنشاء...');
+    for(const r of todo){const rec=await createRecord('faculty',{title:r.p.name_ar,status:'مسودة',data:{...facultyFromProfile(r.p,r.u.email),user_uid:r.id,profile_synced_at:now(),source:'الملف الشخصي'}})}
+    msg('تم إنشاء '+todo.length+' سجلًا ✓','gn');setTimeout(reload,900)}catch(e){msg(friendly(e),'rd')}};
+}
+
+/* ---------- طلبات الأعضاء + الإدراج التلقائي في جدول أعمال المجلس القادم ---------- */
+const REQ_KINDS=['طلب إجازة أو ندب','طلب إعارة','تسجيل رسالة علمية','مد فترة تسجيل','تعديل جدول أو مقرر','طلب إداري','موضوع للعرض على مجلس القسم','أخرى'];
+async function nextCouncil(){
+  const today=now().slice(0,10);
+  return (await modRecords('councils')).filter(c=>!c.archived&&validDate((c.data||{}).date)&&validDate(c.data.date)>=today).sort((a,b)=>validDate(a.data.date)<validDate(b.data.date)?-1:1)[0]||null;
+}
+async function syncRequests(){
+  if(!(can('agenda','create')&&can('requests','edit')))return null;
+  const out={listed:0,waiting:0,council:null,outcomes:0};
+  try{
+    const [reqs,agenda,decs,c]=await Promise.all([modRecords('requests'),modRecords('agenda'),modRecords('decisions').catch(()=>[]),nextCouncil()]);
+    out.council=c;
+    const pend=reqs.filter(r=>!r.archived&&['محال','قيد المراجعة','استكمال'].includes(r.status)&&!(r.data||{}).agenda_id&&!(r.data||{}).no_agenda);
+    if(!c)out.waiting=pend.length;
+    else for(const r of pend){
+      const aid='agd_'+r.id,rd=r.data||{},t=now();
+      await db().runTransaction(async tx=>{
+        const rref=RC().doc(r.id),aref=RC().doc(aid),[rs,as]=await Promise.all([tx.get(rref),tx.get(aref)]);
+        const cur=rs.data();if(cur.data&&cur.data.agenda_id)return;
+        if(!as.exists)tx.set(aref,{module:'agenda',title:'طلب: '+(r.title||'بدون عنوان'),status:'مسودة',parent_id:c.id,data:clean({details:[rd.kind?'نوع الطلب: '+rd.kind:'','مقدّم الطلب: '+(rd.applicant||''),'',rd.details||''].filter((x,i)=>i!==0||x).join('\n'),source_request_id:r.id}),created_by:uid(),created_at:new Date(Date.now()+out.listed).toISOString(),updated_at:t,version:1,archived:false,from_request:true});
+        tx.set(rref.collection('history').doc(),{at:t,by:uid(),snapshot:{version:cur.version,status:cur.status,title:cur.title,data:cur.data||{}}});
+        tx.update(rref,{data:clean({...(cur.data||{}),agenda_id:aid,council_id:c.id,council_number:String((c.data||{}).number||'')}),version:cur.version+1,updated_at:t,updated_by:uid()});
+      });
+      out.listed++;
+    }
+    // نتائج المجلس تعود إلى صاحب الطلب
+    for(const r of reqs.filter(x=>(x.data||{}).agenda_id&&!x.archived)){
+      const a=agenda.find(x=>x.id===r.data.agenda_id);if(!a)continue;
+      const d=decs.find(x=>(x.data||{}).source_agenda_id===a.id&&!x.archived),txt=((d&&d.data&&d.data.text)||(a.data||{}).decision||'').trim();
+      if(txt&&txt!==r.data.council_decision){await mutate(r.id,null,cc=>({data:clean({...(cc.data||{}),council_decision:txt})}));out.outcomes++}
+    }
+    if(out.listed)await audit('requests.to_agenda',c.id,{count:out.listed});
+  }catch(e){console.warn('sync requests failed',e);return null}
+  return out;
+}
+function announceSync(o){
+  if(!o)return;
+  if(o.listed){const t='تم إدراج '+o.listed+' طلب في جدول أعمال المجلس رقم '+((o.council&&o.council.data)||{}).number;showToast(t,'requests');notifyNow('طلبات الأعضاء',t,'irshad-req')}
+  else if(o.waiting&&!o.council){let k=false;try{k=sessionStorage.getItem('irshad_wait')==='1';sessionStorage.setItem('irshad_wait','1')}catch(e){}if(!k)showToast(o.waiting+' طلبات بانتظار مجلس قادم — أنشئ مجلسًا بتاريخ مستقبلي لإدراجها تلقائيًا.','requests')}
+}
+async function tRequests(body){
+  const u=auth().currentUser,approver=can('requests','approve');
+  const [all,nc]=await Promise.all([modRecords('requests'),nextCouncil().catch(()=>null)]);
+  const mine=all.filter(r=>r.created_by===u.uid).sort(byCreated).reverse();
+  const nd=nc?`المجلس القادم: رقم <b>${esc((nc.data||{}).number)}</b> بتاريخ <b>${esc((nc.data||{}).date)}</b>`:'لا يوجد مجلس قادم مسجّل بعد؛ سيُدرج طلبك فور تحديد موعد المجلس.';
+  const tbl=(rs,showWho)=>rs.length?'<table><tr><th>التاريخ</th><th>الطلب</th>'+(showWho?'<th>مقدّمه</th>':'')+'<th>الحالة</th><th>الجدول والقرار</th></tr>'+rs.map(r=>{const d=r.data||{};return `<tr><td>${esc(String(r.created_at||'').slice(0,10))}</td><td><b>${esc(r.title)}</b><div class="mu">${esc(d.kind||'')}</div></td>${showWho?`<td>${esc(d.applicant||'')}</td>`:''}<td>${esc(r.status)}${d.reason?'<div class="mu">'+esc(d.reason)+'</div>':''}</td><td>${d.council_number?'مدرج في المجلس '+esc(d.council_number):'<span class="mu">بانتظار الإدراج</span>'}${d.council_decision?'<div class="gn">قرار المجلس: '+esc(d.council_decision)+'</div>':''}</td></tr>`}).join('')+'</table>':'<p class="mu">لا توجد طلبات.</p>';
+  body.innerHTML=`<b>تقديم طلب إلى رئيس القسم</b><p class="mu">${nd}<br>كل طلب يُدرج تلقائيًا في جدول أعمال المجلس القادم، وتصلك نتيجته هنا.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px"><label>نوع الطلب<br><select id="qK" style="width:100%">${REQ_KINDS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label><label>الموضوع<br><input id="qT" maxlength="200" style="width:100%" placeholder="عنوان مختصر للطلب"></label><label>الموعد المطلوب (اختياري)<br><input id="qD" type="date" style="width:100%"></label><label style="grid-column:1/-1">التفاصيل<br><textarea id="qX" rows="4" maxlength="2000" style="width:100%" placeholder="اشرح طلبك بإيجاز"></textarea></label></div>
+<button class="bt pr" id="qS" style="margin-top:8px">إرسال الطلب</button> <span id="qM"></span>
+<hr><b>طلباتي</b><div id="qMine">${tbl(mine,false)}</div>`+(approver?`<hr><b>كل الطلبات (لرئيس القسم)</b><p class="mu">أحِل الطلبات وراجعها واقبلها أو ارفضها من صفحة «الطلبات الإدارية». هنا متابعة الإدراج في جدول الأعمال.</p><button class="bt" id="qSync">إدراج الطلبات المعلقة الآن</button> <span id="qSM"></span>${tbl(all.filter(r=>!r.archived).sort(byCreated).reverse(),true)}`:'');
+  body.querySelector('#qS').onclick=async()=>{
+    const m=body.querySelector('#qM'),t=body.querySelector('#qT').value.trim(),x=body.querySelector('#qX').value.trim();
+    if(!t||!x){m.className='rd';m.textContent='اكتب الموضوع والتفاصيل.';return}
+    try{
+      m.className='';m.textContent='جارٍ الإرسال...';
+      let nm=(A.getProfile()||{}).name||u.email;try{const ps=await PCOL().doc(u.uid).get();if(ps.exists&&ps.data().name_ar)nm=ps.data().name_ar}catch(e){}
+      const dd=body.querySelector('#qD').value;
+      await createRecord('requests',{title:t,status:'محال',data:{applicant:nm,details:x,kind:body.querySelector('#qK').value,due:dd||'',requester_uid:u.uid}});
+      if(can('agenda','create')&&can('requests','edit'))announceSync(await syncRequests());
+      tRequests(body);
+    }catch(e){m.className='rd';m.textContent=friendly(e)}
+  };
+  const sy=body.querySelector('#qSync');
+  if(sy)sy.onclick=async()=>{const m=body.querySelector('#qSM');m.textContent='جارٍ الإدراج...';const o=await syncRequests();if(!o){m.className='rd';m.textContent='تعذر الإدراج (راجع الصلاحيات أو الاتصال).';return}
+    m.className=o.listed?'gn':'';m.textContent=o.listed?'أُدرج '+o.listed+' طلب في المجلس '+o.council.data.number:(o.council?'لا توجد طلبات معلقة.':'لا يوجد مجلس قادم؛ أنشئ مجلسًا بتاريخ مستقبلي.')+(o.outcomes?' — حُدّثت '+o.outcomes+' نتيجة.':'');if(o.listed||o.outcomes)setTimeout(()=>tRequests(body),1200)};
+}
+
+/* ---------- التقرير الفصلي ---------- */
+const SEMS={first:['الفصل الدراسي الأول',9,1,1,31,1],second:['الفصل الدراسي الثاني',2,1,6,30,1],summer:['الفصل الصيفي',7,1,8,31,1]};
+function semRange(y,k){const s=SEMS[k],p2=n=>String(n).padStart(2,'0');return k==='first'?[y+'-09-01',(y+1)+'-01-31']:k==='second'?[(y+1)+'-02-01',(y+1)+'-06-30']:[(y+1)+'-07-01',(y+1)+'-08-31']}
+async function reportHtml(o){
+  const st=await getSettings();
+  const [co,ag,dc,rq]=await Promise.all([modRecords('councils'),modRecords('agenda'),modRecords('decisions'),modRecords('requests').catch(()=>[])]);
+  const today=now().slice(0,10),inR=d=>{const x=validDate(d);return x&&x>=o.from&&x<=o.to};
+  const cs=co.filter(c=>!c.archived&&inR((c.data||{}).date)).sort((a,b)=>validDate(a.data.date)<validDate(b.data.date)?-1:1);
+  const ids=new Set(cs.map(c=>c.id));
+  const ags=ag.filter(a=>!a.archived&&ids.has(a.parent_id)),dcs=dc.filter(d=>!d.archived&&ids.has(d.parent_id));
+  const OPEN=['معتمد','قيد التنفيذ','متأخر'],over=d=>d.status==='متأخر'||(OPEN.includes(d.status)&&validDate((d.data||{}).due)&&validDate(d.data.due)<today);
+  const done=dcs.filter(d=>d.status==='تم التنفيذ'),late=dcs.filter(over),base=dcs.filter(d=>[...OPEN,'تم التنفيذ'].includes(d.status));
+  const rqs=rq.filter(r=>!r.archived&&inR(String(r.created_at||'').slice(0,10)));
+  const rCnt={};rqs.forEach(r=>rCnt[r.status]=(rCnt[r.status]||0)+1);
+  const lg=n=>n,fmt=x=>esc(x).replace(/\n/g,'<br>');
+  const decOf=a=>{const d=dcs.find(x=>(x.data||{}).source_agenda_id===a.id);return d?{t:(d.data||{}).text||'',s:d.status}:{t:(a.data||{}).decision||'',s:''}};
+  const sec=(t,h)=>`<h2>${t}</h2>${h}`;
+  const councilsH=cs.length?cs.map(c=>{const d=c.data||{},items=ags.filter(a=>a.parent_id===c.id).sort(ordCmp);
+    return `<div class="cb"><h3>المجلس رقم (${esc(d.number||'—')}) — ${esc(d.date||'')}${d.chair?' — برئاسة '+esc(d.chair):''}</h3>${items.length?'<table class="m"><tr><th style="width:5%">#</th><th>الموضوع</th><th>القرار</th><th style="width:16%">حالة التنفيذ</th></tr>'+items.map((a,i)=>{const x=decOf(a);return `<tr><td>${i+1}</td><td>${esc(a.title)}</td><td>${fmt(x.t)}</td><td>${esc(x.s||'—')}</td></tr>`}).join('')+'</table>':'<p>لا موضوعات مسجلة.</p>'}</div>`}).join(''):'<p>لا توجد مجالس مسجلة في هذه الفترة.</p>';
+  const lateH=late.length?'<table class="m"><tr><th>القرار</th><th style="width:14%">الموعد</th><th style="width:14%">الحالة</th></tr>'+late.map(d=>`<tr><td>${esc(d.title)}</td><td>${esc(validDate((d.data||{}).due)||'—')}</td><td>${esc(d.status)}</td></tr>`).join('')+'</table>':'<p>لا توجد قرارات متأخرة.</p>';
+  const reqH=rqs.length?'<table class="m"><tr><th>الطلب</th><th>مقدّمه</th><th style="width:15%">الحالة</th><th>قرار المجلس / السبب</th></tr>'+rqs.map(r=>{const d=r.data||{};return `<tr><td>${esc(r.title)}<br><small>${esc(d.kind||'')}</small></td><td>${esc(d.applicant||'')}</td><td>${esc(r.status)}</td><td>${fmt(d.council_decision||d.reason||'')}</td></tr>`}).join('')+'</table>':'<p>لم تُقدَّم طلبات في هذه الفترة.</p>';
+  const stat=`<table class="m"><tr><th>المجالس المنعقدة</th><td>${cs.length}</td><th>الموضوعات المعروضة</th><td>${ags.length}</td></tr><tr><th>القرارات الصادرة</th><td>${dcs.length}</td><th>المنفّذة</th><td>${done.length}</td></tr><tr><th>المتأخرة</th><td>${late.length}</td><th>نسبة التنفيذ*</th><td>${base.length?Math.round(done.length*100/base.length):0}%</td></tr><tr><th>الطلبات المقدّمة</th><td>${rqs.length}</td><th>حالات الطلبات</th><td>${esc(Object.entries(rCnt).map(([k,v])=>k+': '+v).join('، ')||'—')}</td></tr></table><small>* نسبة المنفّذ إلى المعتمد وما بعده من القرارات.</small>`;
+  const lgf=LOGO_FAC,lgd=LOGO_DEPT;
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>
+@page{size:A4;margin:16mm 14mm}*{box-sizing:border-box}body{font-family:"Traditional Arabic","Times New Roman",Tahoma,serif;font-size:13.5pt;color:#000;line-height:1.85;margin:0;padding:6px}
+.hd{display:flex;align-items:center;justify-content:space-between;border-bottom:3px double #102b55;padding-bottom:8px;gap:12px}.hd .t{flex:1;text-align:center;font-weight:700;line-height:1.7}.hd .t small{display:block;font-weight:400;font-size:11pt}.hd .lf{height:62px}.hd .ld{height:92px}
+h1{text-align:center;font-size:18pt;color:#102b55;margin:14px 0 4px}h2{font-size:15pt;color:#102b55;border-bottom:1px solid #c5a15a;margin:16px 0 6px}h3{font-size:13.5pt;margin:10px 0 4px}.c{text-align:center}
+table.m{width:100%;border-collapse:collapse;margin:6px 0}.m td,.m th{border:1px solid #333;padding:4px 8px;vertical-align:top}.m th{background:#eef2f7;text-align:right}.cb{page-break-inside:avoid}
+.sig{display:flex;justify-content:space-between;margin-top:34px;page-break-inside:avoid}.sig div{text-align:center;width:46%}.sig .ln{height:56px}
+</style></head><body><div class="hd"><img class="lf" src="${lgf}" alt=""><div class="t">جامعة الأقصر<br>كلية السياحة والفنادق<small>${esc(st.name||'')}</small></div><img class="ld" src="${lgd}" alt=""></div>
+<h1>${esc(o.title)}</h1><div class="c">الفترة من ${esc(o.from)} إلى ${esc(o.to)}</div>
+${sec('أولًا: ملخص إحصائي',stat)}${sec('ثانيًا: المجالس المنعقدة والموضوعات والقرارات',councilsH)}${sec('ثالثًا: القرارات المتأخرة وغير المنفّذة',lateH)}${sec('رابعًا: طلبات الأعضاء ونتائجها',reqH)}${o.ach?sec('خامسًا: أبرز الإنجازات',`<p>${fmt(o.ach)}</p>`):''}${o.notes?sec((o.ach?'سادسًا':'خامسًا')+': ملاحظات وتوصيات',`<p>${fmt(o.notes)}</p>`):''}
+<div class="sig"><div><b>${esc(o.secTitle||'أمين المجلس')}</b><div class="ln"></div>${esc(o.secName||'')}</div><div><b>${esc(o.sigTitle||'رئيس مجلس القسم')}</b><div class="ln"></div>${esc(o.sigName||st.signatory||'')}</div></div>
+</body></html>`;
+}
+async function tReport(body){
+  const st=await getSettings(),ls=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}};
+  const dt=new Date(),y0=dt.getMonth()>=7?dt.getFullYear():dt.getFullYear()-1;
+  body.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px"><label>العام الجامعي<br><select id="rY" style="width:100%">${[y0-3,y0-2,y0-1,y0,y0+1].map(y=>`<option value="${y}" ${y===y0?'selected':''}>${y}/${y+1}</option>`).join('')}</select></label><label>الفصل<br><select id="rS" style="width:100%"><option value="first">الأول</option><option value="second">الثاني</option><option value="summer">الصيفي</option></select></label><label>من<br><input id="rF" type="date" style="width:100%"></label><label>إلى<br><input id="rT" type="date" style="width:100%"></label><label>اسم الموقّع<br><input id="rSn" style="width:100%" value="${esc(ls('irshad_sig_name',st.signatory||''))}"></label><label>أمين المجلس<br><input id="rSe" style="width:100%" value="${esc(ls('irshad_sec_name',''))}"></label>
+<label style="grid-column:1/-1">أبرز الإنجازات (يكتبها رئيس القسم، اختياري)<br><textarea id="rA" rows="3" style="width:100%"></textarea></label><label style="grid-column:1/-1">ملاحظات وتوصيات (اختياري)<br><textarea id="rN" rows="3" style="width:100%"></textarea></label></div>
+<p class="mu">يجمع التقرير من المجالس المسجلة في الفترة: ملخصًا إحصائيًا، والموضوعات والقرارات لكل مجلس وحالة تنفيذها، والقرارات المتأخرة، وطلبات الأعضاء ونتائجها. غيّر التواريخ يدويًا إن اختلف تقويم فصلكم.</p>
+<button class="bt pr" id="rGo">معاينة</button> <button class="bt" id="rPr">طباعة / حفظ PDF</button> <button class="bt" id="rW">تنزيل Word</button><iframe id="rF2" style="width:100%;height:480px;border:1px solid #cdd6e3;border-radius:10px;margin-top:10px;background:#fff"></iframe>`;
+  const q=s=>body.querySelector(s),setR=()=>{const [a,b]=semRange(+q('#rY').value,q('#rS').value);q('#rF').value=a;q('#rT').value=b};
+  q('#rY').onchange=q('#rS').onchange=setR;setR();
+  const opts=()=>{const y=+q('#rY').value,k=q('#rS').value,o={from:q('#rF').value,to:q('#rT').value,sigName:q('#rSn').value,sigTitle:'رئيس مجلس القسم',secName:q('#rSe').value,ach:q('#rA').value.trim(),notes:q('#rN').value.trim()};
+    o.title='تقرير '+SEMS[k][0]+' للعام الجامعي '+y+'/'+(y+1)+' — '+(st.name||'قسم الإرشاد السياحي');
+    try{localStorage.setItem('irshad_sig_name',o.sigName);localStorage.setItem('irshad_sec_name',o.secName)}catch(e){}return o};
+  const go=async()=>{q('#rF2').srcdoc=await reportHtml(opts())};
+  q('#rGo').onclick=()=>go().catch(e=>alert(friendly(e)));
+  q('#rPr').onclick=async()=>{try{await go();setTimeout(()=>{const f=q('#rF2').contentWindow;f.focus();f.print()},500)}catch(e){alert(friendly(e))}};
+  q('#rW').onclick=async()=>{try{save(new Blob(['\ufeff'+await reportHtml(opts())],{type:'application/msword'}),'تقرير-الفصل-الدراسي.doc')}catch(e){alert(friendly(e))}};
+  go().catch(()=>{});
+}
+
 /* ---- إشعارات المتصفح (تعمل والصفحة أو التطبيق مفتوح أو في الخلفية) ---- */
 function notifyNow(title,body,tag){
   try{
@@ -1158,6 +1372,10 @@ async function checkAndNotify(){
     }catch(e){}
     checkAndNotify();setInterval(checkAndNotify,30*60e3);
     try{
+      if(can('agenda','create')&&can('requests','edit')){const run=async()=>announceSync(await syncRequests());run();setInterval(run,10*60e3)}
+      if(isAdmin()){const n=await autoSyncProfiles();if(n)showToast('حُدّثت بيانات '+n+' عضو في «أعضاء القسم» من ملفاتهم الشخصية.','members')}
+    }catch(e){}
+    try{
       const nags=[];
       const ps=await PCOL().doc(uid()).get();const pct=profPct(ps.exists?ps.data():{});
       if(pct<100)nags.push(['أكمل بياناتك الشخصية ('+pct+'%) — اضغط هنا','profile']);
@@ -1173,7 +1391,7 @@ async function checkAndNotify(){
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
 window.IRSHAD_BUILD='2026-11-30-r6';
 (function(){const b=document.createElement('div');b.id='irshadBuild';b.textContent='إصدار '+window.IRSHAD_BUILD;b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
-window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
 </script>
