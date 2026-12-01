@@ -109,6 +109,20 @@ service cloud.firestore {
       );
     }
 
+    // ---------- الملفات الشخصية للأعضاء (يكتبها صاحبها، ويقرؤها هو والمدير فقط) ----------
+    match /irshad_profiles/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() || (
+        isApproved()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'photo', 'updatedAt', 'name_ar', 'name_en', 'rank', 'position', 'general_spec', 'specific_spec', 'highest_degree_univ', 'highest_degree_year', 'appointment_date', 'phone', 'whatsapp', 'alt_email', 'office', 'orcid', 'scholar', 'researchgate', 'languages', 'bio'])
+        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 150000)
+      );
+      allow delete: if isAdmin();
+    }
+
     // ---------- سجلات النظام (كل الوحدات) ----------
     match /irshad_records/{rid} {
       allow read: if can(resource.data.module, 'view');
@@ -895,17 +909,18 @@ function openTools(start){
   injectToolsCss();
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
-  ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb"><button data-t="minutes">محضر المجلس الرسمي</button><button data-t="remind">التذكيرات</button><button data-t="stats">إحصائيات القرارات</button><button data-t="letters">توجيه الخطابات</button></div><div id="tBody">جارٍ التحميل...</div></div>';
+  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
+  ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb">'+TABS.map(x=>'<button data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><div id="tBody">جارٍ التحميل...</div></div>';
   document.body.append(ov);
   const body=ov.querySelector('#tBody');
   ov.querySelector('#tX').onclick=()=>ov.remove();
   const show=async t=>{
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     body.textContent='جارٍ التحميل...';
-    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
+    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,profile:tProfile,members:tMembers,backup:tBackup,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
   ov.querySelectorAll('.tb button').forEach(b=>b.onclick=()=>show(b.dataset.t));
-  show(start||'minutes');
+  show(TABS.some(x=>x[0]===start)?start:TABS[0][0]);
 }
 async function tMinutes(body){
   const cs=(await modRecords('councils')).filter(r=>!r.archived).sort((a,b)=>String(validDate((b.data||{}).date))<String(validDate((a.data||{}).date))?-1:1), st=await getSettings();
@@ -971,6 +986,139 @@ async function tLetters(body){
   body.querySelector('#lD').onclick=()=>{body.querySelector('#lR').value=DEF_ROUTES};
 }
 
+
+/* ======== الملف الشخصي + بيانات الأعضاء + النسخ الاحتياطي + دليل الاستخدام ======== */
+const GUIDE_HTML="<div class=\"gd\">\n<h2>1) ما هو نظام «إرشاد»؟</h2>\n<p>نظام إلكتروني لإدارة شؤون قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر: المجالس والقرارات والخطابات والطلبات وبيانات الأعضاء. تُنشأ الحسابات بواسطة مدير النظام فقط.</p>\n\n<h2>2) الدخول لأول مرة</h2>\n<ol>\n<li>افتح الرابط: <b dir=\"ltr\" style=\"unicode-bidi:isolate\">https://ebiedamon2030-coder.github.io/irshad-1/</b></li>\n<li>ادخل ببريدك وكلمة المرور <b>المؤقتة</b> التي أرسلتها لك الإدارة.</li>\n<li>ستظهر نافذة <b>«تعيين كلمة مرور جديدة»</b>: اكتب المؤقتة ثم كلمة جديدة (<b>8 أحرف على الأقل</b>) مرتين.</li>\n<li>بعدها تدخل النظام مباشرة. إن نسيت كلمتك: «نسيت كلمة المرور؟» في شاشة الدخول ثم افتح الرابط الذي يصلك على بريدك.</li>\n</ol>\n\n<h2>3) تثبيته على الجوال كتطبيق</h2>\n<ul>\n<li><b>أندرويد (Chrome):</b> ⋮ ← «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>\n<li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li>\n</ul>\n\n<h2>4) ماذا تجد في النظام؟</h2>\n<ul>\n<li><b>لوحة القيادة:</b> ملخص المجالس والقرارات والمتأخرات.</li>\n<li><b>أعضاء القسم، مجالس القسم، القرارات والتكليفات، الخطابات الرسمية، الطلبات الإدارية…</b> من القائمة الجانبية، وتظهر لك الوحدات المسموحة لدورك فقط.</li>\n<li>إن لم ترَ وحدة تحتاجها، اطلب من الإدارة تعديل صلاحيتك.</li>\n</ul>\n\n<h2>5) «🗂 أدوات القسم» (الزر أسفل يسار الشاشة)</h2>\n<ul>\n<li><b>ملفي الشخصي:</b> استكمل بياناتك (انظر البند التالي).</li>\n<li><b>التذكيرات:</b> مواعيد المجالس والاجتماعات ونهاية تسجيل الرسائل والقرارات. فعّل «إشعارات الجهاز» ليصلك تنبيه.</li>\n<li><b>محضر المجلس الرسمي:</b> طباعة محضر بشعار الكلية والقسم، أو حفظه PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>إحصائيات القرارات</b> و<b>توجيه الخطابات</b> (لمن يملك الصلاحية).</li>\n</ul>\n\n<h2>6) استكمال بياناتك الشخصية</h2>\n<ol>\n<li>اضغط «أدوات القسم» ← <b>«ملفي الشخصي»</b>.</li>\n<li>أكمل الحقول: الاسم بالعربية والإنجليزية، الدرجة العلمية، التخصص العام والدقيق، أعلى مؤهل وسنته، الهاتف، الروابط البحثية، نبذة مختصرة، وصورتك الشخصية.</li>\n<li>اضغط <b>«حفظ بياناتي»</b>. يمكنك التعديل في أي وقت، ويُظهر الشريط نسبة اكتمال ملفك.</li>\n<li>بياناتك يراها <b>أنت ومدير النظام فقط</b>. لا يُطلب منك رقم قومي ولا بيانات مالية.</li>\n</ol>\n\n<h2>7) نصائح الأمان</h2>\n<ul>\n<li>لا تشارك كلمة مرورك مع أحد، ولا تحفظها على أجهزة مشتركة.</li>\n<li>اضغط «تسجيل الخروج» عند الانتهاء على أي جهاز غير شخصي. ويُسجَّل خروجك تلقائيًا بعد <b>30 دقيقة</b> من عدم النشاط.</li>\n<li>غيّر كلمتك من <b>الإعدادات ← تغيير كلمة المرور</b> إن شككت في تسريبها.</li>\n</ul>\n\n<h2>8) مشكلة؟</h2>\n<ul>\n<li><b>«الحساب غير مسجّل»:</b> تواصل مع مدير النظام لإنشاء حسابك.</li>\n<li><b>لا يفتح أو يعرض نسخة قديمة:</b> حدّث الصفحة (Ctrl+F5) أو أغلق التطبيق وافتحه من جديد.</li>\n<li><b>لا تظهر الإشعارات:</b> تأكد من السماح بها في إعدادات المتصفح للموقع.</li>\n</ul>\n</div>\n";
+const GUIDE_CSS='.gd{line-height:1.9;font-size:13px;color:#102b55}.gd h2{color:#102b55;font-size:16px;border-bottom:2px solid #c5a15a;padding-bottom:3px;margin:14px 0 6px}.gd ol,.gd ul{margin:4px 18px 8px;padding:0 0 0 0}.gd li{margin:2px 0}.gd p{margin:4px 0}';
+const PROF_FIELDS=[
+ ['name_ar','الاسم بالعربية','text'],['name_en','الاسم بالإنجليزية','text'],
+ ['rank','الدرجة العلمية / الوظيفة','select',['أستاذ','أستاذ مساعد','مدرس','مدرس مساعد','معيد','باحث متعاون','إداري','أخرى']],
+ ['position','المنصب في القسم','text'],['general_spec','التخصص العام','text'],['specific_spec','التخصص الدقيق','text'],
+ ['highest_degree_univ','جهة أعلى مؤهل علمي','text'],['highest_degree_year','سنة الحصول عليه','text'],
+ ['appointment_date','تاريخ التعيين','date'],['phone','الهاتف المحمول','tel'],['whatsapp','واتساب','tel'],
+ ['alt_email','بريد إلكتروني بديل','email'],['office','مكان المكتب / القاعة','text'],
+ ['orcid','ORCID','text'],['scholar','Google Scholar (رابط)','url'],['researchgate','ResearchGate (رابط)','url'],
+ ['languages','اللغات','text'],['bio','نبذة مختصرة','textarea']
+];
+const PROF_CORE=['name_ar','name_en','rank','general_spec','specific_spec','phone','highest_degree_univ','highest_degree_year','bio','photo'];
+const profPct=d=>Math.round(PROF_CORE.filter(k=>String((d||{})[k]||'').trim()).length*100/PROF_CORE.length);
+const PCOL=()=>db().collection('irshad_profiles');
+function resizeImg(file,max){
+  max=max||256;
+  return new Promise((ok,no)=>{
+    const fr=new FileReader();
+    fr.onload=()=>{const im=new Image();im.onload=()=>{
+      const r=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');
+      c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.82))};
+      im.onerror=()=>no(Error('تعذر قراءة الصورة؛ اختر ملف صورة صحيحًا'));im.src=fr.result};
+    fr.onerror=()=>no(Error('تعذر قراءة الملف'));fr.readAsDataURL(file);
+  });
+}
+async function tProfile(body){
+  const u=auth().currentUser;let d={};
+  const s=await PCOL().doc(u.uid).get();if(s.exists)d=s.data();
+  let photo=d.photo||'';
+  const fld=([k,l,t,o])=>{
+    const v=esc(d[k]||''),c=`data-k="${k}" style="width:100%"`;
+    if(t==='select')return `<label>${l}<br><select ${c}><option value="">— اختر —</option>${o.map(x=>`<option ${x===d[k]?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
+    if(t==='textarea')return `<label style="grid-column:1/-1">${l}<br><textarea ${c} rows="4" maxlength="1500">${v}</textarea></label>`;
+    return `<label>${l}<br><input ${c} type="${t}" maxlength="200" value="${v}"></label>`;
+  };
+  body.innerHTML=`<div style="display:flex;align-items:center;gap:10px"><div class="bar" style="flex:1"><i id="pBar" style="width:0%"></i></div><b id="pPct">0%</b></div>
+<p class="mu">اكتمال ملفك. بياناتك هنا يراها <b>أنت ومدير النظام فقط</b>، ولا تُطلب أرقام قومية أو بيانات مالية.</p>
+<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:8px 0"><div id="pPh" style="width:84px;height:84px;border-radius:50%;background:#eef2f7;border:1px solid #cdd6e3;overflow:hidden;display:flex;align-items:center;justify-content:center;color:#8a97ab;font-size:12px">لا صورة</div><div><input type="file" id="pF" accept="image/*"> <button class="bt" id="pRm" type="button">حذف الصورة</button><div class="mu">تُضغط الصورة تلقائيًا (256 بكسل).</div></div></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><label>حساب الدخول (للقراءة فقط)<br><input disabled value="${esc(u.email||'')}" style="width:100%"></label>${PROF_FIELDS.map(fld).join('')}</div>
+<button class="bt pr" id="pS" style="margin-top:12px">حفظ بياناتي</button> <span id="pM"></span>`;
+  const vals=()=>{const o={};body.querySelectorAll('[data-k]').forEach(el=>{const v=el.value.trim();if(v)o[el.dataset.k]=v});if(photo)o.photo=photo;return o};
+  const paint=()=>{const p=profPct(vals());body.querySelector('#pBar').style.width=p+'%';body.querySelector('#pPct').textContent=p+'%';
+    body.querySelector('#pPh').innerHTML=photo?`<img src="${photo}" style="width:100%;height:100%;object-fit:cover" alt="">`:'لا صورة'};
+  body.querySelectorAll('[data-k]').forEach(el=>el.oninput=paint);paint();
+  body.querySelector('#pF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{photo=await resizeImg(f);paint()}catch(er){body.querySelector('#pM').className='rd';body.querySelector('#pM').textContent=er.message}};
+  body.querySelector('#pRm').onclick=()=>{photo='';paint()};
+  body.querySelector('#pS').onclick=async()=>{
+    const m=body.querySelector('#pM'),o=vals();
+    for(const k of ['scholar','researchgate']){if(o[k]&&!/^https?:\/\//i.test(o[k])){m.className='rd';m.textContent='الرابط يجب أن يبدأ بـ http:// أو https://';return}}
+    try{
+      await PCOL().doc(u.uid).set({...o,uid:u.uid,email:u.email||'',updatedAt:ts()});
+      await audit('profile.update',u.uid,{pct:profPct(o)});
+      m.className='gn';m.textContent='تم حفظ بياناتك ✓';
+    }catch(e){m.className='rd';m.textContent=friendly(e)}
+  };
+}
+async function tMembers(body){
+  const [us,ps]=await Promise.all([db().collection('irshad_users').get(),PCOL().get()]);
+  const pm={};ps.docs.forEach(x=>pm[x.id]=x.data());
+  const rows=us.docs.map(x=>{const u=x.data(),p=pm[x.id]||{};return {u,p,id:x.id,name:p.name_ar||u.name||'',pct:profPct(p)}}).sort((a,b)=>a.pct-b.pct);
+  const avg=rows.length?Math.round(rows.reduce((a,r)=>a+r.pct,0)/rows.length):0;
+  body.innerHTML=`<div class="cards"><div class="cd"><b>${rows.length}</b>الحسابات</div><div class="cd"><b class="gn">${rows.filter(r=>r.pct===100).length}</b>ملفات مكتملة</div><div class="cd"><b class="rd">${rows.filter(r=>r.pct<50).length}</b>أقل من 50%</div><div class="cd"><b>${avg}%</b>متوسط الاكتمال</div></div>
+<input id="mQ" placeholder="بحث بالاسم أو التخصص" style="width:100%;margin:6px 0"> <button class="bt" id="mX">تصدير Excel</button><div id="mT"></div>`;
+  const draw=()=>{const q=arN(body.querySelector('#mQ').value);
+    body.querySelector('#mT').innerHTML='<table><tr><th>الاسم</th><th>الدور</th><th>الدرجة</th><th>التخصص</th><th>الهاتف</th><th>الاكتمال</th></tr>'+rows.filter(r=>!q||arN([r.name,r.p.general_spec,r.p.specific_spec,r.u.email].join(' ')).includes(q)).map(r=>`<tr><td>${esc(r.name)}<div class="mu">${esc(r.u.email||'')}${r.u.status!=='approved'?' — '+esc(r.u.status):''}</div></td><td>${esc(ROLES[r.u.role]||r.u.role||'')}</td><td>${esc(r.p.rank||'')}</td><td>${esc(r.p.general_spec||'')}</td><td>${esc(r.p.phone||'')}</td><td class="${r.pct<50?'rd':r.pct===100?'gn':''}">${r.pct}%</td></tr>`).join('')+'</table>'};
+  body.querySelector('#mQ').oninput=draw;draw();
+  body.querySelector('#mX').onclick=async()=>{
+    try{
+      const head=['الاسم','البريد','الدور','الحالة',...PROF_FIELDS.map(f=>f[1]),'الاكتمال %'];
+      const tbl=[head,...rows.map(r=>[r.name,r.u.email||'',ROLES[r.u.role]||r.u.role||'',r.u.status||'',...PROF_FIELDS.map(f=>r.p[f[0]]||''),r.pct])];
+      if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(tbl),'أعضاء القسم');
+      save(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/octet-stream'}),'بيانات-أعضاء-القسم.xlsx');
+    }catch(e){alert(friendly(e))}
+  };
+}
+const plain=v=>{if(v&&typeof v==='object'){if(typeof v.toDate==='function')return v.toDate().toISOString();if(Array.isArray(v))return v.map(plain);const o={};Object.keys(v).forEach(k=>o[k]=plain(v[k]));return o}return v};
+async function buildBackup(withHistory){
+  const out={app:'irshad-luxor',version:1,exportedAt:now(),exportedBy:auth().currentUser.email||'',collections:{}};
+  const recs=await allRecords();
+  if(recs._err)throw recs._err;
+  out.collections.irshad_records=recs.map(r=>plain({...r}));
+  if(withHistory){
+    out.collections.irshad_record_history={};
+    for(const r of recs){const s=await RC().doc(r.id).collection('history').get();if(!s.empty)out.collections.irshad_record_history[r.id]=s.docs.map(x=>plain({...x.data(),id:x.id}))}
+  }
+  for(const c of ['irshad_users','irshad_profiles','irshad_roles','irshad_settings']){
+    const s=await db().collection(c).get();out.collections[c]=s.docs.map(x=>plain({...x.data(),id:x.id}));
+  }
+  const au=await db().collection('irshad_audit').orderBy('at','desc').limit(2000).get();
+  out.collections.irshad_audit=au.docs.map(x=>plain({...x.data(),id:x.id}));
+  return out;
+}
+const daysSince=iso=>iso?Math.floor((Date.now()-Date.parse(iso))/864e5):null;
+async function markBackup(){await db().collection('irshad_settings').doc('main').set({last_backup_at:now(),last_backup_by:auth().currentUser.email||'',updatedAt:ts()},{merge:true})}
+async function tBackup(body){
+  const st=await getSettings(), dd=daysSince(st.last_backup_at);
+  const state=dd===null?'<span class="rd">لم تؤخذ أي نسخة احتياطية بعد.</span>':dd>30?`<span class="rd">آخر نسخة منذ ${dd} يومًا — يُنصح بنسخة جديدة.</span>`:`<span class="gn">آخر نسخة منذ ${dd} يوم (${esc((st.last_backup_at||'').slice(0,10))})</span>`;
+  body.innerHTML=`<p>${state}</p><p class="mu">تحمّل النسخة الكاملة على جهازك: المجالس والبنود والقرارات والخطابات وسائر السجلات، والمستخدمين وملفاتهم الشخصية، والأدوار والإعدادات، وآخر 2000 حدث من سجل التدقيق. احفظها في مكان آمن خارج هذا الجهاز (فلاشة أو Drive خاص)، <b>وهي تحوي بيانات شخصية فلا تشاركها</b>.</p>
+<label><input type="checkbox" id="bH"> تضمين تاريخ تعديلات السجلات (ملف أكبر)</label><br><br>
+<button class="bt pr" id="bJ">⬇ تنزيل نسخة كاملة (JSON)</button> <button class="bt" id="bX">⬇ جداول Excel للقراءة</button> <span id="bM"></span>`;
+  const msg=(t,c)=>{const m=body.querySelector('#bM');m.className=c||'';m.textContent=t};
+  body.querySelector('#bJ').onclick=async()=>{
+    try{msg('جارٍ التجهيز...');const b=await buildBackup(body.querySelector('#bH').checked);
+      save(new Blob([JSON.stringify(b,null,1)],{type:'application/json'}),'irshad-backup-'+now().slice(0,10)+'.json');
+      await markBackup();const n=Object.values(b.collections).reduce((a,x)=>a+(Array.isArray(x)?x.length:Object.keys(x).length),0);
+      msg('تم تنزيل النسخة ('+n+' عنصرًا) ✓','gn');setTimeout(()=>tBackup(body),1200)}
+    catch(e){msg(friendly(e),'rd')}
+  };
+  body.querySelector('#bX').onclick=async()=>{
+    try{msg('جارٍ التجهيز...');
+      if(!window.XLSX)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+      const wb=XLSX.utils.book_new();
+      for(const m of RECMODS){const rows=(await modRecords(m)).sort(byCreated);if(rows.length)XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(tableFor(m,rows)),(((MODS[m]||{}).ar)||m).slice(0,31).replace(/[\\\/\?\*\[\]:]/g,' '))}
+      save(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/octet-stream'}),'irshad-data-'+now().slice(0,10)+'.xlsx');
+      await markBackup();msg('تم تنزيل ملف Excel ✓','gn')}
+    catch(e){msg(friendly(e),'rd')}
+  };
+}
+function tGuide(body){
+  body.innerHTML='<style>'+GUIDE_CSS+'</style>'+GUIDE_HTML+'<button class="bt pr" id="gP">طباعة / حفظ PDF</button>';
+  body.querySelector('#gP').onclick=()=>{
+    const fr=document.createElement('iframe');fr.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(fr);
+    const lg='<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:3px double #102b55;padding-bottom:8px"><img src="'+LOGO_FAC+'" style="height:60px"><b style="font-size:20px;color:#102b55">دليل استخدام نظام «إرشاد»</b><img src="'+LOGO_DEPT+'" style="height:88px"></div>';
+    fr.contentDocument.open();fr.contentDocument.write('<html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>@page{size:A4;margin:14mm}body{font-family:Tahoma,Arial,sans-serif}'+GUIDE_CSS+'</style></head><body>'+lg+GUIDE_HTML+'</body></html>');fr.contentDocument.close();
+    setTimeout(()=>{fr.contentWindow.focus();fr.contentWindow.print();setTimeout(()=>fr.remove(),4000)},400);
+  };
+}
+
 /* ---- إشعارات المتصفح (تعمل والصفحة أو التطبيق مفتوح أو في الخلفية) ---- */
 function notifyNow(title,body,tag){
   try{
@@ -1009,13 +1157,23 @@ async function checkAndNotify(){
         t.onclick=()=>{t.remove();openTools('remind')};document.body.append(t);setTimeout(()=>t.remove(),9000)}
     }catch(e){}
     checkAndNotify();setInterval(checkAndNotify,30*60e3);
+    try{
+      const nags=[];
+      const ps=await PCOL().doc(uid()).get();const pct=profPct(ps.exists?ps.data():{});
+      if(pct<100)nags.push(['أكمل بياناتك الشخصية ('+pct+'%) — اضغط هنا','profile']);
+      if(isAdmin()){const st=await getSettings(),dd=daysSince(st.last_backup_at);if(dd===null||dd>30)nags.push([dd===null?'لم تؤخذ نسخة احتياطية بعد — اضغط هنا':'آخر نسخة احتياطية منذ '+dd+' يومًا — اضغط هنا','backup'])}
+      let skip=false;try{skip=sessionStorage.getItem('irshad_nag')==='1';sessionStorage.setItem('irshad_nag','1')}catch(e){}
+      if(!skip)nags.forEach(([txt,tab],i)=>{const t=document.createElement('div');t.textContent=txt;
+        t.style.cssText='position:fixed;bottom:'+(370+i*60)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
+        t.onclick=()=>{t.remove();openTools(tab)};document.body.append(t);setTimeout(()=>t.remove(),12000)});
+    }catch(e){}
   },1000);
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
 window.IRSHAD_BUILD='2026-11-30-r6';
 (function(){const b=document.createElement('div');b.id='irshadBuild';b.textContent='إصدار '+window.IRSHAD_BUILD;b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
-window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
 </script>
