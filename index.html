@@ -193,6 +193,7 @@ service cloud.firestore {
 root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;root.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()});
 })();
 </script>
+<script src="appcheck-config.js"></script>
 <script id="irshad-access-layer">
 (()=>{
 'use strict';
@@ -210,6 +211,13 @@ function waitProfile(){if(currentProfile&&auth&&auth.currentUser)return Promise.
 function flushWaiters(p){const w=waiters;waiters=[];w.forEach(x=>x.res(p))}
 function rejectWaiters(e){if(waiters.length)needsReload=true;const w=waiters;waiters=[];w.forEach(x=>x.rej(e))}
 
+function activateAppCheck(a){
+ try{
+  const k=window.IRSHAD_APPCHECK_KEY;if(!k||!firebase.appCheck)return false;
+  const P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):k;
+  firebase.appCheck(a).activate(P,true);window.IRSHAD_APPCHECK_ON=true;return true;
+ }catch(e){console.warn('App Check activation failed',e);return false}
+}
 function forcePasswordChange(user,ref){
  hideGate();
  let ov=document.getElementById('irshadForcePw');if(ov)ov.remove();
@@ -263,7 +271,7 @@ function showGate(t=''){gate.style.display='flex';if(t)message(t,'error')}
 function hideGate(){gate.style.display='none'}
 function toggleRequest(){return;requestMode=!requestMode;$('#iaLoginFields').style.display=requestMode?'none':'block';$('#iaRequestFields').style.display=requestMode?'block':'none';$('#iaAuthTitle').textContent=requestMode?'طلب حساب جديد':'تسجيل الدخول للإدارة';$('#iaAuthSubmit').textContent=requestMode?'إرسال طلب للموافقة':'دخول آمن';$('#iaToggleRequest').textContent=requestMode?'العودة لتسجيل الدخول':'طلب إنشاء حساب';$('#iaAuthMsg').className='ia-auth-msg'}
 function grantsDefault(){const g={};Object.keys(MODULES).forEach(m=>g[m]=[]);return g}
-async function firebaseReady(){if(auth&&db)return;const add=s=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=()=>no(Error('تعذر تحميل مكتبات Firebase؛ تحقق من الاتصال بالإنترنت.'));document.head.append(x)});if(!window.firebase?.auth){await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js')}if(!firebase.apps.length)firebase.initializeApp(CFG);app=firebase.app();auth=app.auth();db=app.firestore();try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(_){}}
+async function firebaseReady(){if(auth&&db)return;const add=s=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=()=>no(Error('تعذر تحميل مكتبات Firebase؛ تحقق من الاتصال بالإنترنت.'));document.head.append(x)});if(!window.firebase?.auth){await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js')}if(!firebase.apps.length)firebase.initializeApp(CFG);if(window.IRSHAD_APPCHECK_KEY&&!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js');app=firebase.app();activateAppCheck(app);auth=app.auth();db=app.firestore();try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(_){}}
 function applyGrants(profile){currentProfile=profile;const adminRole=profile.role==='admin';adminBtn.style.display=adminRole?'block':'none';document.body.dataset.irshadRole=profile.role||'viewer';document.body.dataset.irshadApproved='true';window.IRSHAD_CURRENT_USER={uid:auth.currentUser.uid,email:auth.currentUser.email,...profile};window.IRSHAD_CAN=(module,action)=>adminRole||!!(currentProfile?.grants?.[module]||[]).includes(action);window.IRSHAD_REQUIRE=(module,action)=>{if(!window.IRSHAD_CAN(module,action)){alert('ليست لديك صلاحية '+(ACTIONS[action]||action)+' في وحدة '+(MODULES[module]||module));return false}return true};flushWaiters(profile);watchPending(adminRole);}
 async function handleUser(user){
 if(!user){currentProfile=null;stopIdle();watchPending(false);rejectWaiters(Error('login-required'));showGate();return}
@@ -284,7 +292,7 @@ async function openAdmin(){if(!currentProfile||currentProfile.role!=='admin')ret
 async function renderUsers(){const host=$('#iaAdminUsers');host.textContent='جارٍ تحميل المستخدمين...';try{const snap=await db.collection('irshad_users').get();if(snap.empty){host.textContent='لا توجد طلبات أو حسابات مسجلة.';return}host.innerHTML='';snap.forEach(doc=>{const p=doc.data(),uid=doc.id;const row=document.createElement('section');row.className='ia-user-row';const info=document.createElement('div');info.innerHTML=`<b>${esc(p.name||'مستخدم')}</b><br><small>${esc(p.email||'')} · ${esc(p.reason||'')}</small>`;const controls=document.createElement('div');controls.innerHTML=`<label style="font-size:12px">حالة الحساب</label><select class="ia-status"><option value="pending">قيد المراجعة</option><option value="approved">معتمد</option><option value="rejected">مرفوض</option></select><label style="font-size:12px">الدور</label><select class="ia-role">${Object.entries({admin:'مدير النظام',chair:'رئيس القسم',deputy:'وكيل القسم / المفوض',secretary:'أمين مجلس القسم',faculty:'عضو هيئة تدريس',assistant:'الهيئة المعاونة',staff:'موظف إداري',postgraduate:'مسؤول الدراسات العليا',quality:'مسؤول الجودة',viewer:'قراءة فقط'}).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>`;const save=document.createElement('button');save.textContent='حفظ الاعتماد والصلاحيات';save.style.background='#102b55';save.style.color='#fff';const grants=document.createElement('div');grants.className='ia-grants';Object.entries(MODULES).forEach(([m,label])=>{const cell=document.createElement('div');cell.style.borderBottom='1px solid #e4e9f0';cell.style.padding='5px 0';cell.innerHTML=`<b style="font-size:12px">${label}</b><div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:5px"></div>`;const actions=cell.querySelector('div');Object.entries(ACTIONS).forEach(([a,al])=>{const lab=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.dataset.module=m;cb.dataset.action=a;cb.checked=(p.grants?.[m]||[]).includes(a);lab.append(cb,document.createTextNode(al));actions.append(lab)});grants.append(cell)});controls.querySelector('.ia-status').value=p.status||'pending';controls.querySelector('.ia-role').value=p.role||'viewer';save.onclick=async()=>{const next=grantsDefault();grants.querySelectorAll('input:checked').forEach(c=>next[c.dataset.module].push(c.dataset.action));const status=controls.querySelector('.ia-status').value,role=controls.querySelector('.ia-role').value;if(uid===auth.currentUser.uid&&(status!=='approved'||role!=='admin'))return alert('لا يمكن لمدير النظام سحب اعتماده أو صلاحية الإدارة من حسابه الحالي.');try{await db.collection('irshad_users').doc(uid).update({status,role,grants:next,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),approvedBy:auth.currentUser.uid});alert('تم حفظ صلاحيات المستخدم.');await renderUsers()}catch(e){alert('تعذر الحفظ: '+e.message)}};row.append(info,controls,save,grants);host.append(row)})}catch(e){host.textContent='تعذر تحميل المستخدمين: '+e.message+' — تحقق من قواعد Firestore.'}}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 $('#iaAuthSubmit').onclick=submit;$('#iaPasswordReset').onclick=resetPassword;$('#iaToggleRequest').onclick=toggleRequest;adminBtn.onclick=openAdmin;$('#iaAdminClose').onclick=()=>admin.style.display='none';$('#iaAdminRefresh').onclick=renderUsers;
-window.IRSHADAccess={openAdmin,ready:firebaseReady,getProfile:()=>currentProfile,auth:()=>auth,db:()=>db,cfg:CFG,waitProfile};
+window.IRSHADAccess={openAdmin,ready:firebaseReady,getProfile:()=>currentProfile,auth:()=>auth,db:()=>db,cfg:CFG,waitProfile,appCheck:activateAppCheck};
 (async()=>{try{await firebaseReady();auth.onAuthStateChanged(user=>{if(requestMode)return;handleUser(user)})}catch(e){rejectWaiters(e);showGate('تعذر الاتصال بخدمات Firebase: '+e.message+' — تحقق من اتصال الإنترنت وإعدادات المشروع.')}})();
 async function loadMammoth(){if(window.mammoth)return;await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js';s.onload=ok;s.onerror=()=>no(Error('تعذر تحميل أداة قراءة DOCX'));document.head.append(s)})}
 window.IRSHAD_LOAD_MAMMOTH=loadMammoth;
@@ -488,6 +496,7 @@ async function createUser(w){
   if(!email||!name||String(w.password||'').length<8)throw Error('أكمل الاسم والبريد وكلمة مرور لا تقل عن 8 أحرف.');
   if(!ROLES[w.role])throw Error('دور غير معروف');
   const sec=firebase.apps.find(a=>a.name==='irshad-secondary')||firebase.initializeApp(A.cfg,'irshad-secondary');
+  if(!sec._irshadAC&&A.appCheck){A.appCheck(sec);sec._irshadAC=1}
   const sauth=sec.auth();
   const cred=await sauth.createUserWithEmailAndPassword(email,w.password);
   try{
@@ -1389,8 +1398,8 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-11-30-r6';
-(function(){const b=document.createElement('div');b.id='irshadBuild';b.textContent='إصدار '+window.IRSHAD_BUILD;b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
+window.IRSHAD_BUILD='2026-12-01-r7';
+(function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
