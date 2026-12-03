@@ -135,10 +135,10 @@ service cloud.firestore {
     }
     match /irshad_records/{rid} {
       allow read: if canReadRecord(resource.data);
-      allow create: if can(request.resource.data.module, 'create')
+      allow create: if isAdmin() || (can(request.resource.data.module, 'create')
         && request.resource.data.created_by == request.auth.uid
         && (request.resource.data.status in ['مسودة', 'مقترح', 'محال']
-            || can(request.resource.data.module, 'approve'));
+            || can(request.resource.data.module, 'approve')));
       allow update: if requestAccessOk(resource.data)
         && request.resource.data.module == resource.data.module && (
         (request.resource.data.status == resource.data.status
@@ -247,7 +247,7 @@ function forcePasswordChange(user,ref){
  };
 }
 let pendingUnsub=null,pendingInit=false,pendingPrev=0;
-function pendingToast(n){try{window.IRSHAD_NOTIFY&&window.IRSHAD_NOTIFY('طلب حساب جديد','وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n,'irshad-pending')}catch(_){}const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:310px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
+function pendingToast(n){try{window.IRSHAD_NOTIFY&&window.IRSHAD_NOTIFY('طلب حساب جديد','وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n,'irshad-pending')}catch(_){}const t=document.createElement('div');t.textContent='وصل طلب حساب جديد — إجمالي الطلبات المعلقة: '+n;t.style.cssText='position:fixed;bottom:210px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;box-shadow:0 8px 24px #0004';document.body.append(t);setTimeout(()=>t.remove(),6000)}
 function watchPending(on){
  if(pendingUnsub){try{pendingUnsub()}catch(_){}pendingUnsub=null}
  const base='إدارة المستخدمين والصلاحيات';adminBtn.textContent=base;adminBtn.style.background='';
@@ -806,16 +806,7 @@ function openCouncilImport(){
     }catch(er){$('#ciMsg').style.color='#a22d26';$('#ciMsg').textContent=friendly(er)}
   };
 }
-(function addImportButton(){
-  const iv=setInterval(()=>{
-    if(!A.getProfile()||!window.IRSHAD_CAN)return;
-    clearInterval(iv);
-    if(!can('councils','create'))return;
-    const b=document.createElement('button');b.textContent='⬆ استيراد مجالس من Word';
-    b.style.cssText='position:fixed;bottom:134px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:11px 16px;cursor:pointer;box-shadow:0 8px 24px #0003;font-family:inherit;font-weight:700';
-    b.onclick=openCouncilImport;document.body.append(b);
-  },1000);
-})();
+
 
 
 /* ======== أدوات القسم: محضر رسمي، تذكيرات، إحصائيات القرارات، توجيه الخطابات ======== */
@@ -932,7 +923,7 @@ function openTools(start){
   injectToolsCss();
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
-  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
+  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
   ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb">'+TABS.map(x=>'<button data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><div id="tBody">جارٍ التحميل...</div></div>';
   document.body.append(ov);
   const body=ov.querySelector('#tBody');
@@ -940,7 +931,7 @@ function openTools(start){
   const show=async t=>{
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     body.textContent='جارٍ التحميل...';
-    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,profile:tProfile,members:tMembers,backup:tBackup,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
+    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,profile:tProfile,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
   ov.querySelectorAll('.tb button').forEach(b=>b.onclick=()=>show(b.dataset.t));
   show(TABS.some(x=>x[0]===start)?start:TABS[0][0]);
@@ -1011,7 +1002,7 @@ async function tLetters(body){
 
 
 /* ======== الملف الشخصي + بيانات الأعضاء + النسخ الاحتياطي + دليل الاستخدام ======== */
-const GUIDE_HTML="<div class=\"gd\">\n<h2>1) ما هو نظام «إرشاد»؟</h2>\n<p>نظام إلكتروني لإدارة شؤون قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر: المجالس والقرارات والخطابات والطلبات وبيانات الأعضاء. تُنشأ الحسابات بواسطة مدير النظام فقط.</p>\n\n<h2>2) الدخول لأول مرة</h2>\n<ol>\n<li>افتح الرابط: <b dir=\"ltr\" style=\"unicode-bidi:isolate\">https://ebiedamon2030-coder.github.io/irshad-1/</b></li>\n<li>ادخل ببريدك وكلمة المرور <b>المؤقتة</b> التي أرسلتها لك الإدارة.</li>\n<li>ستظهر نافذة <b>«تعيين كلمة مرور جديدة»</b>: اكتب المؤقتة ثم كلمة جديدة (<b>8 أحرف على الأقل</b>) مرتين.</li>\n<li>بعدها تدخل النظام مباشرة. إن نسيت كلمتك: «نسيت كلمة المرور؟» في شاشة الدخول ثم افتح الرابط الذي يصلك على بريدك.</li>\n</ol>\n\n<h2>3) تثبيته على الجوال كتطبيق</h2>\n<ul>\n<li><b>أندرويد (Chrome):</b> ⋮ ← «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>\n<li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li>\n</ul>\n\n<h2>4) ماذا تجد في النظام؟</h2>\n<ul>\n<li><b>لوحة القيادة:</b> ملخص المجالس والقرارات والمتأخرات.</li>\n<li><b>أعضاء القسم، مجالس القسم، القرارات والتكليفات، الخطابات الرسمية، الطلبات الإدارية…</b> من القائمة الجانبية، وتظهر لك الوحدات المسموحة لدورك فقط.</li>\n<li>إن لم ترَ وحدة تحتاجها، اطلب من الإدارة تعديل صلاحيتك.</li>\n</ul>\n\n<h2>5) «🗂 أدوات القسم» (الزر أسفل يسار الشاشة)</h2>\n<ul>\n<li><b>ملفي الشخصي:</b> استكمل بياناتك (انظر البند التالي).</li>\n<li><b>الطلبات:</b> قدّم طلبك إلى رئيس القسم (نوع الطلب، الموضوع، التفاصيل). يُدرج طلبك <b>تلقائيًا في جدول أعمال المجلس القادم</b>، وتتابع حالته وقرار المجلس من نفس الصفحة. لا يرى طلبك غيرك وغير رئيس القسم.</li>\n<li><b>التذكيرات:</b> مواعيد المجالس والاجتماعات ونهاية تسجيل الرسائل والقرارات. فعّل «إشعارات الجهاز» ليصلك تنبيه.</li>\n<li><b>محضر المجلس الرسمي:</b> طباعة محضر بشعار الكلية والقسم، أو حفظه PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>تقرير الفصل:</b> تقرير بما أُنجز وناقشه المجلس خلال الفصل الدراسي، للطباعة أو الحفظ PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>إحصائيات القرارات</b> و<b>توجيه الخطابات</b> (لمن يملك الصلاحية).</li>\n</ul>\n\n<h2>6) استكمال بياناتك الشخصية</h2>\n<ol>\n<li>اضغط «أدوات القسم» ← <b>«ملفي الشخصي»</b>.</li>\n<li>أكمل الحقول: الاسم بالعربية والإنجليزية، الدرجة العلمية، التخصص العام والدقيق، أعلى مؤهل وسنته، الهاتف، الروابط البحثية، نبذة مختصرة، وصورتك الشخصية.</li>\n<li>اضغط <b>«حفظ بياناتي»</b>. يمكنك التعديل في أي وقت، ويُظهر الشريط نسبة اكتمال ملفك.</li>\n<li>بياناتك يراها <b>أنت ومدير النظام فقط</b>. لا يُطلب منك رقم قومي ولا بيانات مالية.</li>\n</ol>\n\n<h2>7) نصائح الأمان</h2>\n<ul>\n<li>لا تشارك كلمة مرورك مع أحد، ولا تحفظها على أجهزة مشتركة.</li>\n<li>اضغط «تسجيل الخروج» عند الانتهاء على أي جهاز غير شخصي. ويُسجَّل خروجك تلقائيًا بعد <b>30 دقيقة</b> من عدم النشاط.</li>\n<li>غيّر كلمتك من <b>الإعدادات ← تغيير كلمة المرور</b> إن شككت في تسريبها.</li>\n</ul>\n\n<h2>8) مشكلة؟</h2>\n<ul>\n<li><b>«الحساب غير مسجّل»:</b> تواصل مع مدير النظام لإنشاء حسابك.</li>\n<li><b>لا يفتح أو يعرض نسخة قديمة:</b> حدّث الصفحة (Ctrl+F5) أو أغلق التطبيق وافتحه من جديد.</li>\n<li><b>لا تظهر الإشعارات:</b> تأكد من السماح بها في إعدادات المتصفح للموقع.</li>\n</ul>\n</div>\n";
+const GUIDE_HTML="<div class=\"gd\">\n<h2>1) ما هو نظام «إرشاد»؟</h2>\n<p>نظام إلكتروني لإدارة شؤون قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر: المجالس والقرارات والخطابات والطلبات وبيانات الأعضاء. تُنشأ الحسابات بواسطة مدير النظام فقط.</p>\n\n<h2>2) الدخول لأول مرة</h2>\n<ol>\n<li>افتح الرابط: <b dir=\"ltr\" style=\"unicode-bidi:isolate\">https://ebiedamon2030-coder.github.io/irshad-1/</b></li>\n<li>ادخل ببريدك وكلمة المرور <b>المؤقتة</b> التي أرسلتها لك الإدارة.</li>\n<li>ستظهر نافذة <b>«تعيين كلمة مرور جديدة»</b>: اكتب المؤقتة ثم كلمة جديدة (<b>8 أحرف على الأقل</b>) مرتين.</li>\n<li>بعدها تدخل النظام مباشرة. إن نسيت كلمتك: «نسيت كلمة المرور؟» في شاشة الدخول ثم افتح الرابط الذي يصلك على بريدك.</li>\n</ol>\n\n<h2>3) تثبيته على الجوال كتطبيق</h2>\n<ul>\n<li><b>أندرويد (Chrome):</b> ⋮ ← «إضافة إلى الشاشة الرئيسية» أو «تثبيت التطبيق».</li>\n<li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li>\n</ul>\n\n<h2>4) ماذا تجد في النظام؟</h2>\n<ul>\n<li><b>لوحة القيادة:</b> ملخص المجالس والقرارات والمتأخرات.</li>\n<li><b>أعضاء القسم، مجالس القسم، القرارات والتكليفات، الخطابات الرسمية، الطلبات الإدارية…</b> من القائمة الجانبية، وتظهر لك الوحدات المسموحة لدورك فقط.</li>\n<li>إن لم ترَ وحدة تحتاجها، اطلب من الإدارة تعديل صلاحيتك.</li>\n</ul>\n\n<h2>5) زر «☰ القائمة» (أسفل يسار الشاشة) ← «🗂 أدوات القسم»</h2>\n<ul>\n<li><b>ملفي الشخصي:</b> استكمل بياناتك (انظر البند التالي).</li>\n<li><b>الطلبات:</b> قدّم طلبك إلى رئيس القسم (نوع الطلب، الموضوع، التفاصيل). يُدرج طلبك <b>تلقائيًا في جدول أعمال المجلس القادم</b>، وتتابع حالته وقرار المجلس من نفس الصفحة. لا يرى طلبك غيرك وغير رئيس القسم.</li>\n<li><b>التذكيرات:</b> مواعيد المجالس والاجتماعات ونهاية تسجيل الرسائل والقرارات. فعّل «إشعارات الجهاز» ليصلك تنبيه.</li>\n<li><b>محضر المجلس الرسمي:</b> طباعة محضر بشعار الكلية والقسم، أو حفظه PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>تقرير الفصل:</b> تقرير بما أُنجز وناقشه المجلس خلال الفصل الدراسي، للطباعة أو الحفظ PDF/Word (لمن يملك الصلاحية).</li>\n<li><b>إحصائيات القرارات</b> و<b>توجيه الخطابات</b> (لمن يملك الصلاحية).</li>\n</ul>\n\n<h2>6) استكمال بياناتك الشخصية</h2>\n<ol>\n<li>اضغط «أدوات القسم» ← <b>«ملفي الشخصي»</b>.</li>\n<li>أكمل الحقول: الاسم بالعربية والإنجليزية، الدرجة العلمية، التخصص العام والدقيق، أعلى مؤهل وسنته، الهاتف، الروابط البحثية، نبذة مختصرة، وصورتك الشخصية.</li>\n<li>اضغط <b>«حفظ بياناتي»</b>. يمكنك التعديل في أي وقت، ويُظهر الشريط نسبة اكتمال ملفك.</li>\n<li>بياناتك يراها <b>أنت ومدير النظام فقط</b>. لا يُطلب منك رقم قومي ولا بيانات مالية.</li>\n</ol>\n\n<h2>7) نصائح الأمان</h2>\n<ul>\n<li>لا تشارك كلمة مرورك مع أحد، ولا تحفظها على أجهزة مشتركة.</li>\n<li>اضغط «تسجيل الخروج» عند الانتهاء على أي جهاز غير شخصي. ويُسجَّل خروجك تلقائيًا بعد <b>30 دقيقة</b> من عدم النشاط.</li>\n<li>غيّر كلمتك من <b>الإعدادات ← تغيير كلمة المرور</b> إن شككت في تسريبها.</li>\n</ul>\n\n<h2>8) مشكلة؟</h2>\n<ul>\n<li><b>«الحساب غير مسجّل»:</b> تواصل مع مدير النظام لإنشاء حسابك.</li>\n<li><b>لا يفتح أو يعرض نسخة قديمة:</b> حدّث الصفحة (Ctrl+F5) أو أغلق التطبيق وافتحه من جديد.</li>\n<li><b>لا تظهر الإشعارات:</b> تأكد من السماح بها في إعدادات المتصفح للموقع.</li>\n</ul>\n</div>\n";
 const GUIDE_CSS='.gd{line-height:1.9;font-size:13px;color:#102b55}.gd h2{color:#102b55;font-size:16px;border-bottom:2px solid #c5a15a;padding-bottom:3px;margin:14px 0 6px}.gd ol,.gd ul{margin:4px 18px 8px;padding:0 0 0 0}.gd li{margin:2px 0}.gd p{margin:4px 0}';
 const PROF_FIELDS=[
  ['name_ar','الاسم بالعربية','text'],['name_en','الاسم بالإنجليزية','text'],
@@ -1152,7 +1143,7 @@ if(MODS.agenda)Object.assign(MODS.agenda.fields,{source_request_id:'مصدر ا�
 let toastN=0;
 function showToast(txt,tab){
   const t=document.createElement('div');t.textContent=txt;
-  t.style.cssText='position:fixed;bottom:'+(430+(toastN++%3)*62)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
+  t.style.cssText='position:fixed;bottom:'+(280+(toastN++%3)*62)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
   t.onclick=()=>{t.remove();if(tab)openTools(tab)};document.body.append(t);setTimeout(()=>t.remove(),12000);
 }
 
@@ -1342,6 +1333,104 @@ async function tReport(body){
   go().catch(()=>{});
 }
 
+
+/* ======== الزر الموحّد (يجمع الأزرار العائمة) ======== */
+function makeLauncher(){
+  if(!document.getElementById('irshadLauncherCss')){
+    const css=document.createElement('style');css.id='irshadLauncherCss';
+    css.textContent='#irshad-addon .ia-launch{display:none!important}.ia-top-admin{display:none!important}#irshadMenu{position:fixed;bottom:74px;left:18px;z-index:2147481200;background:#fff;border:1px solid #c5a15a;border-radius:16px;box-shadow:0 12px 36px #0005;padding:8px;min-width:260px;direction:rtl;font-family:inherit}#irshadMenu button{display:block;width:100%;text-align:right;background:#fff;color:#102b55;border:0;border-radius:10px;padding:13px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}#irshadMenu button:hover{background:#f1f4f8}';
+    document.head.append(css);
+  }
+  const b=document.createElement('button');b.id='irshadLauncher';b.textContent='☰ القائمة';
+  b.style.cssText='position:fixed;bottom:18px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:12px 18px;cursor:pointer;box-shadow:0 8px 24px #0003;font-family:inherit;font-weight:800';
+  b.onclick=e=>{
+    e.stopPropagation();
+    const old=document.getElementById('irshadMenu');if(old){old.remove();return}
+    const m=document.createElement('div');m.id='irshadMenu';
+    const items=[
+      ['🗂 أدوات القسم',()=>openTools(),true],
+      ['⬆ استيراد مجالس من Word',()=>openCouncilImport(),can('councils','create')],
+      ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
+      ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
+    ].filter(x=>x[2]);
+    items.forEach(([t,f])=>{const x=document.createElement('button');x.textContent=t;x.onclick=ev=>{ev.stopPropagation();m.remove();f()};m.append(x)});
+    document.body.append(m);
+    setTimeout(()=>document.addEventListener('click',function h(){m.remove();document.removeEventListener('click',h)}),0);
+  };
+  document.body.append(b);return b;
+}
+
+/* ======== استعادة من نسخة احتياطية ======== */
+const RESTORE_COLS=[['irshad_records','السجلات (المجالس والبنود والقرارات والخطابات والطلبات…)',true],['irshad_settings','الإعدادات',false],['irshad_roles','قوالب الأدوار',false],['irshad_profiles','الملفات الشخصية للأعضاء',false],['history','تاريخ تعديلات السجلات',false],['irshad_users','ملفات المستخدمين (للحسابات الموجودة في Authentication فقط)',false]];
+const revive=o=>{const r={...o};delete r.id;['createdAt','updatedAt'].forEach(k=>{if(typeof r[k]==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(r[k])){const d=new Date(r[k]);if(!isNaN(d)&&firebase.firestore.Timestamp)r[k]=firebase.firestore.Timestamp.fromDate(d)}});return r};
+const validBackup=b=>!!(b&&b.app==='irshad-luxor'&&b.collections&&typeof b.collections==='object');
+const okRec=r=>!!(r&&r.id&&r.module&&MODS[r.module]);
+async function existingIds(c){try{const s=await db().collection(c).get();return new Set(s.docs.map(d=>d.id))}catch(e){return new Set()}}
+async function analyzeBackup(b){
+  if(!validBackup(b))throw Error('الملف ليس نسخة احتياطية صالحة لنظام إرشاد.');
+  const cur=await allRecords();if(cur._err)throw cur._err;
+  const byId=new Map(cur.map(r=>[r.id,r]));
+  const all=b.collections.irshad_records||[],recs=all.filter(okRec);
+  let missing=0,same=0,diff=0;
+  recs.forEach(r=>{const c=byId.get(r.id);if(!c)missing++;else if(c.version===r.version&&c.updated_at===r.updated_at)same++;else diff++});
+  const cnt=k=>{const v=b.collections[k];return Array.isArray(v)?v.length:v?Object.keys(v).length:0};
+  return {records:{total:recs.length,missing,same,diff},skipped:all.length-recs.length,counts:{irshad_settings:cnt('irshad_settings'),irshad_roles:cnt('irshad_roles'),irshad_profiles:cnt('irshad_profiles'),history:cnt('irshad_record_history'),irshad_users:cnt('irshad_users')},exportedAt:b.exportedAt,exportedBy:b.exportedBy,byId};
+}
+async function applyRestore(b,opt){
+  if(!isAdmin())throw Error('الاستعادة لمدير النظام فقط.');
+  const an=await analyzeBackup(b),over=opt.mode==='overwrite',ops=[];
+  const res={records:0,settings:0,roles:0,profiles:0,history:0,users:0,skipped:0};
+  const add=(ref,data,key)=>{ops.push([ref,data]);res[key]++};
+  if(opt.cols.has('irshad_records'))(b.collections.irshad_records||[]).forEach(r=>{
+    if(!okRec(r)||(an.byId.has(r.id)&&!over)){res.skipped++;return}
+    add(RC().doc(r.id),revive(r),'records');
+  });
+  const simple=async(col,key,src)=>{
+    if(!opt.cols.has(col==='irshad_record_history'?'history':col))return;
+    const have=over?new Set():await existingIds(col);
+    (b.collections[src||col]||[]).forEach(x=>{if(!x||!x.id||have.has(x.id)){res.skipped++;return}add(db().collection(col).doc(x.id),revive(x),key)});
+  };
+  await simple('irshad_settings','settings');await simple('irshad_roles','roles');await simple('irshad_profiles','profiles');await simple('irshad_users','users');
+  if(opt.cols.has('history')){
+    const h=b.collections.irshad_record_history||{};
+    Object.keys(h).forEach(rid=>(h[rid]||[]).forEach(x=>{if(x&&x.id)add(RC().doc(rid).collection('history').doc(x.id),revive(x),'history')}));
+  }
+  for(let i=0;i<ops.length;i+=400){const bt=db().batch();ops.slice(i,i+400).forEach(([r,d])=>bt.set(r,d));await bt.commit()}
+  await audit('restore','backup',{...res,mode:opt.mode,from:b.exportedAt||''});
+  return res;
+}
+async function tRestore(body){
+  if(!isAdmin()){body.innerHTML='<div class="rd">الاستعادة لمدير النظام فقط.</div>';return}
+  body.innerHTML=`<p class="mu">اختر ملف نسخة احتياطية سبق أن نزّلته من «النسخ الاحتياطي». سيحلّل النظام الملف ويعرض ما يمكن استعادته <b>قبل أن يغيّر أي شيء</b>، ويُنزّل تلقائيًا نسخة أمان من الوضع الحالي قبل التنفيذ.</p>
+<input type="file" id="xF" accept=".json,application/json"><div id="xA" style="margin-top:10px"></div>`;
+  let backup=null;
+  body.querySelector('#xF').onchange=async e=>{
+    const box=body.querySelector('#xA'),f=e.target.files[0];if(!f)return;
+    box.innerHTML='جارٍ التحليل...';
+    try{
+      backup=JSON.parse(await f.text());const a=await analyzeBackup(backup);
+      box.innerHTML=`<table><tr><th>النسخة</th><td>${esc(String(a.exportedAt||'').slice(0,16).replace('T',' '))} — ${esc(a.exportedBy||'')}</td></tr><tr><th>السجلات في الملف</th><td>${a.records.total}${a.skipped?' (تجاهُل '+a.skipped+' غير صالح)':''}</td></tr><tr><th>مفقودة الآن (يمكن استعادتها)</th><td class="${a.records.missing?'rd':'gn'}">${a.records.missing}</td></tr><tr><th>موجودة ومطابقة</th><td>${a.records.same}</td></tr><tr><th>موجودة لكن مختلفة عن الملف</th><td>${a.records.diff}</td></tr></table>
+<p><b>ماذا تستعيد؟</b></p>${RESTORE_COLS.map(([k,l,on],i)=>`<label style="display:block;margin:3px 0"><input type="checkbox" data-c="${k}" ${on?'checked':''}> ${esc(l)}${k==='irshad_records'?'':' ('+(k==='history'?a.counts.history:a.counts[k]||0)+')'}</label>`).join('')}
+<p><b>طريقة الاستعادة:</b></p><label style="display:block"><input type="radio" name="xM" value="missing" checked> <b>المفقود فقط (الأكثر أمانًا):</b> يُعيد ما حُذف ولا يمسّ الموجود.</label><label style="display:block;margin-top:4px"><input type="radio" name="xM" value="overwrite"> <b>استبدال بما في الملف:</b> يُرجع الموجود إلى حالته في الملف، <span class="rd">ويُفقد أي تعديل حدث بعد النسخة.</span></label>
+<button class="bt pr" id="xGo" style="margin-top:10px">بدء الاستعادة</button> <span id="xM2"></span>`;
+      body.querySelector('#xGo').onclick=async()=>{
+        const m=body.querySelector('#xM2'),cols=new Set([...box.querySelectorAll('input[data-c]:checked')].map(x=>x.dataset.c)),mode=box.querySelector('input[name=xM]:checked').value;
+        if(!cols.size){m.className='rd';m.textContent='اختر عنصرًا واحدًا على الأقل.';return}
+        if(mode==='overwrite'&&!confirm('الاستبدال سيُرجع البيانات الموجودة إلى حالة الملف ويُفقد التعديلات الأحدث. هل أنت متأكد؟'))return;
+        if(cols.has('irshad_users')&&!confirm('استعادة ملفات المستخدمين قد تُعيد أدوارًا وصلاحيات قديمة. متابعة؟'))return;
+        try{
+          m.className='';m.textContent='جارٍ تنزيل نسخة أمان من الوضع الحالي...';
+          save(new Blob([JSON.stringify(await buildBackup(false),null,1)],{type:'application/json'}),'irshad-pre-restore-'+now().slice(0,10)+'.json');
+          m.textContent='جارٍ الاستعادة...';
+          const r=await applyRestore(backup,{cols,mode});
+          m.className='gn';m.textContent='تمت الاستعادة ✓ — سجلات: '+r.records+'، إعدادات: '+r.settings+'، أدوار: '+r.roles+'، ملفات شخصية: '+r.profiles+'، مستخدمون: '+r.users+'، تاريخ: '+r.history+' (تُجوهل '+r.skipped+'). ستُعاد تهيئة الصفحة...';
+          setTimeout(()=>location.reload(),2500);
+        }catch(er){m.className='rd';m.textContent=friendly(er)}
+      };
+    }catch(er){box.innerHTML='<div class="rd">'+esc(er instanceof SyntaxError?'الملف ليس بصيغة JSON صحيحة.':friendly(er))+'</div>'}
+  };
+}
+
 /* ---- إشعارات المتصفح (تعمل والصفحة أو التطبيق مفتوح أو في الخلفية) ---- */
 function notifyNow(title,body,tag){
   try{
@@ -1369,14 +1458,12 @@ async function checkAndNotify(){
   const iv=setInterval(async()=>{
     if(!A.getProfile()||!window.IRSHAD_CAN)return;
     clearInterval(iv);
-    const b=document.createElement('button');b.textContent='🗂 أدوات القسم';
-    b.style.cssText='position:fixed;bottom:192px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:11px 16px;cursor:pointer;box-shadow:0 8px 24px #0003;font-family:inherit;font-weight:700';
-    b.onclick=()=>openTools();document.body.append(b);
+    const b=makeLauncher();
     try{
       const urgent=(await collectReminders()).filter(x=>x.days<=7);
-      if(urgent.length){b.textContent='🗂 أدوات القسم ('+urgent.length+')';b.style.background='#a22d26';
+      if(urgent.length){b.textContent='☰ القائمة ('+urgent.length+')';b.style.background='#a22d26';
         const t=document.createElement('div');t.textContent='لديك '+urgent.length+' تذكير خلال 7 أيام أو متأخر — افتح «أدوات القسم ← التذكيرات».';
-        t.style.cssText='position:fixed;bottom:250px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
+        t.style.cssText='position:fixed;bottom:84px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:12px 16px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
         t.onclick=()=>{t.remove();openTools('remind')};document.body.append(t);setTimeout(()=>t.remove(),9000)}
     }catch(e){}
     checkAndNotify();setInterval(checkAndNotify,30*60e3);
@@ -1391,16 +1478,16 @@ async function checkAndNotify(){
       if(isAdmin()){const st=await getSettings(),dd=daysSince(st.last_backup_at);if(dd===null||dd>30)nags.push([dd===null?'لم تؤخذ نسخة احتياطية بعد — اضغط هنا':'آخر نسخة احتياطية منذ '+dd+' يومًا — اضغط هنا','backup'])}
       let skip=false;try{skip=sessionStorage.getItem('irshad_nag')==='1';sessionStorage.setItem('irshad_nag','1')}catch(e){}
       if(!skip)nags.forEach(([txt,tab],i)=>{const t=document.createElement('div');t.textContent=txt;
-        t.style.cssText='position:fixed;bottom:'+(370+i*60)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
+        t.style.cssText='position:fixed;bottom:'+(150+i*60)+'px;left:18px;z-index:2147480000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 15px;font-size:13px;direction:rtl;max-width:300px;box-shadow:0 8px 24px #0004;cursor:pointer';
         t.onclick=()=>{t.remove();openTools(tab)};document.body.append(t);setTimeout(()=>t.remove(),12000)});
     }catch(e){}
   },1000);
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-01-r7';
+window.IRSHAD_BUILD='2026-12-03-r8';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
-window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
 </script>
