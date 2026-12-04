@@ -932,7 +932,7 @@ function openTools(start){
   injectToolsCss();
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
-  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['acts','صور وبيانات الأنشطة',()=>can('trips','view')],['actrep','التقرير الفصلي الشامل',()=>can('trips','view')||can('councils','view')],['bylaws','اللوائح الدراسية',()=>can('programs','view')||can('courses','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
+  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['cal','التقويم الموحّد',()=>true],['remind','التذكيرات',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['acts','صور وبيانات الأنشطة',()=>can('trips','view')],['actrep','التقرير الفصلي الشامل',()=>can('trips','view')||can('councils','view')],['bylaws','اللوائح الدراسية',()=>can('programs','view')||can('courses','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
   ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb">'+TABS.map(x=>'<button data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><div id="tBody">جارٍ التحميل...</div></div>';
   document.body.append(ov);
   const body=ov.querySelector('#tBody');
@@ -940,7 +940,7 @@ function openTools(start){
   const show=async t=>{
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     body.textContent='جارٍ التحميل...';
-    try{await ({minutes:tMinutes,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,acts:tActs,actrep:tActRep,bylaws:tBylaws,profile:tProfile,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
+    try{await ({minutes:tMinutes,cal:tCal,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,acts:tActs,actrep:tActRep,bylaws:tBylaws,profile:tProfile,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
   ov.querySelectorAll('.tb button').forEach(b=>b.onclick=()=>show(b.dataset.t));
   show(TABS.some(x=>x[0]===start)?start:TABS[0][0]);
@@ -1532,6 +1532,70 @@ async function tBylaws(body){
 }
 
 
+/* ======== التقويم الموحّد: المجالس + الرحلات والأنشطة + التذكيرات + المواعيد ======== */
+const CAL_CATS={council:['المجالس','#102b55'],trip:['الرحلات والأنشطة','#2e7d57'],remind:['التذكيرات والاجتماعات','#c5a15a'],due:['مواعيد القرارات والطلبات','#a22d26'],research:['الرسائل العلمية','#7b4fa3']};
+const CAL_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const CAL_DOW=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+const ymdOf=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+async function calEvents(){
+  const g=m=>modRecords(m).catch(()=>[]);
+  const [co,tr,ev,dc,rq,rs]=await Promise.all(['councils','trips','events','decisions','requests','research'].map(g));
+  const out=[],add=(date,cat,title,extra,kind)=>{const d=validDate(date);if(d)out.push({date:d,cat,title:title||'',extra:extra||'',kind:kind||CAL_CATS[cat][0]})};
+  co.filter(r=>!r.archived).forEach(r=>{const x=r.data||{};add(x.date,'council',r.title||('المجلس '+(x.number||'')),x.chair?'برئاسة '+x.chair:'','مجلس')});
+  tr.filter(r=>!r.archived).forEach(r=>{const x=r.data||{};add(x.date,'trip',r.title,[x.destination,x.supervisors&&('المشرفون: '+x.supervisors)].filter(Boolean).join(' — '),x.type||'نشاط')});
+  ev.filter(r=>!r.archived).forEach(r=>{const x=r.data||{};add(x.date,'remind',r.title,x.details||'',x.kind||'تذكير')});
+  dc.filter(r=>!r.archived&&['معتمد','قيد التنفيذ','متأخر'].includes(r.status)).forEach(r=>add((r.data||{}).due,'due',r.title,'','موعد تنفيذ قرار'));
+  rq.filter(r=>!r.archived&&!['مقبول','مرفوض','مؤرشف'].includes(r.status)).forEach(r=>add((r.data||{}).due,'due',r.title,'','موعد طلب إداري'));
+  rs.filter(r=>!r.archived).forEach(r=>{const x=r.data||{};add(x.extension_due,'research',(x.researcher?x.researcher+' — ':'')+(r.title||''),x.degree||'','نهاية مدة تسجيل رسالة')});
+  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+}
+function icsOf(evs){
+  const e=s=>String(s==null?'':s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n');
+  const nx=d=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+1);return ymdOf(x).replace(/-/g,'')};
+  const h=s=>{let v=5381;for(let i=0;i<s.length;i++)v=((v<<5)+v+s.charCodeAt(i))|0;return (v>>>0).toString(36)};
+  const st=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
+  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Irshad Luxor//AR','CALSCALE:GREGORIAN','X-WR-CALNAME:تقويم قسم الإرشاد السياحي'];
+  evs.forEach(v=>L.push('BEGIN:VEVENT','UID:'+h(v.date+v.kind+v.title)+'@irshad-luxor','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+v.date.replace(/-/g,''),'DTEND;VALUE=DATE:'+nx(v.date),'SUMMARY:'+e(v.kind+' — '+v.title),...(v.extra?['DESCRIPTION:'+e(v.extra)]:[]),'CATEGORIES:'+e(CAL_CATS[v.cat][0]),'END:VEVENT'));
+  L.push('END:VCALENDAR');return L.join('\r\n');
+}
+async function tCal(body){
+  let evs=await calEvents();
+  const today=ymdOf(new Date());
+  let cur=new Date();cur=new Date(cur.getFullYear(),cur.getMonth(),1);let sel=today;const on=new Set(Object.keys(CAL_CATS));
+  const canAdd=can('events','create');
+  const vis=()=>evs.filter(v=>on.has(v.cat));
+  const dots=l=>l.slice(0,3).map(v=>`<i style="background:${CAL_CATS[v.cat][1]}"></i>`).join('')+(l.length>3?`<b>+${l.length-3}</b>`:'');
+  const row=v=>`<div class="cdr" style="border-right:4px solid ${CAL_CATS[v.cat][1]}"><div><b>${esc(v.title)}</b><div class="mu">${esc(v.kind)}${v.extra?' — '+esc(v.extra):''}</div></div><div class="mu" style="white-space:nowrap">${esc(v.date)}</div></div>`;
+  const draw=()=>{
+    const y=cur.getFullYear(),m=cur.getMonth(),first=new Date(y,m,1),lead=(first.getDay()+1)%7,dim=new Date(y,m+1,0).getDate();
+    const V=vis(),by={};V.forEach(v=>(by[v.date]||(by[v.date]=[])).push(v));
+    let cells='';for(let i=0;i<lead;i++)cells+='<div class="cdc e"></div>';
+    for(let d=1;d<=dim;d++){const k=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0'),l=by[k]||[];
+      cells+=`<button class="cdc${k===today?' td':''}${k===sel?' sl':''}" data-d="${k}"><span>${d}</span><div class="dts">${dots(l)}</div></button>`}
+    const dayL=by[sel]||[],up=V.filter(v=>v.date>=today&&v.date<=ymdOf(new Date(Date.now()+30*864e5))).slice(0,40);
+    body.innerHTML=`<style>.cdh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.cdh h4{margin:0;font-size:17px;color:#102b55}.cdg{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cdw{text-align:center;font-size:11px;color:#667;padding:2px 0}.cdc{min-height:54px;border:1px solid #d9e0ea;border-radius:10px;background:#fff;padding:4px 2px;font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;color:#102b55}.cdc.e{border:0;background:none;cursor:default}.cdc.td{border:2px solid #c5a15a;background:#fffaf0}.cdc.sl{background:#102b55;color:#fff}.cdc span{font-weight:700;font-size:14px}.dts{display:flex;gap:2px;flex-wrap:wrap;justify-content:center;align-items:center}.dts i{width:7px;height:7px;border-radius:50%;display:block;border:1px solid #fff9}.dts b{font-size:9px}.chp{display:inline-flex;align-items:center;gap:5px;border:1px solid #cdd6e3;border-radius:999px;padding:4px 10px;margin:2px;font-size:12px;cursor:pointer;background:#fff;font-family:inherit}.chp.off{opacity:.4}.chp i{width:10px;height:10px;border-radius:50%;display:block}.cdr{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;background:#f7f9fc;border-radius:8px;margin:5px 0}</style>
+<div class="cdh"><button class="bt" id="cN">◀</button><h4>${CAL_MONTHS[m]} ${y}</h4><button class="bt" id="cP">▶</button></div>
+<div style="display:flex;gap:6px;margin-bottom:6px"><button class="bt" id="cT">اليوم</button><button class="bt" id="cX1">⬇ تصدير الشهر (.ics)</button><button class="bt" id="cX2">⬇ تصدير القادم</button></div>
+<div>${Object.entries(CAL_CATS).map(([k,[n,c]])=>`<button class="chp${on.has(k)?'':' off'}" data-c="${k}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+<div class="cdg" style="margin-top:6px">${CAL_DOW.map(x=>`<div class="cdw">${x}</div>`).join('')}${cells}</div>
+<h4 style="margin:14px 0 4px">يوم ${esc(sel)}${sel===today?' (اليوم)':''}</h4>${dayL.length?dayL.map(row).join(''):'<p class="mu">لا توجد مواعيد في هذا اليوم.</p>'}
+${canAdd?`<details style="margin:8px 0"><summary class="bt" style="display:inline-block">＋ إضافة تذكير في هذا اليوم</summary><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px"><input id="eT" placeholder="العنوان"><select id="eK"><option>اجتماع</option><option>مجلس</option><option>أخرى</option></select><input id="eX" placeholder="تفاصيل (اختياري)"></div><button class="bt pr" id="eA" style="margin-top:8px">إضافة</button> <span id="eM"></span></details>`:''}
+<h4 style="margin:14px 0 4px">القادم خلال 30 يومًا</h4>${up.length?up.map(v=>row(v).replace(esc(v.date)+'</div>',esc(v.date)+'<br>'+dayTxt(daysTo(v.date))+'</div>')).join(''):'<p class="mu">لا توجد مواعيد قادمة.</p>'}`;
+    body.querySelector('#cN').onclick=()=>{cur=new Date(y,m-1,1);draw()};body.querySelector('#cP').onclick=()=>{cur=new Date(y,m+1,1);draw()};
+    body.querySelector('#cT').onclick=()=>{cur=new Date(new Date().getFullYear(),new Date().getMonth(),1);sel=today;draw()};
+    body.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{sel=b.dataset.d;draw()});
+    body.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const k=b.dataset.c;on.has(k)?on.delete(k):on.add(k);draw()});
+    const pre=y+'-'+String(m+1).padStart(2,'0');
+    body.querySelector('#cX1').onclick=()=>{const l=vis().filter(v=>v.date.startsWith(pre));if(!l.length)return alert('لا توجد مواعيد في هذا الشهر.');save(new Blob([icsOf(l)],{type:'text/calendar;charset=utf-8'}),'تقويم-'+pre+'.ics')};
+    body.querySelector('#cX2').onclick=()=>{const l=vis().filter(v=>v.date>=today);if(!l.length)return alert('لا توجد مواعيد قادمة.');save(new Blob([icsOf(l)],{type:'text/calendar;charset=utf-8'}),'تقويم-القادم.ics')};
+    const A=body.querySelector('#eA');
+    if(A)A.onclick=async()=>{const t=body.querySelector('#eT').value.trim(),M=body.querySelector('#eM');if(!t){M.className='rd';M.textContent='اكتب العنوان.';return}
+      try{A.disabled=true;await createRecord('events',{title:t,data:{date:sel,kind:body.querySelector('#eK').value,details:body.querySelector('#eX').value.trim()}});evs=await calEvents();draw()}catch(e){M.className='rd';M.textContent=friendly(e);A.disabled=false}};
+  };
+  draw();
+}
+
+
 /* ======== شريط التحديث + شريط التنقل السفلي + النشاط السريع (يعمل دون اتصال) ======== */
 (function updateWatcher(){
   let shown=false;
@@ -1653,7 +1717,7 @@ function makeBottomNav(){
     ['🏠','الرئيسية',()=>{closeTools();const n=document.querySelector('.sidebar .nav-item');if(n)n.click();window.scrollTo(0,0)}],
     ['📸','الأنشطة',()=>can('trips','view')?openTools('acts'):alert('ليست لديك صلاحية.')],
     ['＋','نشاط سريع',openQuick,'fab'],
-    ['📄','التقارير',()=>can('trips','view')?openTools('actrep'):openTools()],
+    ['📅','التقويم',()=>openTools('cal')],
     ['☰','المزيد',()=>{const l=document.getElementById('irshadLauncher');if(l)l.click()}]
   ];
   items.forEach(([ic,lb,fn,cls])=>{const b=document.createElement('button');if(cls)b.className=cls;b.innerHTML='<span>'+ic+'</span>'+lb;b.onclick=e=>{e.stopPropagation();fn()};nav.append(b)});
@@ -1880,7 +1944,7 @@ function makeLauncher(){
     const old=document.getElementById('irshadMenu');if(old){old.remove();return}
     const m=document.createElement('div');m.id='irshadMenu';
     const items=[
-      ['🗂 أدوات القسم',()=>openTools(),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
+      ['🗂 أدوات القسم',()=>openTools(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
       ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['⬆ استيراد مجالس من Word',()=>openCouncilImport(),can('councils','create')],
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
@@ -2018,7 +2082,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-04-r12';
+window.IRSHAD_BUILD='2026-12-04-r13';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
