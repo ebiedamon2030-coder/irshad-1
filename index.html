@@ -1484,7 +1484,7 @@ function mapBylaws(rows){
     const code=g(r,'code'),name=g(r,'name');
     if(!code&&!name)return;
     if(!code||!name){bad.push('السطر '+(i+2)+': الرمز أو الاسم ناقص');return}
-    const th=num(g(r,'th')),pr=num(g(r,'pr')),cr=num(g(r,'cr'))||(th+pr);
+    const th=num(g(r,'th')),pr=num(g(r,'pr')),crT=g(r,'cr'),cr=(crT!==''&&!isNaN(parseFloat(crT)))?num(crT):(th+pr);
     out.push({level:normLevel(g(r,'level'))||'بكالوريوس',dept:g(r,'dept'),program:g(r,'program'),reg:g(r,'reg'),code,name,year:g(r,'year'),sem:g(r,'sem'),th,pr,cr,type:g(r,'type'),pre:g(r,'pre')});
   });
   return {items:out,bad,found:Object.keys(idx).map(k=>BCOLS.find(c=>c[0]===k)[1])};
@@ -1517,16 +1517,17 @@ function bylawsRows(progs,crs,f){
   const rows=[];
   progs.forEach(p=>{const pd=p.data||{};
     if(f.level&&pd.level!==f.level)return;if(f.dept&&pd.department!==f.dept)return;if(f.prog&&p.id!==f.prog)return;
-    crs.filter(c=>(c.data||{}).program_id===p.id).forEach(c=>{const d=c.data||{},th=+d.hours_theory||0,pr=+d.hours_practical||0,cr=+d.hours||(th+pr);
+    crs.filter(c=>(c.data||{}).program_id===p.id).forEach(c=>{const d=c.data||{},th=+d.hours_theory||0,pr=+d.hours_practical||0,cr=(d.hours!==undefined&&d.hours!==null&&d.hours!==''&&!isNaN(+d.hours))?+d.hours:(th+pr);
       const hay=nk([c.title,d.code].join(' '));if(f.q&&!hay.includes(nk(f.q)))return;
       rows.push({p,pd,c,d,th,pr,cr,prog:p.title,level:pd.level||'',dept:pd.department||'',year:d.year||'',sem:d.semester||''})})});
   return rows;
 }
-const bySort=(a,b)=>(a.level+a.prog+a.year+a.sem+(a.d.code||'')).localeCompare(b.level+b.prog+b.year+b.sem+(b.d.code||''),'ar',{numeric:true});
+const rankOf=v=>{const t=nk(v);const m=t.match(/[1-9]/);if(m)return +m[0];if(/اول/.test(t))return 1;if(/ثاني/.test(t))return 2;if(/ثالث/.test(t))return 3;if(/رابع/.test(t))return 4;return 9};
+const bySort=(a,b)=>String(a.level).localeCompare(String(b.level),'ar')||String(a.prog).localeCompare(String(b.prog),'ar')||(rankOf(a.year)-rankOf(b.year))||(rankOf(a.sem)-rankOf(b.sem))||String(a.sem).localeCompare(String(b.sem),'ar')||String(a.d.code||'').localeCompare(String(b.d.code||''),'ar',{numeric:true});
 function bylawsHtml(st,rows,title){
   const groups=new Map();rows.sort(bySort).forEach(r=>{const k=r.p.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
   const body=[...groups.values()].map(rs=>{const p=rs[0];let lastG='';const th=rs.reduce((a,r)=>a+r.th,0),pr=rs.reduce((a,r)=>a+r.pr,0),cr=rs.reduce((a,r)=>a+r.cr,0);
-    return `<div class="cb"><h2>${esc(p.level)} — ${esc(p.prog)}${p.dept?' ('+esc(p.dept)+')':''}${p.pd.regulations?' — لائحة '+esc(p.pd.regulations):''}</h2><table class="m"><tr><th style="width:11%">الرمز</th><th>اسم المقرر</th><th style="width:8%">نظري</th><th style="width:8%">عملي</th><th style="width:9%">معتمدة</th><th style="width:12%">النوع</th><th style="width:14%">المتطلب</th></tr>${rs.map(r=>{const g=(r.year||'')+(r.sem?' / '+r.sem:'');let h='';if(g!==lastG){lastG=g;h=`<tr><th colspan="7">${esc(g||'—')}</th></tr>`}return h+`<tr><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr||''}</td><td>${esc(r.d.course_type||'')}</td><td>${esc(r.d.prerequisite||'')}</td></tr>`}).join('')}<tr><th colspan="2">الإجمالي (${rs.length} مقرر)</th><th>${th}</th><th>${pr}</th><th>${cr}</th><th colspan="2"></th></tr></table></div>`}).join('');
+    return `<div class="cb"><h2>${esc(p.level)} — ${esc(p.prog)}${p.dept?' ('+esc(p.dept)+')':''}${p.pd.regulations?' — لائحة '+esc(p.pd.regulations):''}</h2><table class="m"><tr><th style="width:11%">الرمز</th><th>اسم المقرر</th><th style="width:8%">نظري</th><th style="width:8%">عملي</th><th style="width:9%">معتمدة</th><th style="width:12%">النوع</th><th style="width:14%">المتطلب</th></tr>${rs.map(r=>{const g=(r.year||'')+(r.sem?' / '+r.sem:'');let h='';if(g!==lastG){lastG=g;h=`<tr><th colspan="7">${esc(g||'—')}</th></tr>`}return h+`<tr><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr}</td><td>${esc(r.d.course_type||'')}</td><td>${esc(r.d.prerequisite||'')}</td></tr>`}).join('')}<tr><th colspan="2">الإجمالي (${rs.length} مقرر)</th><th>${th}</th><th>${pr}</th><th>${cr}</th><th colspan="2"></th></tr></table></div>`}).join('');
   return docHead(st,title,'')+(body||'<p>لا توجد مقررات مطابقة.</p>')+'</body></html>';
 }
 function printHtml(html){
@@ -1543,7 +1544,7 @@ async function tBylaws(body){
 <p class="mu" id="bN"></p><p><button class="bt pr" id="bPr">طباعة / PDF</button> <button class="bt" id="bX">تنزيل Excel (CSV)</button> <button class="bt" id="bT">تنزيل قالب الاستيراد</button>${canI?' <button class="bt" id="bI">⬆ استيراد لائحة</button>':''}</p><div id="bImp"></div><div id="bView" style="overflow:auto"></div>`;
   const q=s=>body.querySelector(s),flt=()=>({level:q('#bL').value,dept:q('#bD').value,prog:q('#bP').value,q:q('#bQ').value.trim()});
   const draw=()=>{const rs=bylawsRows(progs,crs,flt()).sort(bySort);q('#bN').textContent=progs.length?`${rs.length} مقرر في ${new Set(rs.map(r=>r.p.id)).size} برنامج (إجمالي المسجّل: ${progs.length} برنامج، ${crs.length} مقرر)`:'لا توجد لوائح بعد. استورد ملف CSV/Excel بالقالب لإضافة البرامج ومقرراتها.';
-    q('#bView').innerHTML=rs.length?`<table><tr><th>المرحلة</th><th>البرنامج</th><th>الفرقة/الفصل</th><th>الرمز</th><th>اسم المقرر</th><th>نظري</th><th>عملي</th><th>معتمدة</th><th>النوع</th></tr>${rs.slice(0,400).map(r=>`<tr><td>${esc(r.level)}</td><td>${esc(r.prog)}</td><td>${esc(r.year)} ${esc(r.sem)}</td><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr||''}</td><td>${esc(r.d.course_type||'')}</td></tr>`).join('')}</table>${rs.length>400?'<p class="mu">المعروض أول 400 مقرر؛ الطباعة والتنزيل يشملان الكل حسب التصفية.</p>':''}`:''};
+    q('#bView').innerHTML=rs.length?`<table><tr><th>المرحلة</th><th>البرنامج</th><th>الفرقة/الفصل</th><th>الرمز</th><th>اسم المقرر</th><th>نظري</th><th>عملي</th><th>معتمدة</th><th>النوع</th></tr>${rs.slice(0,400).map(r=>`<tr><td>${esc(r.level)}</td><td>${esc(r.prog)}</td><td>${esc(r.year)} ${esc(r.sem)}</td><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr}</td><td>${esc(r.d.course_type||'')}</td></tr>`).join('')}</table>${rs.length>400?'<p class="mu">المعروض أول 400 مقرر؛ الطباعة والتنزيل يشملان الكل حسب التصفية.</p>':''}`:''};
   ['#bL','#bD','#bP'].forEach(s=>q(s).onchange=draw);q('#bQ').oninput=draw;draw();
   q('#bPr').onclick=()=>printHtml(bylawsHtml(st,bylawsRows(progs,crs,flt()),'اللائحة الدراسية — المقررات والساعات'));
   q('#bX').onclick=()=>{const rs=bylawsRows(progs,crs,flt()).sort(bySort);save(new Blob([toCsv([BCOLS.map(c=>c[1])].concat(rs.map(r=>[r.level,r.dept,r.prog,r.pd.regulations||'',r.d.code,r.c.title,r.year,r.sem,r.th||'',r.pr||'',r.cr||'',r.d.course_type||'',r.d.prerequisite||''])))],{type:'text/csv;charset=utf-8'}),'اللائحة-الدراسية.csv')};
@@ -1709,7 +1710,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-04-r10';
+window.IRSHAD_BUILD='2026-12-04-r11';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
