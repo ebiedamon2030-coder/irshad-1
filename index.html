@@ -47,7 +47,7 @@ Error generating stack: `+a.message+`
 @media(max-width:760px){.ia-auth-shell{grid-template-columns:1fr}.ia-auth-brand{padding:28px;min-height:210px}.ia-auth-brand .foot{display:none}.ia-auth-form{padding:28px}.ia-user-row{grid-template-columns:1fr}.ia-grants{grid-column:auto}}
 </style>
 
-</head><body><div id="root"></div><script>(()=>{'use strict';
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet"></head><body><div id="root"></div><script>(()=>{'use strict';
 const $=s=>document.querySelector(s); const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const css=`#irshad-addon{position:fixed;left:18px;bottom:18px;z-index:99999;font-family:inherit;direction:rtl}#irshad-addon .ia-launch{background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:14px;padding:13px 17px;box-shadow:0 8px 30px #102b5540;cursor:pointer;font-weight:800}#irshad-addon .ia-panel{position:fixed;inset:0;background:#07172bb8;display:none;align-items:center;justify-content:center;padding:16px;z-index:100000;backdrop-filter:blur(4px)}#irshad-addon .ia-panel.open{display:flex}#irshad-addon .ia-card{background:#fff;color:#18263b;width:min(920px,100%);max-height:92vh;overflow:auto;border-radius:18px;box-shadow:0 25px 80px #0005;padding:22px}#irshad-addon h2{margin:0 0 6px;color:#102b55}#irshad-addon .ia-muted{color:#66758a;font-size:13px;line-height:1.7}#irshad-addon .ia-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}#irshad-addon label{display:block;font-size:13px;font-weight:700;margin-bottom:5px}#irshad-addon input,#irshad-addon select,#irshad-addon textarea{width:100%;padding:10px;border:1px solid #d6deea;border-radius:9px;background:#fbfcfe;color:#18263b;font:inherit}#irshad-addon textarea{min-height:74px}#irshad-addon .ia-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}#irshad-addon button{cursor:pointer;border-radius:9px;padding:10px 14px;font-weight:700;border:1px solid #d6deea;background:#f3f6fa;color:#102b55}#irshad-addon button.primary{background:#102b55;color:#fff;border-color:#102b55}#irshad-addon button.gold{background:#c5a15a;color:#102b55;border-color:#c5a15a}#irshad-addon .ia-close{float:left}#irshad-addon .ia-tab{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e5eaf1;padding:12px 0}#irshad-addon .ia-tab button.active{background:#e9eef6;border-color:#c5a15a}#irshad-addon .ia-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}#irshad-addon .ia-table th,#irshad-addon .ia-table td{padding:9px;border-bottom:1px solid #e9edf3;text-align:right;vertical-align:top}#irshad-addon .ia-status{padding:8px 11px;border-radius:8px;background:#f4f6f8;font-size:13px;margin-top:10px}#irshad-addon .ia-drop{border:2px dashed #c5a15a;border-radius:12px;padding:18px;text-align:center;background:#fffdf8}#irshad-addon .ia-pill{display:inline-block;background:#edf2f8;padding:3px 8px;border-radius:20px;font-size:11px}@media(max-width:650px){#irshad-addon .ia-grid{grid-template-columns:1fr}#irshad-addon .ia-card{padding:15px}#irshad-addon .ia-launch{padding:11px 13px}}`;
 const root=document.createElement('div');root.id='irshad-addon';root.innerHTML=`<button class="ia-launch" id="iaOpen">◈ أرشيف المجالس + Firebase</button><div class="ia-panel" id="iaPanel"><section class="ia-card"><button class="ia-close" id="iaClose">إغلاق ✕</button><h2>IRSHAD | مركز الأرشفة والربط</h2><div class="ia-muted">وحدة إضافية لاستيراد المجالس التاريخية وحفظ الملفات محليًا أو في Firebase. لا تستبدل سجلاتك الأصلية، وتتيح تسجيل كل ملف كمصدر مستقل.</div><div class="ia-tab"><button class="active" data-tab="archive">رفع المجالس القديمة</button><button data-tab="records">الأرشيف المستورد</button><button data-tab="firebase">إعداد Firebase</button><button data-tab="android">تجهيز APK</button></div><div id="iaView"></div><div class="ia-status" id="iaStatus">وضع الحفظ: محلي على هذا الجهاز — لم يتم ربط Firebase بعد.</div></section></div>`;document.head.append(Object.assign(document.createElement('style'),{textContent:css}));document.body.append(root);
@@ -2089,4 +2089,53 @@ window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCo
 
 </script>
 
-</body></html>
+<style id="irshad-polish">
+html,body,button,input,select,textarea{font-family:'Cairo',IRSHADArabic,'Segoe UI',Tahoma,sans-serif}
+body{font-size:15.5px;line-height:1.75;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3{font-weight:800;letter-spacing:0}
+button{font-weight:600}
+html #irshadBN{border-radius:20px 20px 0 0;background:linear-gradient(180deg,#173c70,#102b55);backdrop-filter:blur(8px)}
+html #irshadBN button{font-size:11.5px;font-weight:700;color:#b9c8dd;transition:color .2s,transform .2s}
+html #irshadBN button:active{transform:scale(.92);color:#f1d69a}
+html #irshadBN button:not(.fab) span{width:38px;height:28px;display:grid;place-items:center}
+html #irshadBN svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.irs-push{margin:10px 0;padding:14px 16px;border:1px solid #e7d3a6;border-radius:14px;background:linear-gradient(135deg,#fffaf0,#fff);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.irs-push svg{width:22px;height:22px;fill:none;stroke:#c5a15a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px;margin-left:6px}
+.irs-push button{background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:9px 16px}
+.irs-push .m{flex-basis:100%;font-size:13px;color:#66758a}
+#irsZoom{position:fixed;top:10px;left:10px;z-index:99991;width:38px;height:38px;border-radius:50%;border:1px solid #c5a15a;background:#102b55d9;color:#f1d69a;font-weight:800;font-size:14px;box-shadow:0 4px 14px #0003;padding:0;justify-content:center}
+</style><script id="irshad-push-layer">
+(()=>{'use strict';
+const VAPID='BA6nDlHQtG3_5PS4Tuw9eGcL-WZvnXCuB4JHBmjK6icvLQYPV-KVn2QCplghKzXnEQPlmlywgegkB-CWllBEzew',V='10.14.1',$=s=>document.querySelector(s);
+const BELL='<svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>';
+const load=s=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=no;document.head.append(x)});
+async function enable(){
+ if(!('Notification' in window)||!('serviceWorker' in navigator))throw Error('هذا المتصفح لا يدعم الإشعارات الفورية.');
+ if(VAPID.length<50)throw Error('أضف مفتاح VAPID داخل index.html (الخطوة 3 في الشرح).');
+ if(await Notification.requestPermission()!=='granted')throw Error('لم يتم السماح بالإشعارات من إعدادات المتصفح.');
+ await window.IRSHADAccess.ready();
+ if(!firebase.messaging)await load('https://www.gstatic.com/firebasejs/'+V+'/firebase-messaging-compat.js');
+ const m=firebase.messaging(),reg=await navigator.serviceWorker.register('firebase-messaging-sw.js');
+ await new Promise(r=>{const w=reg.installing||reg.waiting;if(!w)return r();w.addEventListener('statechange',()=>w.state==='activated'&&r())});
+ const token=await m.getToken({vapidKey:VAPID,serviceWorkerRegistration:reg}),u=window.IRSHADAccess.auth().currentUser;
+ await window.IRSHADAccess.db().collection('irshad_push_tokens').doc(token).set({uid:u.uid,token,ua:navigator.userAgent.slice(0,120),updatedAt:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
+ m.onMessage(p=>{const d=p.data||{};window.IRSHAD_NOTIFY&&window.IRSHAD_NOTIFY(d.title||'قسم الإرشاد السياحي',d.body||'',d.tag)});
+ localStorage.setItem('irshad_push','1');
+}
+function paint(d){
+ const on=localStorage.getItem('irshad_push')==='1'&&window.Notification&&Notification.permission==='granted';
+ d.innerHTML=on?'<span>'+BELL+'<b>الإشعارات الفورية مفعّلة على هذا الجهاز</b></span><div class="m">ستصلك تذكيرات المواعيد القريبة يوميًا حتى والتطبيق مغلق.</div>':'<span>'+BELL+'<b>إشعارات فورية خارج التطبيق</b></span><button id="pushEn">تفعيل</button><div class="m" id="pushMsg">تصلك المواعيد القريبة على الجوال حتى والتطبيق مغلق.</div>';
+ const b=d.querySelector('#pushEn');if(b)b.onclick=async()=>{b.disabled=true;try{await enable();paint(d)}catch(e){b.disabled=false;d.querySelector('#pushMsg').textContent=e.message}};
+}
+new MutationObserver(()=>{const n=$('#rN');if(n&&!$('#irshadPush')){const d=document.createElement('div');d.id='irshadPush';d.className='irs-push';n.after(d);paint(d)}}).observe(document.body,{childList:true,subtree:true});
+if(localStorage.getItem('irshad_push')==='1'){const iv=setInterval(()=>{const A=window.IRSHADAccess;if(A&&A.getProfile&&A.getProfile()){clearInterval(iv);enable().catch(()=>{})}},1500)}
+/* أيقونات SVG للشريط السفلي */
+const IC={'الرئيسية':'<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>','الأنشطة':'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>','التقويم':'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>','المزيد':'<path d="M4 7h16M4 12h16M4 17h16"/>'};
+new MutationObserver(()=>{document.querySelectorAll('#irshadBN button:not(.fab) span:not([data-i])').forEach(s=>{const k=Object.keys(IC).find(k=>s.parentElement.textContent.includes(k));if(k){s.innerHTML='<svg viewBox="0 0 24 24">'+IC[k]+'</svg>';s.dataset.i=1}})}).observe(document.body,{childList:true,subtree:true});
+/* حجم الخط */
+const Z=[1,1.08,1.16],zk='irshad_zoom';let zi=+localStorage.getItem(zk)||0;
+const az=()=>{document.body.style.zoom=Z[zi]};az();
+const zb=document.createElement('button');zb.id='irsZoom';zb.type='button';zb.title='حجم الخط';zb.textContent='Aa';
+zb.onclick=()=>{zi=(zi+1)%Z.length;try{localStorage.setItem(zk,zi)}catch(e){}az()};document.body.append(zb);
+})();
+</script></body></html>
