@@ -398,6 +398,14 @@ async function audit(action,target,details){
     await db().collection('irshad_audit').add(e);
   }catch(err){console.warn('audit failed',err)}
 }
+/* ---------- تذييل الوثائق الرسمية الموحّد: رقم الوثيقة + بصمة المحتوى + ترقيم الصفحات ---------- */
+window.IRSHAD_DOCFOOT={
+  css:'body{padding-bottom:13mm}.pf{position:fixed;bottom:0;left:0;right:0;font-size:8.5pt;color:#333;border-top:1px solid #c5a15a;padding:3px 0;text-align:center;background:#fff;direction:rtl}\n@page{@bottom-left{content:"صفحة " counter(page) " من " counter(pages);font-size:9pt;font-family:Tahoma,Arial}}',
+  async html(code,payload,status,ver){
+    const fp=(await sha256(canon(payload))).slice(0,16)||'—';
+    return `<div class="pf">رقم الوثيقة: ${esc(code)}${ver?' — الإصدار '+esc(ver):''} — ${esc(status)} — بصمة المحتوى SHA-256: <span style="direction:ltr;unicode-bidi:embed">${fp}</span> — ${esc(new Date().toLocaleDateString('ar-EG'))}</div>`;
+  }
+};
 
 /* ---------- السجلات ---------- */
 async function modRecords(m){
@@ -884,7 +892,7 @@ async function minutesHtml(cid,opt){
     const dtext=(dd&&dd.data&&dd.data.text)||ad.decision||'';
     return `<div class="it"><h3>الموضوع (${i+1}): ${esc(a.title)}</h3>${ad.details?`<div>${esc(ad.details).replace(/\n/g,'<br>')}</div>`:''}${ad.discussion?`<div><b>المناقشات:</b> ${esc(ad.discussion).replace(/\n/g,'<br>')}</div>`:''}${dtext?`<div class="dec"><b>القرار:</b> ${esc(dtext).replace(/\n/g,'<br>')}</div>`:''}</div>`;
   }).join('')||'<p>لا توجد موضوعات مسجلة لهذا المجلس.</p>';
-  const fp=(await sha256(canon([c.id,c.version,c.status,d,items]))).slice(0,16)||'—', dcode='MIN-'+(String(d.number||'0').replace(/[^0-9A-Za-z\u0600-\u06FF-]/g,'')||'0')+'-'+(validDate(d.date)||'').slice(0,4), isFinal=['معتمد','مؤرشف'].includes(c.status);
+  const dcode='MIN-'+(String(d.number||'0').replace(/[^0-9A-Za-z\u0600-\u06FF-]/g,'')||'0')+'-'+(validDate(d.date)||'').slice(0,4), isFinal=['معتمد','مؤرشف'].includes(c.status);
   return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>محضر مجلس رقم ${esc(d.number)}</title><style>
 @page{size:A4;margin:16mm 14mm}*{box-sizing:border-box}
 body{font-family:"Traditional Arabic","Times New Roman",Tahoma,serif;font-size:14pt;color:#000;line-height:1.9;margin:0;padding:6px}
@@ -898,8 +906,8 @@ table.m{width:100%;border-collapse:collapse;margin:10px 0}.m td,.m th{border:1px
 .dec{background:#f7f3e8;border-right:4px solid #c5a15a;padding:3px 10px;margin-top:6px}
 .sig{display:flex;justify-content:space-between;margin-top:34px;page-break-inside:avoid}.sig div{text-align:center;width:46%}.sig .ln{height:56px}
 .ft{margin-top:22px;font-size:10pt;color:#444;text-align:center}
-body{padding-bottom:13mm}.pf{position:fixed;bottom:0;left:0;right:0;font-size:8.5pt;color:#333;border-top:1px solid #c5a15a;padding:3px 0;text-align:center;background:#fff;direction:rtl}.ok{color:#1d6b3f;border:2px solid #1d6b3f;display:inline-block;padding:1px 12px;border-radius:6px;font-size:11pt}
-@page{@bottom-left{content:"صفحة " counter(page) " من " counter(pages);font-size:9pt;font-family:Tahoma,Arial}}
+.ok{color:#1d6b3f;border:2px solid #1d6b3f;display:inline-block;padding:1px 12px;border-radius:6px;font-size:11pt}
+${window.IRSHAD_DOCFOOT.css}
 </style></head><body>
 <div class="hd"><img src="${LOGO_FAC}" alt="" class="lf"><div class="t">جامعة الأقصر<br>كلية السياحة والفنادق<small>${esc(st.name||'')}</small></div><img src="${LOGO_DEPT}" alt="" class="ld"></div>
 <h1>محضر اجتماع مجلس ${esc(st.name||'القسم')} رقم (${esc(d.number||'—')})</h1>
@@ -910,7 +918,7 @@ ${items}
 <p class="c">والله ولي التوفيق،،،</p>
 <div class="sig"><div><b>${esc(opt.secTitle||'أمين المجلس')}</b><div class="ln"></div>${esc(opt.secName||'')}</div><div><b>${esc(opt.sigTitle||'رئيس مجلس القسم')}</b><div class="ln"></div>${esc(opt.sigName||st.signatory||'')}</div></div>
 <div class="ft">${esc(st.faculty||'')} — ${esc(st.name||'')} — العام الجامعي ${esc(st.academic_year||'')}</div>
-<div class="pf">رقم الوثيقة: ${esc(dcode)} — الإصدار ${esc(c.version||1)} — ${isFinal?'نسخة معتمدة':'مسودة'} — بصمة المحتوى SHA-256: <span style="direction:ltr;unicode-bidi:embed">${fp}</span> — ${esc(new Date().toLocaleDateString('ar-EG'))}</div>
+${await window.IRSHAD_DOCFOOT.html(dcode,[c.id,c.version,c.status,d,items],isFinal?'نسخة معتمدة':'مسودة',c.version||1)}
 </body></html>`;
 }
 
@@ -1348,10 +1356,12 @@ async function reportHtml(o){
 h1{text-align:center;font-size:18pt;color:#102b55;margin:14px 0 4px}h2{font-size:15pt;color:#102b55;border-bottom:1px solid #c5a15a;margin:16px 0 6px}h3{font-size:13.5pt;margin:10px 0 4px}.c{text-align:center}
 table.m{width:100%;border-collapse:collapse;margin:6px 0}.m td,.m th{border:1px solid #333;padding:4px 8px;vertical-align:top}.m th{background:#eef2f7;text-align:right}.cb{page-break-inside:avoid}
 .sig{display:flex;justify-content:space-between;margin-top:34px;page-break-inside:avoid}.sig div{text-align:center;width:46%}.sig .ln{height:56px}
+${window.IRSHAD_DOCFOOT.css}
 </style></head><body><div class="hd"><img class="lf" src="${lgf}" alt=""><div class="t">جامعة الأقصر<br>كلية السياحة والفنادق<small>${esc(st.name||'')}</small></div><img class="ld" src="${lgd}" alt=""></div>
 <h1>${esc(o.title)}</h1><div class="c">الفترة من ${esc(o.from)} إلى ${esc(o.to)}</div>
 ${sec('أولًا: ملخص إحصائي',stat)}${sec('ثانيًا: المجالس المنعقدة والموضوعات والقرارات',councilsH)}${sec('ثالثًا: القرارات المتأخرة وغير المنفّذة',lateH)}${sec('رابعًا: طلبات الأعضاء ونتائجها',reqH)}${o.ach?sec('خامسًا: أبرز الإنجازات',`<p>${fmt(o.ach)}</p>`):''}${o.notes?sec((o.ach?'سادسًا':'خامسًا')+': ملاحظات وتوصيات',`<p>${fmt(o.notes)}</p>`):''}
 <div class="sig"><div><b>${esc(o.secTitle||'أمين المجلس')}</b><div class="ln"></div>${esc(o.secName||'')}</div><div><b>${esc(o.sigTitle||'رئيس مجلس القسم')}</b><div class="ln"></div>${esc(o.sigName||st.signatory||'')}</div></div>
+${await window.IRSHAD_DOCFOOT.html('RPT-'+String(o.from||'').replace(/-/g,'')+'-'+String(o.to||'').replace(/-/g,''),[o.title,o.from,o.to,stat,councilsH,lateH,reqH],'تقرير فصلي')}
 </body></html>`;
 }
 async function tReport(body){
