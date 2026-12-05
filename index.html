@@ -2461,11 +2461,11 @@ const api=(p,m,b)=>window.IRSHAD_DATA.api(p,m,b),$=(s,r=document)=>r.querySelect
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const can=(m,a)=>!!(window.IRSHAD_CAN&&window.IRSHAD_CAN(m,a)),U=()=>window.IRSHAD_CURRENT_USER||null;
 const nf=n=>Number(n||0).toLocaleString('ar-EG');
-const MODS=['decisions','councils','committees','quality','letters','requests','faculty'];
+const MODS=['decisions','councils','committees','quality','letters','requests','faculty','trips'];
 const DONE=['تم التنفيذ','ملغى','مرفوض','صادر'],PEND=['جاهز للاعتماد','قيد المراجعة','مقترح'];
 const dn=s=>{const t=Date.parse(String(s||'').slice(0,10));return isNaN(t)?null:t};
 const T0=()=>dn(new Date().toISOString());
-const TYPES={late:['تأخير',3,'#c0453d'],task:['تكليف',2,'#d19a2a'],appr:['اعتماد',2,'#d19a2a'],meet:['اجتماع',2,'#102b55'],qual:['جودة',2,'#8a4fbf'],newd:['قرار جديد',1,'#2f9e6a']};
+const TYPES={late:['تأخير',3,'#c0453d'],task:['تكليف',2,'#d19a2a'],appr:['اعتماد',2,'#d19a2a'],meet:['اجتماع',2,'#102b55'],qual:['جودة',2,'#8a4fbf'],newd:['قرار جديد',1,'#2f9e6a'],amend:['تعديل رسمي',3,'#a22d26']};
 let C=null,CA=0,META=null,TAB='n',FIL='all',list=[];
 const css=document.createElement('style');css.textContent=`
 #ncBell{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:12px;z-index:9000;width:42px;height:42px;border-radius:50%;border:1px solid #c5a15a;background:#102b55;color:#fff;font-size:19px;cursor:pointer;box-shadow:0 6px 18px #102b5540;display:none;transition:transform .2s}
@@ -2503,6 +2503,7 @@ function build(d){
   if(mod==='decisions'&&Date.parse(r.created_at)>week)add('newd',r,mod,r.title,'قرار جديد: '+esc(r.status),own);
  });
  ['decisions','councils','letters','requests'].forEach(m=>{if(can(m,'approve'))(d[m]||[]).filter(r=>!r.archived&&PEND.includes(r.status)).forEach(r=>add('appr',r,m,r.title,'بانتظار المراجعة/الاعتماد — '+r.status))});
+ ['councils','decisions','letters'].forEach(m=>{if(can(m,'approve'))(d[m]||[]).filter(r=>r.status==='قيد التعديل الرسمي').forEach(r=>add('amend',r,m,r.title,'قيد التعديل الرسمي — بانتظار إعادة الاعتماد'))});
  (d.councils||[]).forEach(r=>{const dt=dn((r.data||{}).date);if(dt!==null&&dt>=t&&dt-t<=14*864e5)add('meet',r,'councils',r.title,'موعد المجلس '+String(r.data.date).slice(0,10))});
  (d.quality||[]).forEach(r=>{const x=r.data||{},a=parseFloat(x.actual),g=parseFloat(x.target);if(!isNaN(a)&&!isNaN(g)&&a<g)add('qual',r,'quality',r.title,'المرصود '+a+' أقل من المستهدف '+g)});
  return out.sort((a,b)=>TYPES[b.type][1]-TYPES[a.type][1]||b.ts-a.ts);
@@ -2545,12 +2546,28 @@ function monthly(d){
  const dec=d.decisions||[];
  return ms.map(k=>({k,ex:dec.filter(r=>r.status==='تم التنفيذ'&&String(r.updated_at||r.created_at||'').slice(0,7)===k).length,op:dec.filter(r=>!DONE.includes(r.status)&&String(r.created_at||'').slice(0,7)===k).length}));
 }
-function bars(v){
- const mx=Math.max(1,...v.flatMap(m=>[m.ex,m.op]));
- return `<svg class="xd-chart" viewBox="0 0 300 130" width="100%" style="direction:ltr" role="img" aria-label="تطور تنفيذ القرارات شهريًا">${v.map((m,i)=>{const h1=Math.round(m.ex/mx*80),h2=Math.round(m.op/mx*80),x=14+i*47;return `<g><title>${m.k}: منفذ ${m.ex} — غير منفذ ${m.op}</title><rect x="${x}" y="${100-h1}" width="18" height="${h1}" rx="4" fill="#2f9e6a"/><rect x="${x+20}" y="${100-h2}" width="18" height="${h2}" rx="4" fill="#d19a2a"/><text x="${x+19}" y="116" font-size="10" text-anchor="middle" fill="currentColor">${m.k.slice(5)}</text></g>`}).join('')}</svg><div class="xd-lg"><span><i style="background:#2f9e6a"></i>منفذة</span><span><i style="background:#d19a2a"></i>غير منفذة</span></div>`;
+function bars(v,l1,l2,c1,c2){
+ const mx=Math.max(1,...v.flatMap(m=>[m.a,m.b]));
+ return `<svg class="xd-chart" viewBox="0 0 300 130" width="100%" style="direction:ltr" role="img" aria-label="${l1} / ${l2}">${v.map((m,i)=>{const h1=Math.round(m.a/mx*80),h2=Math.round(m.b/mx*80),x=14+i*47;return `<g><title>${m.k}: ${l1} ${m.a} — ${l2} ${m.b}</title><rect x="${x}" y="${100-h1}" width="18" height="${h1}" rx="4" fill="${c1}"/><rect x="${x+20}" y="${100-h2}" width="18" height="${h2}" rx="4" fill="${c2}"/><text x="${x+19}" y="116" font-size="10" text-anchor="middle" fill="currentColor">${m.k.slice(5)}</text></g>`}).join('')}</svg><div class="xd-lg"><span><i style="background:${c1}"></i>${l1}</span><span><i style="background:${c2}"></i>${l2}</span></div>`;
 }
 const card=(t,b,w)=>`<div class="xd-card${w?' xd-wide':''}"><h4>${t}</h4>${b}</div>`;
 const ul=(a,f,e)=>a.length?`<ul class="xd-od">${a.slice(0,6).map(f).join('')}</ul>`:`<p class="muted small">${e}</p>`;
+const mkey=s=>String(s||'').slice(0,7);
+const last6=()=>{const n=new Date(),a=[];for(let i=5;i>=0;i--){const x=new Date(n.getFullYear(),n.getMonth()-i,1);a.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}return a};
+function extra(d){
+ const ms=last6(),cn=d.councils||[],tr=d.trips||[],dec=d.decisions||[];
+ const act=ms.map(k=>({k,a:cn.filter(r=>mkey((r.data||{}).date)===k).length,b:tr.filter(r=>mkey((r.data||{}).date)===k).length}));
+ const q=(d.quality||[]).map(r=>({t:r.title,a:parseFloat((r.data||{}).actual),g:parseFloat((r.data||{}).target)})).filter(x=>!isNaN(x.a)&&!isNaN(x.g)).slice(0,6);
+ const bar=(w,c,t)=>`<div class="xd-bar" style="grid-template-columns:1fr;margin:2px 0"><div title="${t}"><i style="width:${w}%;background:${c}"></i></div></div>`;
+ const qh=q.length?q.map(x=>{const mx=Math.max(x.a,x.g,1),c=x.a>=x.g?'#2f9e6a':'#c0453d';return `<div style="margin:9px 0;font-size:.8rem"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.t)}</span><b style="color:${c}">${nf(x.a)} / ${nf(x.g)}</b></div>${bar(x.g/mx*100,'#8a97ab','المستهدف '+x.g)}${bar(x.a/mx*100,c,'المرصود '+x.a)}</div>`}).join('')+'<div class="xd-lg"><span><i style="background:#8a97ab"></i>المستهدف</span><span><i style="background:#2f9e6a"></i>المرصود</span></div>':'<p class="muted small">لا مؤشرات جودة بقيم رقمية بعد</p>';
+ const DM={decisions:['القرارات',['تم التنفيذ']],councils:['المجالس',['معتمد','مؤرشف']],committees:['اللجان',['تم التنفيذ','معتمد','مؤرشف']],letters:['الخطابات',['صادر','مؤرشف']],requests:['الطلبات',['مقبول','مؤرشف']]};
+ const rows=Object.entries(DM).filter(([m])=>(d[m]||[]).length).map(([m,[n,ok]])=>{const a=d[m],p=Math.round(a.filter(r=>ok.includes(r.status)).length/a.length*100);return `<div class="xd-bar"><span>${n}</span><div><i style="width:${p}%"></i></div><span>${nf(p)}%</span></div>`}).join('')||'<p class="muted small">لا بيانات بعد</p>';
+ const Y=new Date().getFullYear(),yr=(a,y,f)=>a.filter(r=>String(f(r)||'').slice(0,4)==y).length;
+ const yk=y=>({c:yr(dec,y,r=>r.created_at),e:yr(dec.filter(r=>r.status==='تم التنفيذ'),y,r=>r.updated_at||r.created_at),m:yr(cn,y,r=>(r.data||{}).date)});
+ const a=yk(Y),b=yk(Y-1),dl=(x,y)=>x===y?'=':(x>y?'▲ ':'▼ ')+nf(Math.abs(x-y));
+ const yh=`<table style="width:100%;font-size:.82rem;text-align:center"><tr><th></th><th>${nf(Y)}</th><th>${nf(Y-1)}</th><th>التغير</th></tr>${[['اجتماعات المجالس',a.m,b.m],['قرارات مسجلة',a.c,b.c],['قرارات منفذة',a.e,b.e]].map(([l,x,y])=>`<tr><td style="text-align:start">${l}</td><td>${nf(x)}</td><td>${nf(y)}</td><td>${dl(x,y)}</td></tr>`).join('')}</table>`;
+ return card('تطور الاجتماعات والأنشطة الميدانية (آخر 6 أشهر)',bars(act,'اجتماعات','أنشطة ورحلات','#102b55','#c5a15a'),true)+card('مؤشرات الجودة: المستهدف مقابل المرصود',qh)+card('نسبة الإنجاز حسب الوحدة',rows)+card('المؤشرات السنوية',yh);
+}
 async function enhance(){
  const host=$('#execDash');if(!host||$('#xdExtra',host)||!C)return;
  const d=C,t=T0(),sec=document.createElement('div');sec.id='xdExtra';sec.className='xd-grid';sec.style.marginTop='14px';
@@ -2562,11 +2579,11 @@ async function enhance(){
  const recent=[].concat(...Object.values(d)).sort((a,b)=>(Date.parse(b.updated_at||b.created_at)||0)-(Date.parse(a.updated_at||a.created_at)||0)).slice(0,6);
  const kp=(l,v,c)=>`<div class="xd-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b></div>`;
  sec.innerHTML=`<div class="xd-kpis xd-wide">${kp('اجتماعات المجالس',nf((d.councils||[]).length),'#102b55')}${kp('قرارات صادرة',nf(dec.length),'#102b55')}${kp('قرارات منفذة / غير منفذة',nf(doneN)+' / '+nf(notDone.length),'#2f9e6a')}${kp('قرارات متأخرة',nf(late.length),'#c0453d')}${kp('تكليفات لجان مفتوحة',nf(asg.length),'#d19a2a')}${kp('مؤشرات جودة دون المستهدف',nf(q.length),'#8a4fbf')}</div>`
- +card('تطور تنفيذ القرارات (آخر 6 أشهر)',bars(monthly(d)),true)
+ +card('تطور تنفيذ القرارات (آخر 6 أشهر)',bars(monthly(d).map(m=>({k:m.k,a:m.ex,b:m.op})),'منفذة','غير منفذة','#2f9e6a','#d19a2a'),true)
  +card('الاجتماعات القادمة',ul(meets,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(String(r.data.date).slice(0,10))}</span></li>`,'لا اجتماعات قادمة مسجلة'))
  +card('مؤشرات الجودة دون المستهدف',ul(q,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.data.actual)} / ${esc(r.data.target)}</span></li>`,'كل المؤشرات المرصودة محققة للمستهدف'))
  +card('القرارات المتأخرة',ul(late,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(String((r.data||{}).due).slice(0,10))}</span></li>`,'لا قرارات متأخرة'))
- +card('آخر الأنشطة والتعديلات',ul(recent,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.status||'')}</span></li>`,'لا أنشطة بعد'));
+ +card('آخر الأنشطة والتعديلات',ul(recent,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.status||'')}</span></li>`,'لا أنشطة بعد'))+extra(d);
  host.append(sec);
 }
 let raf=0;new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{mount();if($('#execDash')&&!$('#xdExtra'))enhance()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
