@@ -626,7 +626,7 @@ async function route(S,B,w){
     if(!snap.exists)throw Error('المستخدم غير موجود');
     const prev=snap.data(), patch={updatedAt:ts(),approvedBy:uid()};
     if(id===uid()&&(w.active===false||(w.role&&w.role!=='admin')))throw Error('لا يمكن لمدير النظام سحب اعتماده أو صلاحية الإدارة من حسابه الحالي.');
-    if(w.role&&w.role!==prev.role){if(!ROLES[w.role])throw Error('دور غير معروف');patch.role=w.role;patch.grants=await roleGrants(w.role)}
+    if(w.role&&w.role!==prev.role){if(!ROLES[w.role])throw Error('دور غير معروف');patch.role=w.role;patch.grants=await roleGrants(w.role);patch.customGrants=false}
     if(typeof w.active==='boolean'){
       patch.status=w.active?'approved':'disabled';
       const noGrants=!prev.grants||Object.values(prev.grants).every(a=>!a||!a.length);
@@ -647,6 +647,28 @@ async function route(S,B,w){
     const g=validGrants(w);
     await db().collection('irshad_roles').doc(id).set({name:ROLES[id],grants:g,updatedAt:ts(),updatedBy:uid()});
     await audit('role.update',id,{});return {ok:true};
+  }
+  if(S==='/user-grants'&&B==='GET'){
+    if(!isAdmin())throw Error('هذا الإجراء لمدير النظام فقط');
+    const s=await db().collection('irshad_users').get();
+    return s.docs.map(d=>{const x=d.data();return {id:d.id,name:x.name||x.email||d.id,email:x.email||'',role:x.role||'viewer',status:x.status||'pending',grants:x.grants||emptyGrants(),custom:!!x.customGrants}}).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  }
+  if(S.startsWith('/user-grants/')){
+    if(!isAdmin())throw Error('هذا الإجراء لمدير النظام فقط');
+    const id=S.slice(13), ref=db().collection('irshad_users').doc(id), snap=await ref.get();
+    if(!snap.exists)throw Error('المستخدم غير موجود');
+    if(snap.data().role==='admin')throw Error('صلاحيات مدير النظام محمية ولا تُعدَّل.');
+    const g=validGrants(w);
+    await ref.update({grants:g,customGrants:true,updatedAt:ts(),approvedBy:uid()});
+    await audit('user.grants',id,{});return {ok:true};
+  }
+  if(S.startsWith('/roles-apply/')){
+    if(!isAdmin())throw Error('هذا الإجراء لمدير النظام فقط');
+    const id=S.slice(13);if(!ROLES[id]||id==='admin')throw Error('دور غير صالح');
+    const g=await roleGrants(id), s=await db().collection('irshad_users').where('role','==',id).get();
+    const bt=db().batch();s.docs.forEach(d=>bt.update(d.ref,{grants:g,customGrants:false,updatedAt:ts(),approvedBy:uid()}));
+    if(s.size)await bt.commit();
+    await audit('role.apply',id,{users:s.size});return {ok:true,count:s.size};
   }
   if(S==='/audit'){
     if(!(isAdmin()||can('audit','view')))throw Error('ليست لديك صلاحية عرض سجل التدقيق');
@@ -2237,4 +2259,180 @@ window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCo
 
 </script>
 
+<script>
+/* IRSHAD — المرحلة الثانية: لوحة قيادة تنفيذية + مصفوفة الصلاحيات + تحسينات العرض */
+(()=>{'use strict';
+const api=(p,m,b)=>window.IRSHAD_DATA.api(p,m,b);
+const en=()=>document.documentElement.lang==='en', L=(a,e)=>en()?e:a;
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const can=(m,a)=>!!(window.IRSHAD_CAN&&window.IRSHAD_CAN(m,a));
+const isAdm=()=>{try{return window.IRSHADAccess.getProfile().role==='admin'}catch(e){return false}};
+const nf=n=>Number(n||0).toLocaleString(en()?'en-US':'ar-EG');
+let _meta;const getMeta=async()=>_meta||(_meta=await api('/meta'));
+
+/* ---------- CSS: تحسين الجداول والبطاقات والنوافذ + حركات خفيفة ---------- */
+const st=document.createElement('style');st.textContent=`
+#root table{border-collapse:separate;border-spacing:0}
+#root th{background:var(--soft);position:sticky;top:0;z-index:1}
+#root tbody tr{transition:background .15s}#root tbody tr:hover{background:var(--soft)}
+#root td,#root th{border-bottom:1px solid var(--line)}
+.panel,.stat-card{border-radius:14px}
+.modal{border-radius:16px;box-shadow:0 24px 60px #0a1a3555}.modal-body{max-height:72vh;overflow:auto}
+@media(prefers-reduced-motion:no-preference){
+.page-heading,.stats-grid,.panel,#execDash{animation:xin .32s ease both}
+.stat-card{transition:transform .2s,box-shadow .2s}.stat-card:hover{transform:translateY(-3px);box-shadow:0 10px 26px #102b5522}
+.modal{animation:xpop .2s ease both}.modal-backdrop{animation:xfade .18s ease both}
+.xd-bar i{transition:width .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes xin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes xpop{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes xfade{from{opacity:0}to{opacity:1}}}
+#execDash{margin:18px 0}
+.xd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.xd-kpi{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:13px 15px;border-inline-start:4px solid var(--c,#c5a15a)}
+.xd-kpi small{color:var(--muted);display:block;font-size:.78rem}.xd-kpi b{font-size:1.6rem;color:var(--ink)}
+.xd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.xd-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card);min-width:0}
+.xd-card h4{margin:0 0 10px;font-size:.95rem;color:var(--ink)}
+.xd-donut{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.xd-leg{display:grid;gap:5px;font-size:.8rem;color:var(--ink)}.xd-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+.xd-bar{display:grid;grid-template-columns:96px 1fr 34px;align-items:center;gap:8px;font-size:.79rem;margin:6px 0;color:var(--ink)}
+.xd-bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xd-bar div{background:var(--soft);border-radius:6px;height:10px;overflow:hidden}.xd-bar i{display:block;height:100%;background:var(--navy);border-radius:6px}
+.xd-od{list-style:none;margin:0;padding:0;font-size:.82rem}.xd-od li{padding:7px 0;border-bottom:1px dashed var(--line);display:flex;justify-content:space-between;gap:8px;color:var(--ink)}
+.xd-skel{height:120px;border-radius:12px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:xs 1.2s linear infinite}
+@keyframes xs{to{background-position:-200% 0}}
+#xpOv{position:fixed;inset:0;z-index:2147482000;background:#0a1a3599;display:flex;align-items:center;justify-content:center;padding:12px}
+#xpOv .xp{background:var(--card);color:var(--ink);border-radius:16px;width:min(980px,100%);max-height:94vh;display:flex;flex-direction:column;box-shadow:0 24px 60px #0008}
+.xp header,.xp footer{padding:14px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.xp header{border-bottom:1px solid var(--line)}.xp footer{border-top:1px solid var(--line)}
+.xp main{padding:14px 18px;overflow:auto;flex:1}
+.xp .tabs button{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:8px;padding:7px 14px}.xp .tabs button.on{background:var(--navy);color:#fff}
+.xp table{width:100%;border-collapse:collapse;font-size:.85rem}.xp th,.xp td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:center}.xp td:first-child,.xp th:first-child{text-align:start;min-width:140px}
+.xp thead th{position:sticky;top:0;background:var(--soft)}.xp input[type=checkbox]{width:18px;height:18px}
+.xp .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.xp select,.xp input[type=search]{max-width:280px}
+.xp .msg{color:#a22d26;font-size:.85rem}.xp .ok{color:#1d7a46;font-size:.85rem}
+`;document.head.append(st);
+
+/* ---------- لوحة القيادة التنفيذية ---------- */
+let cache=null,cacheAt=0;
+const CHART=['decisions','councils','letters','requests','research','trips','quality','committees'];
+const PEND=['جاهز للاعتماد','قيد المراجعة','مقترح'], APPR=['councils','decisions','letters','requests'];
+const sCol=s=>['معتمد','تم التنفيذ','صادر','مقبول'].includes(s)?'#2f9e6a':['متأخر','مرفوض','ملغى'].includes(s)?'#c0453d':['مقترح','قيد التنفيذ','جاهز للاعتماد','قيد المراجعة'].includes(s)?'#d19a2a':'#8a97ab';
+async function load(){
+  if(cache&&Date.now()-cacheAt<90000)return cache;
+  const [meta,dash]=await Promise.all([getMeta(),api('/dashboard')]);
+  const mods=CHART.filter(m=>meta.modules[m]&&can(m,'view'));
+  const rs=await Promise.allSettled(mods.map(m=>api('/records/'+m+'?limit=500')));
+  const recs=[];rs.forEach(r=>{if(r.status==='fulfilled')recs.push(...(r.value.items||[]))});
+  cache={meta,dash,recs};cacheAt=Date.now();return cache;
+}
+function donut(parts){
+  const tot=parts.reduce((a,p)=>a+p.v,0)||1,R=42,C=2*Math.PI*R;let off=0;
+  const arcs=parts.map(p=>{const len=p.v/tot*C,s=`<circle r="${R}" cx="60" cy="60" fill="none" stroke="${p.c}" stroke-width="16" stroke-dasharray="${len} ${C-len}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"/>`;off+=len;return s}).join('');
+  return `<svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="${L('توزيع الحالات','Status distribution')}"><circle r="${R}" cx="60" cy="60" fill="none" stroke="var(--line)" stroke-width="16"/>${arcs}<text x="60" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="currentColor">${nf(tot===1&&!parts.length?0:parts.reduce((a,p)=>a+p.v,0))}</text></svg>`;
+}
+function trend(recs){
+  const now=new Date(),ms=[];for(let i=5;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);ms.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
+  const v=ms.map(k=>recs.filter(r=>String(r.created_at||'').slice(0,7)===k).length),mx=Math.max(1,...v);
+  const bars=v.map((n,i)=>{const h=Math.round(n/mx*80);return `<rect x="${16+i*44}" y="${95-h}" width="28" height="${h}" rx="5" fill="var(--navy)"/><text x="${30+i*44}" y="${90-h}" text-anchor="middle" font-size="11" fill="currentColor">${nf(n)}</text><text x="${30+i*44}" y="112" text-anchor="middle" font-size="10" fill="var(--muted)">${ms[i].slice(5)}</text>`}).join('');
+  return `<svg viewBox="0 0 280 120" width="100%" role="img" aria-label="${L('السجلات المنشأة شهريًا','Records per month')}" style="direction:ltr">${bars}</svg>`;
+}
+function render(d){
+  const {meta,dash,recs}=d,name=m=>(meta.modules[m]||{})[en()?'en':'ar']||m;
+  const counts=dash.counts||{},total=Object.values(counts).reduce((a,b)=>a+b,0);
+  const dec=recs.filter(r=>r.module==='decisions'),done=dec.filter(r=>r.status==='تم التنفيذ').length;
+  const pend=recs.filter(r=>APPR.includes(r.module)&&PEND.includes(r.status)).length;
+  const od=(dash.overdue||[]);
+  const base=dec.length?dec:recs,by={};base.forEach(r=>by[r.status]=(by[r.status]||0)+1);
+  const parts=Object.entries(by).map(([k,v])=>({k,v,c:sCol(k)})).sort((a,b)=>b.v-a.v);
+  const bars=Object.entries(counts).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).slice(0,8),bm=Math.max(1,...bars.map(b=>b[1]));
+  const kp=(l,v,c)=>`<div class="xd-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b></div>`;
+  return `<div class="panel-heading"><div><h3>${L('لوحة القيادة التنفيذية','Executive dashboard')}</h3><p>${L('مؤشرات مجمّعة من سجلاتك المتاحة لك فقط','Aggregated from the records you can access')}</p></div><button class="text-btn" id="xdRef">${L('تحديث','Refresh')}</button></div>
+<div class="xd-kpis">${kp(L('إجمالي السجلات النشطة','Active records'),nf(total),'#102b55')}${kp(L('نسبة تنفيذ القرارات','Decisions executed'),dec.length?nf(Math.round(done/dec.length*100))+'%':'—','#2f9e6a')}${kp(L('بانتظار الاعتماد/المراجعة','Awaiting approval'),nf(pend),'#d19a2a')}${kp(L('مهام متأخرة','Overdue'),nf(od.length),'#c0453d')}</div>
+<div class="xd-grid">
+<div class="xd-card"><h4>${dec.length?L('القرارات حسب الحالة','Decisions by status'):L('السجلات حسب الحالة','Records by status')}</h4>${parts.length?`<div class="xd-donut">${donut(parts)}<div class="xd-leg">${parts.slice(0,6).map(p=>`<span><i style="background:${p.c}"></i>${esc(p.k)} — ${nf(p.v)}</span>`).join('')}</div></div>`:`<p class="muted small">${L('لا بيانات بعد','No data yet')}</p>`}</div>
+<div class="xd-card"><h4>${L('السجلات حسب الوحدة','Records by module')}</h4>${bars.length?bars.map(([m,n])=>`<div class="xd-bar"><span title="${esc(name(m))}">${esc(name(m))}</span><div><i style="width:${Math.round(n/bm*100)}%"></i></div><span>${nf(n)}</span></div>`).join(''):`<p class="muted small">${L('لا بيانات بعد','No data yet')}</p>`}</div>
+<div class="xd-card"><h4>${L('النشاط آخر 6 أشهر','Last 6 months')}</h4>${trend(recs)}</div>
+<div class="xd-card"><h4>${L('أقرب المتأخرات','Top overdue')}</h4>${od.length?`<ul class="xd-od">${od.slice(0,5).map(r=>`<li><span>${esc(r.title||name(r.module))}</span><span class="muted nowrap">${esc((r.data||{}).due||'')}</span></li>`).join('')}</ul>`:`<p class="muted small">${L('لا توجد مهام متأخرة','Nothing overdue')}</p>`}</div></div>`;
+}
+async function mountDash(grid){
+  const sec=document.createElement('section');sec.className='panel';sec.id='execDash';sec.innerHTML='<div class="xd-skel"></div>';grid.after(sec);
+  const go=async f=>{try{if(f)cache=null;const d=await load();if(sec.isConnected){sec.innerHTML=render(d);const b=$('#xdRef',sec);if(b)b.onclick=()=>{sec.innerHTML='<div class="xd-skel"></div>';go(true)}}}catch(e){if(sec.isConnected)sec.innerHTML='<p class="muted small">'+L('تعذر تحميل المؤشرات','Could not load indicators')+'</p>'}};
+  go();
+}
+
+/* ---------- مصفوفة الصلاحيات ---------- */
+const ACTS=[['view','عرض','View'],['create','إضافة','Create'],['edit','تعديل','Edit'],['archive','حذف / أرشفة','Delete / Archive'],['approve','اعتماد','Approve'],['export','تصدير','Export']];
+const MODS=["faculty","councils","agenda","decisions","letters","students","programs","courses","rooms","timetables","research","trips","quality","committees","archive","events","requests","settings","users","audit","ai"];
+const EXTRA={settings:['إعدادات النظام','Settings'],users:['المستخدمون والصلاحيات','Users & Access'],audit:['سجل التدقيق','Audit trail'],ai:['مساعد إرشاد الذكي','IRSHAD AI']};
+const clone=o=>JSON.parse(JSON.stringify(o||{}));
+async function openPerm(){
+  if(!isAdm()||$('#xpOv'))return;
+  const ov=document.createElement('div');ov.id='xpOv';ov.innerHTML='<div class="xp" role="dialog" aria-modal="true" aria-label="'+L('مصفوفة الصلاحيات','Permissions matrix')+'"><main><div class="xd-skel"></div></main></div>';document.body.append(ov);
+  let S;
+  try{const [meta,roles,users]=await Promise.all([getMeta(),api('/roles'),api('/user-grants')]);S={meta,roles,users,tab:'role',rid:roles[0]&&roles[0].id,uid:users[0]&&users[0].id,g:null,dirty:false,q:'',apply:true,msg:'',ok:''}}
+  catch(e){ov.firstChild.innerHTML='<main><p class="msg">'+esc(e.message)+'</p></main><footer><button class="secondary" id="xpX">'+L('إغلاق','Close')+'</button></footer>';$('#xpX',ov).onclick=()=>ov.remove();return}
+  const close=()=>{document.removeEventListener('keydown',key);ov.remove()};
+  const key=e=>{if(e.key==='Escape'){if(S.dirty&&!confirm(L('تغييرات غير محفوظة. إغلاق؟','Unsaved changes. Close?')))return;close()}};document.addEventListener('keydown',key);
+  const lab=m=>(S.meta.modules[m]&&S.meta.modules[m][en()?'en':'ar'])||(EXTRA[m]||[m,m])[en()?1:0];
+  const target=()=>S.tab==='role'?S.roles.find(r=>r.id===S.rid):S.users.find(u=>u.id===S.uid);
+  const locked=()=>{const t=target();return !t||(S.tab==='role'?t.id==='admin':t.role==='admin')};
+  const pick=()=>{const t=target();S.g=clone(t&&t.grants);MODS.forEach(m=>{if(!Array.isArray(S.g[m]))S.g[m]=[]});S.dirty=false;S.msg=S.ok=''};
+  pick();
+  const draw=()=>{
+    const lk=locked(),t=target(),us=S.users.filter(u=>!S.q||(u.name+' '+u.email).toLowerCase().includes(S.q.toLowerCase()));
+    const sel=S.tab==='role'?`<select id="xpSel">${S.roles.map(r=>`<option value="${esc(r.id)}"${r.id===S.rid?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`
+      :`<input type="search" id="xpQ" placeholder="${L('بحث بالاسم أو البريد','Search name/email')}" value="${esc(S.q)}"><select id="xpSel">${us.map(u=>`<option value="${esc(u.id)}"${u.id===S.uid?' selected':''}>${esc(u.name)} — ${esc(S.meta.roles[u.role]||u.role)}${u.custom?' ✎':''}</option>`).join('')}</select>`;
+    const head=ACTS.map(a=>`<th><label style="margin:0;align-items:center;font-size:.8rem">${L(a[1],a[2])}<input type="checkbox" data-col="${a[0]}"${lk?' disabled':''}${MODS.every(m=>S.g[m].includes(a[0]))?' checked':''}></label></th>`).join('');
+    const rows=MODS.map(m=>`<tr><td><label style="margin:0;flex-direction:row;gap:8px;align-items:center"><input type="checkbox" data-row="${m}"${lk?' disabled':''}${ACTS.every(a=>S.g[m].includes(a[0]))?' checked':''}>${esc(lab(m))}</label></td>${ACTS.map(a=>`<td><input type="checkbox" data-m="${m}" data-a="${a[0]}" aria-label="${esc(lab(m))} — ${L(a[1],a[2])}"${S.g[m].includes(a[0])?' checked':''}${lk?' disabled':''}></td>`).join('')}</tr>`).join('');
+    ov.firstChild.innerHTML=`<header><h2 style="margin:0">${L('مصفوفة الصلاحيات','Permissions matrix')}</h2><span class="flex-spacer"></span><button class="icon-btn" id="xpX" aria-label="${L('إغلاق','Close')}">✕</button></header>
+<main><div class="row tabs"><button data-tab="role" class="${S.tab==='role'?'on':''}">${L('حسب الدور','By role')}</button><button data-tab="user" class="${S.tab==='user'?'on':''}">${L('حسب المستخدم','By user')}</button></div>
+<div class="row">${sel}${lk?`<span class="muted small">${L('صلاحيات مدير النظام محمية','Admin permissions are protected')}</span>`:`<button class="secondary small-btn" data-pre="all">${L('تحديد الكل','All')}</button><button class="secondary small-btn" data-pre="ro">${L('قراءة فقط','Read-only')}</button><button class="secondary small-btn" data-pre="none">${L('مسح','Clear')}</button>${S.tab==='user'?`<button class="secondary small-btn" data-pre="tpl">${L('إعادة لقالب الدور','Reset to role')}</button>`:''}`}</div>
+<div style="overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:10px"><table><thead><tr><th>${L('الوحدة الإدارية','Module')}</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+<p class="muted small" style="margin-top:8px">${L('«حذف / أرشفة» تُنفَّذ كأرشفة تحفظ البيانات وسجل التدقيق ولا تمحوها نهائيًا.','“Delete” is executed as archiving: data and audit trail are preserved.')}</p></main>
+<footer>${S.tab==='role'?`<label style="margin:0;flex-direction:row;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="xpApply"${S.apply?' checked':''}>${L('تطبيق على المستخدمين الحاليين بهذا الدور (يستبدل تخصيصاتهم)','Apply to current users of this role (overrides customisations)')}</label>`:''}<span class="flex-spacer"></span><span class="${S.msg?'msg':'ok'}" role="status">${esc(S.msg||S.ok)}</span>${S.dirty?`<span class="muted small">${L('تغييرات غير محفوظة','Unsaved')}</span>`:''}<button class="primary" id="xpSave"${lk||!S.dirty?' disabled':''}>${L('حفظ','Save')}</button></footer>`;
+  };
+  ov.addEventListener('click',async e=>{
+    const b=e.target.closest('button');if(e.target===ov&&!S.dirty)return close();
+    if(b&&b.id==='xpX')return key({key:'Escape'});
+    if(b&&b.dataset.tab){S.tab=b.dataset.tab;pick();return draw()}
+    if(b&&b.dataset.pre){const p=b.dataset.pre;if(p==='tpl'){const r=S.roles.find(x=>x.id===target().role);S.g=clone(r&&r.grants);MODS.forEach(m=>{if(!Array.isArray(S.g[m]))S.g[m]=[]})}else MODS.forEach(m=>S.g[m]=p==='all'?ACTS.map(a=>a[0]):p==='ro'?['view']:[]);S.dirty=true;return draw()}
+    if(b&&b.id==='xpSave'){
+      b.disabled=true;S.msg=S.ok='';
+      try{
+        if(S.tab==='role'){await api('/roles/'+S.rid,'PUT',S.g);target().grants=clone(S.g);if(S.apply){const r=await api('/roles-apply/'+S.rid,'POST',{});S.users.forEach(u=>{if(u.role===S.rid){u.grants=clone(S.g);u.custom=false}});S.ok=L('تم الحفظ وطُبّق على '+r.count+' مستخدم','Saved; applied to '+r.count+' user(s)')}else S.ok=L('تم حفظ صلاحيات الدور','Role saved')}
+        else{await api('/user-grants/'+S.uid,'PUT',S.g);const u=target();u.grants=clone(S.g);u.custom=true;S.ok=L('تم حفظ صلاحيات المستخدم','User permissions saved')}
+        S.dirty=false;
+      }catch(err){S.msg=err.message||String(err)}
+      draw();
+    }
+  });
+  ov.addEventListener('change',e=>{
+    const t=e.target;
+    if(t.id==='xpSel'){if(S.dirty&&!confirm(L('تجاهل التغييرات غير المحفوظة؟','Discard unsaved changes?'))){draw();return}S.tab==='role'?S.rid=t.value:S.uid=t.value;pick();return draw()}
+    if(t.id==='xpApply'){S.apply=t.checked;return}
+    if(locked())return;
+    if(t.dataset.m){const s=new Set(S.g[t.dataset.m]);t.checked?s.add(t.dataset.a):s.delete(t.dataset.a);S.g[t.dataset.m]=[...s]}
+    else if(t.dataset.row){S.g[t.dataset.row]=t.checked?ACTS.map(a=>a[0]):[]}
+    else if(t.dataset.col){MODS.forEach(m=>{const s=new Set(S.g[m]);t.checked?s.add(t.dataset.col):s.delete(t.dataset.col);S.g[m]=[...s]})}
+    else return;
+    S.dirty=true;S.msg=S.ok='';draw();
+  });
+  ov.addEventListener('input',e=>{if(e.target.id==='xpQ'){S.q=e.target.value;const pos=e.target.selectionStart;const us=S.users.filter(u=>!S.q||(u.name+' '+u.email).toLowerCase().includes(S.q.toLowerCase()));const s=$('#xpSel',ov);s.innerHTML=us.map(u=>`<option value="${esc(u.id)}">${esc(u.name)} — ${esc(S.meta.roles[u.role]||u.role)}${u.custom?' ✎':''}</option>`).join('');if(us[0]&&!us.some(u=>u.id===S.uid)){S.uid=us[0].id;pick();const q=S.q;draw();const i=$('#xpQ',ov);i.focus();i.setSelectionRange(pos,pos)}}});
+  draw();
+}
+
+/* ---------- المراقب: يحقن اللوحة وزر المصفوفة عند ظهور الصفحات ---------- */
+let raf=0;
+function tick(){
+  const h=$('.page-heading h1');if(!h)return;const t=h.textContent||'';
+  if(/لوحة القيادة|Dashboard/.test(t)){const g=$('.stats-grid');if(g&&!$('#execDash'))mountDash(g)}
+  else if(/المستخدمون|Users/.test(t)&&isAdm()&&!$('#xpBtn')){
+    const ph=$('.page-heading'),b=document.createElement('button');b.id='xpBtn';b.className='gold-btn';b.textContent=L('مصفوفة الصلاحيات','Permissions matrix');b.onclick=openPerm;ph.append(b);
+  }
+}
+new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{tick()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
+})();
+
+</script>
 </body></html>
