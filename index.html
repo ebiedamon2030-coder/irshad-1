@@ -605,7 +605,7 @@ async function route(S,B,w){
       if(!can(rec0.module,'edit'))throw Error('ليست لديك صلاحية التعديل');
       if(rec0.archived||FINAL.includes(rec0.status))throw Error('لا يمكن تعديل سجل معتمد أو صادر أو مؤرشف مباشرة.');
       const out=await mutate(id,w.version,()=>({title:String(w.title||'').trim(),data:clean(w.data||{}),parent_id:w.parent_id||null}));
-      await audit('update',id,{module:out.module,version:out.version});
+      {const ch={};const b0=rec0.data||{},a0=out.data||{};if(rec0.title!==out.title)ch.title={old:rec0.title,new:out.title};new Set([...Object.keys(b0),...Object.keys(a0)]).forEach(k=>{if(JSON.stringify(b0[k])!==JSON.stringify(a0[k]))ch[k]={old:b0[k]===undefined?null:b0[k],new:a0[k]===undefined?null:a0[k]}});await audit('update',id,{module:out.module,version:out.version,changes:ch})}
       return out;
     }
     return getRec(id);
@@ -687,7 +687,7 @@ async function route(S,B,w){
 }
 async function api(S,B,w){
   try{return await route(S,B||'GET',w)}
-  catch(e){const m=friendly(e);if(m===e.message)throw e;const ne=Error(m);ne.code=e.code;throw ne}
+  catch(e){if(/^ليست لديك صلاحية|لمدير النظام فقط|لمدير النظام المعتمد/.test(String(e&&e.message)))audit('access.denied',S,{method:B||'GET'});const m=friendly(e);if(m===e.message)throw e;const ne=Error(m);ne.code=e.code;throw ne}
 }
 
 /* ---------- التصدير والتنزيل ---------- */
@@ -2435,4 +2435,124 @@ new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{tick(
 })();
 
 </script>
+<script id="irshad-phase3">
+/* IRSHAD — مركز الإشعارات الموحّد + نظرة سريعة + مؤشرات اللوحة التنفيذية الإضافية */
+(()=>{'use strict';
+const api=(p,m,b)=>window.IRSHAD_DATA.api(p,m,b),$=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const can=(m,a)=>!!(window.IRSHAD_CAN&&window.IRSHAD_CAN(m,a)),U=()=>window.IRSHAD_CURRENT_USER||null;
+const nf=n=>Number(n||0).toLocaleString('ar-EG');
+const MODS=['decisions','councils','committees','quality','letters','requests','faculty'];
+const DONE=['تم التنفيذ','ملغى','مرفوض','صادر'],PEND=['جاهز للاعتماد','قيد المراجعة','مقترح'];
+const dn=s=>{const t=Date.parse(String(s||'').slice(0,10));return isNaN(t)?null:t};
+const T0=()=>dn(new Date().toISOString());
+const TYPES={late:['تأخير',3,'#c0453d'],task:['تكليف',2,'#d19a2a'],appr:['اعتماد',2,'#d19a2a'],meet:['اجتماع',2,'#102b55'],qual:['جودة',2,'#8a4fbf'],newd:['قرار جديد',1,'#2f9e6a']};
+let C=null,CA=0,META=null,TAB='n',FIL='all',list=[];
+const css=document.createElement('style');css.textContent=`
+#ncBell{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:12px;z-index:9000;width:42px;height:42px;border-radius:50%;border:1px solid #c5a15a;background:#102b55;color:#fff;font-size:19px;cursor:pointer;box-shadow:0 6px 18px #102b5540;display:none;transition:transform .2s}
+#ncBell:hover{transform:scale(1.06)}#ncBell b{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;border-radius:10px;background:#c0453d;color:#fff;font-size:11px;line-height:19px;padding:0 4px}
+#ncPanel{position:fixed;inset:0;z-index:2147481000;background:#0a1a3566;display:none;justify-content:flex-start}
+#ncPanel.on{display:flex}#ncPanel .nc{background:var(--card,#fff);color:var(--ink,#17243a);width:min(430px,100%);height:100%;display:flex;flex-direction:column;box-shadow:0 0 50px #0006;animation:ncIn .22s ease both}
+@keyframes ncIn{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+.nc header{padding:14px 16px;border-bottom:1px solid var(--line,#e3e8ef);display:flex;align-items:center;gap:8px;padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.nc header h3{margin:0;flex:1}.nc .tb{display:flex;gap:6px;padding:10px 16px 0}
+.nc .tb button,.nc .ch button{border:1px solid var(--line,#d9e1ec);background:var(--soft,#f1f4f8);color:inherit;border-radius:999px;padding:6px 13px;cursor:pointer;font:inherit;font-size:.82rem}
+.nc .tb button.on,.nc .ch button.on{background:#102b55;color:#fff;border-color:#102b55}
+.nc .ch{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px}.nc .bd{flex:1;overflow:auto;padding:4px 16px 20px}
+.nc .it{display:block;width:100%;text-align:start;border:1px solid var(--line,#e3e8ef);border-inline-start:4px solid var(--c);border-radius:10px;background:var(--card,#fff);color:inherit;padding:10px 12px;margin:8px 0;cursor:pointer;font:inherit}
+.nc .it.u{background:var(--soft,#f7f9fc)}.nc .it small{color:var(--muted,#718096);display:block;margin-top:3px}.nc .it .tg{font-size:.72rem;font-weight:700;color:var(--c)}
+.nc h4{margin:14px 0 4px;font-size:.9rem}.nc .em{color:var(--muted,#718096);font-size:.85rem;padding:8px 0}
+.xd-wide{grid-column:1/-1}.xd-chart rect{transition:height .5s,y .5s}.xd-lg{display:flex;gap:14px;font-size:.78rem;margin-top:6px}.xd-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px}
+`;document.head.append(css);
+const rk=()=>'irshad_nc_read_'+(U()&&U().uid);
+const rd=()=>{try{return new Set(JSON.parse(localStorage.getItem(rk())||'[]'))}catch(e){return new Set}};
+const wr=s=>{try{localStorage.setItem(rk(),JSON.stringify([...s].slice(-400)))}catch(e){}};
+async function load(f){
+ if(!U())return null;if(!f&&C&&Date.now()-CA<60000)return C;
+ META=META||await api('/meta');const d={};
+ await Promise.all(MODS.filter(m=>META.modules[m]&&can(m,'view')).map(async m=>{try{d[m]=((await api('/records/'+m+'?limit=500')).items||[])}catch(e){d[m]=[]}}));
+ C=d;CA=Date.now();return d;
+}
+function myId(d){const u=U(),f=d.faculty||[];const r=f.find(x=>(x.data||{}).email&&u.email&&String(x.data.email).toLowerCase()===u.email.toLowerCase())||f.find(x=>x.title&&u.name&&x.title.trim()===u.name.trim());return r&&r.id}
+function build(d){
+ const t=T0(),me=myId(d),out=[],week=Date.now()-7*864e5;
+ const add=(type,r,mod,title,sub,mine)=>out.push({id:type+':'+r.id+':'+r.status,type,mod,title,sub,mine:!!mine,ts:Date.parse(r.updated_at||r.created_at)||0});
+ (d.decisions||[]).concat(d.committees||[]).forEach(r=>{
+  const x=r.data||{},mod=r.module,own=me&&x.assignee_id===me,due=dn(x.due),open=!DONE.includes(r.status);
+  if(open&&due!==null&&due<t)add('late',r,mod,r.title,'متأخر عن الموعد '+String(x.due).slice(0,10),own);
+  else if(open&&own)add('task',r,mod,r.title,'مكلّف بها'+(x.due?' — الموعد '+String(x.due).slice(0,10):''),true);
+  if(mod==='decisions'&&Date.parse(r.created_at)>week)add('newd',r,mod,r.title,'قرار جديد: '+esc(r.status),own);
+ });
+ ['decisions','councils','letters','requests'].forEach(m=>{if(can(m,'approve'))(d[m]||[]).filter(r=>!r.archived&&PEND.includes(r.status)).forEach(r=>add('appr',r,m,r.title,'بانتظار المراجعة/الاعتماد — '+r.status))});
+ (d.councils||[]).forEach(r=>{const dt=dn((r.data||{}).date);if(dt!==null&&dt>=t&&dt-t<=14*864e5)add('meet',r,'councils',r.title,'موعد المجلس '+String(r.data.date).slice(0,10))});
+ (d.quality||[]).forEach(r=>{const x=r.data||{},a=parseFloat(x.actual),g=parseFloat(x.target);if(!isNaN(a)&&!isNaN(g)&&a<g)add('qual',r,'quality',r.title,'المرصود '+a+' أقل من المستهدف '+g)});
+ return out.sort((a,b)=>TYPES[b.type][1]-TYPES[a.type][1]||b.ts-a.ts);
+}
+const unread=()=>{const s=rd();return list.filter(n=>!s.has(n.id)).length};
+function badge(){const b=$('#ncBell');if(!b)return;const n=unread();b.innerHTML='🔔'+(n?'<b>'+(n>99?'99+':nf(n))+'</b>':'');b.setAttribute('aria-label','الإشعارات: '+n+' غير مقروء')}
+function go(mod){const nm=META&&META.modules[mod]&&META.modules[mod].ar;const b=nm&&[...document.querySelectorAll('.nav-item')].find(x=>x.textContent.includes(nm));$('#ncPanel').classList.remove('on');if(b)b.click()}
+function item(n,s){const T=TYPES[n.type];return `<button class="it${s.has(n.id)?'':' u'}" data-id="${esc(n.id)}" data-mod="${n.mod}" style="--c:${T[2]}"><span class="tg">${T[0]}${s.has(n.id)?'':' • جديد'}</span><div>${esc(n.title)}</div><small>${esc(n.sub)}</small></button>`}
+function draw(){
+ const p=$('#ncPanel .nc');if(!p)return;const s=rd();let h='';
+ if(TAB==='n'){
+  const fl=FIL==='all'?list:list.filter(n=>n.type===FIL);
+  h=`<div class="ch">${[['all','الكل']].concat(Object.entries(TYPES).map(([k,v])=>[k,v[0]])).map(([k,l])=>`<button data-f="${k}" class="${FIL===k?'on':''}">${l}</button>`).join('')}</div><div class="bd">${fl.length?fl.map(n=>item(n,s)).join(''):'<p class="em">لا توجد إشعارات في هذا التصنيف.</p>'}</div>`;
+ }else{
+  const mine=list.filter(n=>n.mine),meet=list.filter(n=>n.type==='meet'),lt=mine.filter(n=>n.type==='late');
+  const sec=(t,a,e)=>`<h4>${t} (${nf(a.length)})</h4>${a.length?a.map(n=>item(n,s)).join(''):'<p class="em">'+e+'</p>'}`;
+  h=`<div class="bd">${C&&myId(C)?'':'<p class="em">لم يُربط حسابك بسجل عضو هيئة تدريس بعد، لذا قد لا تظهر تكليفاتك. يمكن للإدارة الربط عبر بريدك المؤسسي في سجل الأعضاء.</p>'}${sec('مهام مطلوب تنفيذها',mine.filter(n=>n.type==='task'),'لا مهام مفتوحة.')}${sec('متأخرات خاصة بي',lt,'لا متأخرات.')}${sec('اجتماعات قادمة',meet,'لا اجتماعات خلال 14 يومًا.')}${sec('إشعارات جديدة',list.filter(n=>!s.has(n.id)).slice(0,8),'لا جديد.')}</div>`;
+ }
+ p.innerHTML=`<header><h3>مركز الإشعارات</h3><button class="tb-r" id="ncAll" style="border:0;background:none;color:#b58b43;cursor:pointer;font:inherit">تحديد الكل كمقروء</button><button id="ncX" aria-label="إغلاق" style="border:0;background:none;font-size:20px;cursor:pointer;color:inherit">✕</button></header><div class="tb"><button data-t="n" class="${TAB==='n'?'on':''}">الإشعارات (${nf(unread())})</button><button data-t="q" class="${TAB==='q'?'on':''}">نظرة سريعة</button></div>${h}`;
+}
+async function refresh(f){try{const d=await load(f);if(!d)return;list=build(d);badge();if($('#ncPanel.on'))draw();enhance()}catch(e){}}
+function mount(){
+ if($('#ncBell')||!U())return;
+ const b=document.createElement('button');b.id='ncBell';b.style.display='block';document.body.append(b);
+ const p=document.createElement('div');p.id='ncPanel';p.innerHTML='<div class="nc" role="dialog" aria-modal="true" aria-label="مركز الإشعارات"></div>';document.body.append(p);
+ b.onclick=async()=>{p.classList.add('on');draw();await refresh(true)};
+ p.addEventListener('click',e=>{
+  const t=e.target;if(t===p||t.id==='ncX')return p.classList.remove('on');
+  if(t.id==='ncAll'){const s=rd();list.forEach(n=>s.add(n.id));wr(s);badge();return draw()}
+  if(t.dataset.t){TAB=t.dataset.t;return draw()}if(t.dataset.f){FIL=t.dataset.f;return draw()}
+  const it=t.closest('.it');if(it){const s=rd();s.add(it.dataset.id);wr(s);badge();go(it.dataset.mod)}
+ });
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')p.classList.remove('on')});
+ refresh();setInterval(()=>{if(!document.hidden)refresh(true)},90000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+}
+/* ---------- مؤشرات إضافية في اللوحة التنفيذية ---------- */
+function monthly(d){
+ const now=new Date(),ms=[];for(let i=5;i>=0;i--){const x=new Date(now.getFullYear(),now.getMonth()-i,1);ms.push(x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0'))}
+ const dec=d.decisions||[];
+ return ms.map(k=>({k,ex:dec.filter(r=>r.status==='تم التنفيذ'&&String(r.updated_at||r.created_at||'').slice(0,7)===k).length,op:dec.filter(r=>!DONE.includes(r.status)&&String(r.created_at||'').slice(0,7)===k).length}));
+}
+function bars(v){
+ const mx=Math.max(1,...v.flatMap(m=>[m.ex,m.op]));
+ return `<svg class="xd-chart" viewBox="0 0 300 130" width="100%" style="direction:ltr" role="img" aria-label="تطور تنفيذ القرارات شهريًا">${v.map((m,i)=>{const h1=Math.round(m.ex/mx*80),h2=Math.round(m.op/mx*80),x=14+i*47;return `<g><title>${m.k}: منفذ ${m.ex} — غير منفذ ${m.op}</title><rect x="${x}" y="${100-h1}" width="18" height="${h1}" rx="4" fill="#2f9e6a"/><rect x="${x+20}" y="${100-h2}" width="18" height="${h2}" rx="4" fill="#d19a2a"/><text x="${x+19}" y="116" font-size="10" text-anchor="middle" fill="currentColor">${m.k.slice(5)}</text></g>`}).join('')}</svg><div class="xd-lg"><span><i style="background:#2f9e6a"></i>منفذة</span><span><i style="background:#d19a2a"></i>غير منفذة</span></div>`;
+}
+const card=(t,b,w)=>`<div class="xd-card${w?' xd-wide':''}"><h4>${t}</h4>${b}</div>`;
+const ul=(a,f,e)=>a.length?`<ul class="xd-od">${a.slice(0,6).map(f).join('')}</ul>`:`<p class="muted small">${e}</p>`;
+async function enhance(){
+ const host=$('#execDash');if(!host||$('#xdExtra',host)||!C)return;
+ const d=C,t=T0(),sec=document.createElement('div');sec.id='xdExtra';sec.className='xd-grid';sec.style.marginTop='14px';
+ const dec=d.decisions||[],doneN=dec.filter(r=>r.status==='تم التنفيذ').length,notDone=dec.filter(r=>!DONE.includes(r.status));
+ const late=notDone.filter(r=>{const x=dn((r.data||{}).due);return x!==null&&x<t});
+ const asg=(d.committees||[]).filter(r=>!DONE.includes(r.status)&&r.status!=='معتمد');
+ const meets=(d.councils||[]).filter(r=>{const x=dn((r.data||{}).date);return x!==null&&x>=t}).sort((a,b)=>dn(a.data.date)-dn(b.data.date));
+ const q=(d.quality||[]).filter(r=>{const a=parseFloat((r.data||{}).actual),g=parseFloat((r.data||{}).target);return !isNaN(a)&&!isNaN(g)&&a<g});
+ const recent=[].concat(...Object.values(d)).sort((a,b)=>(Date.parse(b.updated_at||b.created_at)||0)-(Date.parse(a.updated_at||a.created_at)||0)).slice(0,6);
+ const kp=(l,v,c)=>`<div class="xd-kpi" style="--c:${c}"><small>${l}</small><b>${v}</b></div>`;
+ sec.innerHTML=`<div class="xd-kpis xd-wide">${kp('اجتماعات المجالس',nf((d.councils||[]).length),'#102b55')}${kp('قرارات صادرة',nf(dec.length),'#102b55')}${kp('قرارات منفذة / غير منفذة',nf(doneN)+' / '+nf(notDone.length),'#2f9e6a')}${kp('قرارات متأخرة',nf(late.length),'#c0453d')}${kp('تكليفات لجان مفتوحة',nf(asg.length),'#d19a2a')}${kp('مؤشرات جودة دون المستهدف',nf(q.length),'#8a4fbf')}</div>`
+ +card('تطور تنفيذ القرارات (آخر 6 أشهر)',bars(monthly(d)),true)
+ +card('الاجتماعات القادمة',ul(meets,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(String(r.data.date).slice(0,10))}</span></li>`,'لا اجتماعات قادمة مسجلة'))
+ +card('مؤشرات الجودة دون المستهدف',ul(q,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.data.actual)} / ${esc(r.data.target)}</span></li>`,'كل المؤشرات المرصودة محققة للمستهدف'))
+ +card('القرارات المتأخرة',ul(late,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(String((r.data||{}).due).slice(0,10))}</span></li>`,'لا قرارات متأخرة'))
+ +card('آخر الأنشطة والتعديلات',ul(recent,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.status||'')}</span></li>`,'لا أنشطة بعد'));
+ host.append(sec);
+}
+let raf=0;new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{mount();if($('#execDash')&&!$('#xdExtra'))enhance()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
+setInterval(()=>{if(U()&&!$('#ncBell'))mount()},1500);
+})();
+</script>
+
 </body></html>
