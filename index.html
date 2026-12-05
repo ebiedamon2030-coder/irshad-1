@@ -169,6 +169,14 @@ service cloud.firestore {
       allow read: if isApproved();
       allow write: if isAdmin();
     }
+    match /irshad_finals/{fid} {
+      allow read: if can(resource.data.module, 'view');
+      allow create: if can(request.resource.data.module, 'approve') && request.resource.data.created_by == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /irshad_notif_state/{uid} {
+      allow read, write: if isApproved() && request.auth.uid == uid;
+    }
     match /irshad_audit/{id} {
       allow read: if isAdmin() || can('audit', 'view');
       allow create: if isApproved() && request.resource.data.actor_id == request.auth.uid;
@@ -529,6 +537,7 @@ async function createUser(w){
   return {id:cred.user.uid,name,email,role:w.role,active:true,status:'approved'};
 }
 
+const logoOut=h=>[[LOGO_FAC,'@@LF@@'],[LOGO_DEPT,'@@LD@@']].reduce((a,[k,v])=>k&&k.length>50?a.split(k).join(v):a,h), logoIn=h=>String(h).split('@@LF@@').join(LOGO_FAC).split('@@LD@@').join(LOGO_DEPT);
 /* ---------- المسودات الخاصة (محليًا لكل مستخدم) ---------- */
 function draftsGet(){try{return JSON.parse(localStorage.getItem('irshad_drafts_'+uid())||'{}')}catch(e){return {}}}
 function draftsSet(d){try{localStorage.setItem('irshad_drafts_'+uid(),JSON.stringify(d))}catch(e){}}
@@ -683,6 +692,27 @@ async function route(S,B,w){
     if(s.size)await bt.commit();
     await audit('role.apply',id,{users:s.size});return {ok:true,count:s.size};
   }
+  if(S==='/finals'&&B==='GET'){
+    if(!can('councils','view'))throw Error('ليست لديك صلاحية عرض المحاضر');
+    const s=await db().collection('irshad_finals').get();
+    return s.docs.map(d=>{const x=d.data();return {id:d.id,record_id:x.record_id,title:x.title,version:x.version,hash:x.hash,created_at:x.created_at,created_by:x.created_by_email||''}}).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  }
+  if(S.startsWith('/finals/')&&B==='POST'){
+    const rid=S.slice(8), rec=await getRec(rid);
+    if(rec.module!=='councils')throw Error('النسخة النهائية متاحة لمحاضر المجالس.');
+    if(!can('councils','approve'))throw Error('ليست لديك صلاحية الاعتماد لحفظ نسخة نهائية.');
+    if(rec.status!=='معتمد')throw Error('لا تُحفظ نسخة نهائية إلا لمحضر في حالة «معتمد».');
+    const id=rid+'_v'+rec.version, ref=db().collection('irshad_finals').doc(id);
+    if((await ref.get()).exists)throw Error('توجد نسخة نهائية محفوظة لهذا الإصدار ولا يمكن استبدالها.');
+    const html=logoOut(await minutesHtml(rid,{})), hash=await sha256(html);
+    await ref.set({record_id:rid,module:'councils',version:rec.version,title:rec.title,html,hash,created_by:uid(),created_by_email:auth().currentUser.email||'',created_at:now()});
+    await audit('final.save',rid,{version:rec.version,hash,doc:id});return {id,hash};
+  }
+  if(S.startsWith('/finals-doc/')){
+    const x=await db().collection('irshad_finals').doc(S.slice(12)).get();
+    if(!x.exists)throw Error('النسخة النهائية غير موجودة');
+    const f=x.data();return {html:logoIn(f.html),ok:(await sha256(f.html))===f.hash,hash:f.hash,title:f.title,version:f.version};
+  }
   if(S==='/audit'){
     if(!(isAdmin()||can('audit','view')))throw Error('ليست لديك صلاحية عرض سجل التدقيق');
     const s=await db().collection('irshad_audit').orderBy('at','desc').limit(300).get();
@@ -716,6 +746,7 @@ function recordHtml(r){
   const rowsH=Object.keys(r.data||{}).map(k=>`<tr><th style="text-align:right;width:30%;background:#f1f4f8">${esc(f[k]||k)}</th><td>${esc(r.data[k]).replace(/\n/g,'<br>')}</td></tr>`).join('');
   return `<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;padding:24px;line-height:1.9}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:8px}h1{color:#102b55}</style></head><body><h1>${esc(r.title)}</h1><p>${esc((MODS[r.module]||{}).ar||r.module)} — الحالة: ${esc(r.status)} — النسخة ${esc(r.version)}</p><table>${rowsH}</table></body></html>`;
 }
+async function withFoot(h,r){const f=await window.IRSHAD_DOCFOOT.html('REC-'+String(r.module||'').toUpperCase()+'-'+String(r.id).slice(0,6),[r.title,r.data||{},r.version,r.status],r.status||'',r.version||1);return h.replace('<style>','<style>'+window.IRSHAD_DOCFOOT.css).replace('</body>',f+'</body>')}
 async function download(route,filename){
   let m;
   if((m=route.match(/^\/export\/([^/]+)\/(xlsx|csv)$/))){
@@ -730,7 +761,7 @@ async function download(route,filename){
   if((m=route.match(/^\/record\/([^/]+)\/export\/(docx|pdf)$/))){
     const r=await getRec(m[1]);
     if(!can(r.module,'export'))throw Error('ليست لديك صلاحية التصدير');
-    const html=recordHtml(r);
+    const html=await withFoot(recordHtml(r),r);
     if(m[2]==='docx'){save(new Blob(['\ufeff'+html],{type:'application/msword'}),filename.replace(/\.docx$/i,'.doc'));return}
     const fr=document.createElement('iframe');fr.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(fr);
     fr.contentDocument.open();fr.contentDocument.write(html);fr.contentDocument.close();
@@ -2484,8 +2515,10 @@ const css=document.createElement('style');css.textContent=`
 .xd-wide{grid-column:1/-1}.xd-chart rect{transition:height .5s,y .5s}.xd-lg{display:flex;gap:14px;font-size:.78rem;margin-top:6px}.xd-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:5px}
 `;document.head.append(css);
 const rk=()=>'irshad_nc_read_'+(U()&&U().uid);
-const rd=()=>{try{return new Set(JSON.parse(localStorage.getItem(rk())||'[]'))}catch(e){return new Set}};
-const wr=s=>{try{localStorage.setItem(rk(),JSON.stringify([...s].slice(-400)))}catch(e){}};
+let RS=null,rt=0;
+const rd=()=>RS||(RS=(()=>{try{return new Set(JSON.parse(localStorage.getItem(rk())||'[]'))}catch(e){return new Set}})());
+const wr=s=>{RS=s;const a=[...s].slice(-400);try{localStorage.setItem(rk(),JSON.stringify(a))}catch(e){}clearTimeout(rt);rt=setTimeout(()=>{try{window.IRSHADAccess.db().collection('irshad_notif_state').doc(U().uid).set({read:a,updatedAt:new Date().toISOString()}).catch(()=>{})}catch(e){}},800)};
+async function rsLoad(){try{const x=await window.IRSHADAccess.db().collection('irshad_notif_state').doc(U().uid).get();if(x.exists){const s=rd();(x.data().read||[]).forEach(i=>s.add(i));RS=s;badge();if($('#ncPanel.on'))draw()}}catch(e){}}
 async function load(f){
  if(!U())return null;if(!f&&C&&Date.now()-CA<60000)return C;
  META=META||await api('/meta');const d={};
@@ -2537,7 +2570,7 @@ function mount(){
   const it=t.closest('.it');if(it){const s=rd();s.add(it.dataset.id);wr(s);badge();go(it.dataset.mod)}
  });
  document.addEventListener('keydown',e=>{if(e.key==='Escape')p.classList.remove('on')});
- refresh();setInterval(()=>{if(!document.hidden)refresh(true)},90000);
+ rsLoad();refresh();setInterval(()=>{if(!document.hidden)refresh(true)},90000);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 }
 /* ---------- مؤشرات إضافية في اللوحة التنفيذية ---------- */
@@ -2586,7 +2619,37 @@ async function enhance(){
  +card('آخر الأنشطة والتعديلات',ul(recent,r=>`<li><span>${esc(r.title)}</span><span class="muted nowrap">${esc(r.status||'')}</span></li>`,'لا أنشطة بعد'))+extra(d);
  host.append(sec);
 }
-let raf=0;new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{mount();if($('#execDash')&&!$('#xdExtra'))enhance()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
+/* ---------- الوثائق المعتمدة: حفظ نسخة نهائية غير قابلة للاستبدال + فحص السلامة ---------- */
+let FN=[],FM='';
+const fcss=document.createElement('style');fcss.textContent=`#fnBell{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:62px;z-index:9000;width:42px;height:42px;border-radius:50%;border:1px solid #c5a15a;background:#fff;color:#102b55;font-size:18px;cursor:pointer;box-shadow:0 6px 18px #102b5540;display:none}
+#fnPanel{position:fixed;inset:0;z-index:2147481000;background:#0a1a3566;display:none;justify-content:flex-start}#fnPanel.on{display:flex}
+#fnPanel .nc{background:var(--card,#fff);color:var(--ink,#17243a);width:min(460px,100%);height:100%;display:flex;flex-direction:column;box-shadow:0 0 50px #0006;animation:ncIn .22s ease both}
+#fnPanel .it{cursor:default;border:1px solid var(--line,#e3e8ef);border-inline-start:4px solid var(--c,#2f9e6a);border-radius:10px;padding:10px 12px;margin:8px 0}
+.fb{border:1px solid #102b55;background:#102b55;color:#fff;border-radius:8px;padding:6px 12px;margin:6px 6px 0 0;cursor:pointer;font:inherit;font-size:.8rem}.fb.s{background:none;color:#102b55}
+@media(max-width:640px){#root table.rc,#root table.rc tbody{display:block}#root table.rc thead{display:none}#root table.rc tr{display:block;border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:6px 12px;background:var(--card)}#root table.rc td{display:flex;justify-content:space-between;gap:12px;border:0;padding:5px 0;text-align:start}#root table.rc td::before{content:attr(data-l);font-weight:700;color:var(--muted);flex:0 0 36%}}`;document.head.append(fcss);
+const pr=html=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0;visibility:hidden';f.onload=()=>setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){}setTimeout(()=>f.remove(),4000)},400);f.srcdoc=html;document.body.append(f)};
+async function fnLoad(){try{FN=await api('/finals')}catch(e){FN=[]}}
+function fnDraw(){
+ const p=$('#fnPanel .nc');if(!p)return;
+ const cn=((C&&C.councils)||[]).filter(r=>r.status==='معتمد'&&!r.archived),has=r=>FN.some(f=>f.id===r.id+'_v'+r.version),ap=can('councils','approve');
+ p.innerHTML=`<header><h3>الوثائق المعتمدة</h3><button id="fnX" aria-label="إغلاق" style="border:0;background:none;font-size:20px;cursor:pointer;color:inherit">✕</button></header><div class="bd">${FM?`<p class="em" role="status">${esc(FM)}</p>`:''}<h4>محاضر معتمدة (${nf(cn.length)})</h4>${cn.length?cn.map(r=>`<div class="it"><div>${esc(r.title)}</div><small>الإصدار ${nf(r.version||1)}</small>${has(r)?'<small>✓ لها نسخة نهائية محفوظة</small>':ap?`<button class="fb" data-save="${esc(r.id)}">حفظ نسخة نهائية</button>`:'<small>بانتظار حفظ النسخة النهائية من المخوّل بالاعتماد</small>'}</div>`).join(''):'<p class="em">لا محاضر معتمدة.</p>'}<h4>النسخ النهائية المحفوظة (${nf(FN.length)})</h4>${FN.length?FN.map(f=>`<div class="it" style="--c:#102b55"><div>${esc(f.title)}</div><small>الإصدار ${nf(f.version)} — ${esc(String(f.created_at).slice(0,10))} — ${esc(f.created_by)}</small><small style="direction:ltr;text-align:right">SHA-256: ${esc(String(f.hash).slice(0,16))}…</small><button class="fb" data-view="${esc(f.id)}">عرض / طباعة</button><button class="fb s" data-chk="${esc(f.id)}">فحص السلامة</button></div>`).join(''):'<p class="em">لا نسخ نهائية بعد.</p>'}</div>`;
+}
+async function fnClick(e){
+ const t=e.target,p=$('#fnPanel');if(t===p||t.id==='fnX')return p.classList.remove('on');
+ try{
+  if(t.dataset.save){if(!confirm('سيتم حفظ نسخة نهائية من هذا الإصدار ولا يمكن استبدالها أو حذفها. متابعة؟'))return;FM='جارٍ الحفظ…';fnDraw();await api('/finals/'+t.dataset.save,'POST',{});FM='تم حفظ النسخة النهائية، ولا يمكن استبدالها.';await fnLoad();return fnDraw()}
+  if(t.dataset.view){const r=await api('/finals-doc/'+t.dataset.view);if(!r.ok&&!confirm('تحذير: محتوى النسخة لا يطابق بصمتها المحفوظة. هل تريد المتابعة؟'))return;return pr(r.html)}
+  if(t.dataset.chk){const r=await api('/finals-doc/'+t.dataset.chk);FM=r.ok?'النسخة سليمة ✓ — البصمة مطابقة: '+String(r.hash).slice(0,16):'تحذير: بصمة النسخة لا تطابق المحفوظة، قد يكون المحتوى تغيّر.';return fnDraw()}
+ }catch(err){FM=err.message||String(err);fnDraw()}
+}
+function fnMount(){
+ if($('#fnBell')||!can('councils','view'))return;
+ const b=document.createElement('button');b.id='fnBell';b.textContent='📄';b.title='الوثائق المعتمدة';b.setAttribute('aria-label','الوثائق المعتمدة');b.style.display='block';document.body.append(b);
+ const p=document.createElement('div');p.id='fnPanel';p.innerHTML='<div class="nc" role="dialog" aria-modal="true" aria-label="الوثائق المعتمدة"></div>';document.body.append(p);
+ b.onclick=async()=>{FM='';p.classList.add('on');fnDraw();await Promise.all([load(true),fnLoad()]);fnDraw()};p.addEventListener('click',fnClick);
+}
+function cards(){document.querySelectorAll('#root table').forEach(t=>{const h=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim());if(h.length<3)return;t.classList.add('rc');t.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((c,i)=>{if(h[i]&&!c.dataset.l)c.dataset.l=h[i]}))})}
+let raf=0;new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;try{cards();mount();fnMount();if($('#execDash')&&!$('#xdExtra'))enhance()}catch(e){}})}).observe(document.body,{childList:true,subtree:true});
 setInterval(()=>{if(U()&&!$('#ncBell'))mount()},1500);
 })();
 </script>
