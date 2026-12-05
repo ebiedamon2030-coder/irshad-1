@@ -14,9 +14,9 @@ Error generating stack: `+a.message+`
 </style>
 <link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes">
 <style id="irshad-access-style">
-#irshadAccessGate{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(circle at 15% 10%,#244b79 0,#102b55 42%,#081a32 100%);display:flex;align-items:center;justify-content:center;padding:22px;overflow:auto;font-family:inherit;color:#17243a}
+#irshadAccessGate{position:fixed;inset:0;z-index:2147483000;background:radial-gradient(circle at 15% 10%,#244b79 0,#102b55 42%,#081a32 100%);display:flex;align-items:flex-start;justify-content:center;padding:22px;overflow:auto;font-family:inherit;color:#17243a}
 #irshadAccessGate *{box-sizing:border-box}
-.ia-auth-shell{width:min(100%,980px);display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 28px 90px #0007;min-height:590px}
+.ia-auth-shell{margin:auto;width:min(100%,980px);display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 28px 90px #0007;min-height:590px}
 .ia-auth-brand{padding:48px 40px;background:linear-gradient(155deg,#173963,#0d2444);color:#fff;display:flex;flex-direction:column;justify-content:space-between}
 .ia-auth-brand .seal{width:92px;height:92px;border:0;border-radius:50%;display:block;position:relative;font-size:0;margin:8px 0 20px 0;background:#fff;box-shadow:0 14px 34px #0009,0 0 0 3px #c5a15a66;animation:iaFloat 5.5s ease-in-out infinite,iaGlow 3.4s ease-in-out infinite;transition:transform .4s}.ia-auth-brand .seal:hover{transform:scale(1.06)}.ia-auth-brand .seal img{position:relative;z-index:1;width:100%;height:100%;display:block;border-radius:50%;object-fit:cover}.ia-auth-brand .seal .rg{position:absolute;inset:-6px;border-radius:50%;z-index:0;background:conic-gradient(#c5a15a,#f6e3b0,#c5a15a,transparent 40%,#c5a15a 62%,#f6e3b0,#c5a15a);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:iaSpin 9s linear infinite}.ia-auth-brand .seal .sh{position:absolute;inset:0;border-radius:50%;z-index:2;pointer-events:none;background:linear-gradient(115deg,transparent 38%,#ffffffaa 50%,transparent 62%);background-size:260% 100%;background-position:150% 0;animation:iaShine 5s ease-in-out infinite}@keyframes iaFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}@keyframes iaGlow{0%,100%{box-shadow:0 14px 34px #0009,0 0 0 3px #c5a15a66,0 0 18px #c5a15a44}50%{box-shadow:0 14px 34px #0009,0 0 0 3px #c5a15a99,0 0 46px #f1d69acc}}@keyframes iaSpin{to{transform:rotate(360deg)}}@keyframes iaShine{0%,55%{background-position:150% 0}100%{background-position:-60% 0}}@media (prefers-reduced-motion:reduce){.ia-auth-brand .seal,.ia-auth-brand .seal .rg,.ia-auth-brand .seal .sh{animation:none}}
 .ia-auth-brand h1{font-size:34px;letter-spacing:2px;margin:0 0 10px;color:#f1d69a}
@@ -44,7 +44,7 @@ Error generating stack: `+a.message+`
 .ia-grants label{font-size:12px;display:flex;gap:7px;align-items:center;margin:0;font-weight:500}.ia-grants input{width:auto}
 .ia-admin-status{font-size:12px;color:#65758a;margin:12px 0}
 .ia-top-admin{position:fixed;bottom:76px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:11px 16px;display:none;cursor:pointer;box-shadow:0 8px 24px #0003}
-@media(max-width:760px){.ia-auth-shell{grid-template-columns:1fr}.ia-auth-brand{padding:28px;min-height:210px}.ia-auth-brand .foot{display:none}.ia-auth-form{padding:28px}.ia-user-row{grid-template-columns:1fr}.ia-grants{grid-column:auto}}
+@media(max-width:760px){.ia-auth-shell{grid-template-columns:1fr}.ia-auth-brand{padding:28px;min-height:210px}.ia-auth-brand .foot{display:none}.ia-auth-form{padding:28px}.ia-auth-brand{padding:26px 24px}.ia-auth-brand h1{font-size:28px}.ia-auth-shell{min-height:0}.ia-user-row{grid-template-columns:1fr}.ia-grants{grid-column:auto}}
 </style>
 
 </head><body><div id="root"></div><script>(()=>{'use strict';
@@ -117,7 +117,7 @@ service cloud.firestore {
         isApproved()
         && request.auth.uid == uid
         && request.resource.data.uid == uid
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'photo', 'updatedAt', 'name_ar', 'name_en', 'rank', 'position', 'general_spec', 'specific_spec', 'highest_degree_univ', 'highest_degree_year', 'appointment_date', 'phone', 'whatsapp', 'alt_email', 'office', 'orcid', 'scholar', 'researchgate', 'languages', 'bio'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'photo', 'updatedAt', 'name_ar', 'name_en', 'rank', 'position', 'general_spec', 'specific_spec', 'highest_degree_univ', 'highest_degree_year', 'appointment_date', 'phone', 'whatsapp', 'alt_email', 'office', 'orcid', 'scholar', 'researchgate', 'languages', 'bio', 'theme'])
         && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 150000)
       );
       allow delete: if isAdmin();
@@ -1522,7 +1522,8 @@ async function tBylaws(body){
 <p class="mu" id="bN"></p><p><button class="bt pr" id="bPr">طباعة / PDF</button> <button class="bt" id="bX">تنزيل Excel (CSV)</button> <button class="bt" id="bT">تنزيل قالب الاستيراد</button>${canI?' <button class="bt" id="bI">⬆ استيراد لائحة</button>':''}</p><div id="bImp"></div><div id="bView" style="overflow:auto"></div>`;
   const q=s=>body.querySelector(s),flt=()=>({level:q('#bL').value,dept:q('#bD').value,prog:q('#bP').value,q:q('#bQ').value.trim()});
   const draw=()=>{const rs=bylawsRows(progs,crs,flt()).sort(bySort);q('#bN').textContent=progs.length?`${rs.length} مقرر في ${new Set(rs.map(r=>r.p.id)).size} برنامج (إجمالي المسجّل: ${progs.length} برنامج، ${crs.length} مقرر)`:'لا توجد لوائح بعد. استورد ملف CSV/Excel بالقالب لإضافة البرامج ومقرراتها.';
-    q('#bView').innerHTML=rs.length?`<table><tr><th>المرحلة</th><th>البرنامج</th><th>الفرقة/الفصل</th><th>الرمز</th><th>اسم المقرر</th><th>نظري</th><th>عملي</th><th>معتمدة</th><th>النوع</th></tr>${rs.slice(0,400).map(r=>`<tr><td>${esc(r.level)}</td><td>${esc(r.prog)}</td><td>${esc(r.year)} ${esc(r.sem)}</td><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr}</td><td>${esc(r.d.course_type||'')}</td></tr>`).join('')}</table>${rs.length>400?'<p class="mu">المعروض أول 400 مقرر؛ الطباعة والتنزيل يشملان الكل حسب التصفية.</p>':''}`:''};
+    const one=!!q('#bP').value;
+    q('#bView').innerHTML=rs.length?`<table><tr>${one?'':'<th>المرحلة</th><th>البرنامج</th>'}<th>الفرقة/الفصل</th><th>الرمز</th><th>اسم المقرر</th><th>نظري</th><th>عملي</th><th>معتمدة</th><th>النوع</th></tr>${rs.slice(0,400).map(r=>`<tr>${one?'':`<td>${esc(r.level)}</td><td>${esc(r.prog)}</td>`}<td>${esc(r.year)} ${esc(r.sem)}</td><td>${esc(r.d.code)}</td><td>${esc(r.c.title)}</td><td>${r.th||''}</td><td>${r.pr||''}</td><td>${r.cr}</td><td>${esc(r.d.course_type||'')}</td></tr>`).join('')}</table>${rs.length>400?'<p class="mu">المعروض أول 400 مقرر؛ الطباعة والتنزيل يشملان الكل حسب التصفية.</p>':''}`:''};
   ['#bL','#bD','#bP'].forEach(s=>q(s).onchange=draw);q('#bQ').oninput=draw;draw();
   q('#bPr').onclick=()=>printHtml(bylawsHtml(st,bylawsRows(progs,crs,flt()),'اللائحة الدراسية — المقررات والساعات'));
   q('#bX').onclick=()=>{const rs=bylawsRows(progs,crs,flt()).sort(bySort);save(new Blob([toCsv([BCOLS.map(c=>c[1])].concat(rs.map(r=>[r.level,r.dept,r.prog,r.pd.regulations||'',r.d.code,r.c.title,r.year,r.sem,r.th||'',r.pr||'',r.cr||'',r.d.course_type||'',r.d.prerequisite||''])))],{type:'text/csv;charset=utf-8'}),'اللائحة-الدراسية.csv')};
@@ -1590,6 +1591,93 @@ ${admin?`<div class="cd" style="padding:12px;margin-top:10px"><b>إعداد مد
   if(q('#pT'))q('#pT').onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();await r.showNotification('تجربة إشعار',{body:'الإشعارات تعمل على هذا الجهاز ✓',icon:LOGO_FAC,tag:'irshad-test'})}catch(e){msg(e.message,1)}};
   if(q('#pS'))q('#pS').onclick=async()=>{const v=q('#pK').value.trim();if(v.length<40)return q('#pKM').innerHTML='<span class="rd">المفتاح قصير، انسخه كاملًا.</span>';try{await PUSH_DOC().set({vapid:v,updated_at:now(),by:uid()},{merge:true});q('#pKM').innerHTML='<span class="gn">تم الحفظ ✓</span>'}catch(e){q('#pKM').innerHTML='<span class="rd">'+esc(friendly(e))+'</span>'}};
 }
+
+
+/* ======== المظهر: حفظ الاختيار + وضع القراءة الورقي + توافق وحداتي مع الوضع الليلي ======== */
+const THEME_P=':is(html[data-theme=dark],html[data-theme=light][data-paper])',THEME_D='html[data-theme=dark]';
+function injectThemeCss(){
+  if(document.getElementById('irshadThemeCss'))return;
+  const P=THEME_P,D=THEME_D,s=document.createElement('style');s.id='irshadThemeCss';
+  s.textContent=`
+html[data-theme=light][data-paper]{--bg:#f1e8d3;--card:#fbf5e6;--soft:#f6edd7;--line:#e0d2b2;--ink:#3b3124;--muted:#85775e;--shadow:0 4px 20px #5a481e14;background:var(--bg);color:var(--ink)}
+html[data-theme=light][data-paper] body{background:var(--bg);color:var(--ink);line-height:1.95}
+html[data-theme=light][data-paper] input,html[data-theme=light][data-paper] select,html[data-theme=light][data-paper] textarea{border-color:var(--line)}
+html[data-theme=light][data-paper] .stat-icon,html[data-theme=light][data-paper] .activity-icon{background:#efe4c8;color:#7a6532}
+html[data-theme=light][data-paper] .panel-bottom,html[data-theme=light][data-paper] .table-footer{background:var(--soft)}
+html[data-theme=light][data-paper] .letter-paper,html[data-theme=light][data-paper] .live-preview{background:#fffaf0}
+#irshadQuick .bt,#irshadTools .bt{border:1px solid #cdd6e3;background:#f6f8fb;color:#102b55;border-radius:10px;padding:8px 13px;cursor:pointer;font-weight:700;font-family:inherit}
+#irshadQuick .bt.pr{background:#102b55;color:#fff;border-color:#c5a15a}
+#irshadQuick .mu{color:#5b6b82;font-size:12px}#irshadQuick .rd{color:#a22d26;font-weight:800}
+${P} #irshadTools .bx{background:var(--card);color:var(--ink)}
+${P} #irshadTools .tb{border-color:var(--line)}
+${P} #irshadTools .tb button,${P} #irshadTools .bt,${P} #irshadQuick .bt{background:var(--soft);color:var(--ink);border-color:var(--line)}
+${P} #irshadTools .tb button.on,${P} #irshadTools .bt.pr,${P} #irshadQuick .bt.pr{background:var(--navy);color:#fff;border-color:#c5a15a}
+${P} #irshadTools input,${P} #irshadTools select,${P} #irshadTools textarea,${P} #irshadQuick input,${P} #irshadQuick select,${P} #irshadQuick textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
+${P} #irshadTools td,${P} #irshadTools th{border-color:var(--line)}
+${P} #irshadTools th{background:var(--soft)}
+${P} #irshadTools .cd{background:var(--soft);border-color:var(--line);color:var(--ink)}
+${P} #irshadTools .mu,${P} #irshadQuick .mu{color:var(--muted)}
+${P} #irshadTools .bar{background:var(--line)}
+${P} #irshadTools h3,${P} #irshadTools h4,${P} #irshadTools label,${P} #irshadTools summary{color:var(--ink)}
+${P} #irshadQuick>div{background:var(--card)!important;color:var(--ink)!important}
+${P} #irshadTools .cdh h4{color:var(--ink)}
+${P} #irshadTools .cdc{background:var(--card);color:var(--ink);border-color:var(--line)}
+${P} #irshadTools .cdc.td{background:var(--soft);border-color:#c5a15a}
+${P} #irshadTools .cdc.sl{background:var(--navy);color:#fff}
+${P} #irshadTools .chp{background:var(--card);color:var(--ink);border-color:var(--line)}
+${P} #irshadTools .cdr{background:var(--soft);color:var(--ink)}
+${P} #irshadTools .cdw{color:var(--muted)}
+${D} #irshadTools .rd,${D} #irshadQuick .rd{color:#ff9d96}
+${D} #irshadTools .gn{color:#82d6a3}
+${D} #irshadTools .cdc.sl{background:#2a5da8}
+${D} #irshadTools .tb button.on,${D} #irshadTools .bt.pr,${D} #irshadQuick .bt.pr{background:#2a5da8}
+${D} #irshadTools a{color:#9cc2ff}
+${D} #irshadTools .dts i[style*="102b55"],${D} #irshadTools .chp i[style*="102b55"]{background:#6c9ee6!important}
+${D} #irshadTools .cdr[style*="102b55"]{border-right-color:#6c9ee6!important}
+#irshadThemePaper{border:1px solid transparent}
+html[data-theme=light][data-paper] #irshadThemePaper{border-color:#c5a15a;background:#efe4c8}
+`;
+  document.head.append(s);
+}
+const themeHtml=document.documentElement,THEME_MODES=['light','dark','paper'];
+const themeMode=()=>themeHtml.dataset.theme==='dark'?'dark':(themeHtml.hasAttribute('data-paper')?'paper':'light');
+const themeKey=()=>'irshad_theme_'+(uid()||'anon');
+function setPaperAttr(on){on?themeHtml.setAttribute('data-paper','1'):themeHtml.removeAttribute('data-paper');}
+function wantMode(m){
+  const dark=themeHtml.dataset.theme==='dark',btn=()=>document.querySelector('button[aria-label="الوضع الليلي"]');
+  if(m==='dark'){setPaperAttr(false);if(!dark&&btn())btn().click();}
+  else{if(dark&&btn())btn().click();setPaperAttr(m==='paper');}
+}
+function togglePaper(){wantMode(themeMode()==='paper'?'light':'paper');toast(themeMode()==='paper'?'تم تفعيل وضع القراءة الورقي':'تم الرجوع للوضع العادي',2200)}
+let themeReady=false,themeTimer=0,themeFor='',themeSaved='';
+function saveMode(){
+  const m=themeMode();if(m===themeSaved)return;themeSaved=m;
+  try{localStorage.setItem(themeKey(),m);localStorage.setItem('irshad_theme_last',m)}catch(e){}
+  try{db().collection('irshad_profiles').doc(uid()).set({uid:uid(),theme:m,updatedAt:now()},{merge:true}).catch(()=>{})}catch(e){}
+}
+async function themeSync(){
+  const me=uid();if(!me||themeFor===me)return;themeFor=me;themeReady=false;injectPaperBtn();
+  let m=null;try{m=localStorage.getItem(themeKey())}catch(e){}
+  if(!m){try{const d=await db().collection('irshad_profiles').doc(me).get();if(d.exists)m=d.data().theme||null}catch(e){}}
+  for(let i=0;i<30&&!document.querySelector('button[aria-label="الوضع الليلي"]');i++)await new Promise(r=>setTimeout(r,100));
+  if(THEME_MODES.includes(m))wantMode(m);
+  themeSaved=m||themeMode();
+  setTimeout(()=>{themeReady=true},1500);
+}
+function injectPaperBtn(){
+  const tools=document.querySelector('.topbar-tools');
+  if(!tools||document.getElementById('irshadThemePaper'))return;
+  const b=document.createElement('button');b.id='irshadThemePaper';b.className='icon-btn';b.title='وضع القراءة الورقي';b.setAttribute('aria-label','وضع القراءة الورقي');b.textContent='📜';b.style.cssText='font-size:17px;line-height:1';
+  b.onclick=togglePaper;tools.insertBefore(b,tools.firstChild);
+}
+(function themeBoot(){
+  try{if(localStorage.getItem('irshad_theme_last')==='paper')setPaperAttr(true)}catch(e){}
+  injectThemeCss();
+  let raf=0;
+  new MutationObserver(()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;injectPaperBtn()})}).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(()=>{if(!themeReady)return;clearTimeout(themeTimer);themeTimer=setTimeout(saveMode,400)}).observe(themeHtml,{attributes:true,attributeFilter:['data-theme','data-paper']});
+  injectPaperBtn();
+})();
 
 
 /* ======== التقويم الموحّد: المجالس + الرحلات والأنشطة + التذكيرات + المواعيد ======== */
@@ -2004,7 +2092,7 @@ function makeLauncher(){
     const old=document.getElementById('irshadMenu');if(old){old.remove();return}
     const m=document.createElement('div');m.id='irshadMenu';
     const items=[
-      ['🗂 أدوات القسم',()=>openTools(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['🔔 الإشعارات الفورية',()=>openTools('push'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
+      ['🗂 أدوات القسم',()=>openTools(),true],['📜 وضع القراءة الورقي (تشغيل/إيقاف)',()=>togglePaper(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['🔔 الإشعارات الفورية',()=>openTools('push'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
       ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['⬆ استيراد مجالس من Word',()=>openCouncilImport(),can('councils','create')],
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
@@ -2115,7 +2203,7 @@ async function checkAndNotify(){
     if(!A.getProfile()||!window.IRSHAD_CAN)return;
     clearInterval(iv);
     const b=makeLauncher();
-    try{makeBottomNav();flushQueue();pushEnsure()}catch(e){}
+    try{makeBottomNav();flushQueue();pushEnsure();themeSync()}catch(e){}
     try{
       const urgent=(await collectReminders()).filter(x=>x.days<=7);
       if(urgent.length){b.textContent='☰ القائمة ('+urgent.length+')';b.style.background='#a22d26';
@@ -2142,7 +2230,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-05-r15';
+window.IRSHAD_BUILD='2026-12-05-r19';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
