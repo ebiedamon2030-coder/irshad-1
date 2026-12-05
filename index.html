@@ -1552,7 +1552,8 @@ async function pushEnable(){
   const key=await pushVapid();
   if(!key)throw Error('مفتاح الإشعارات (VAPID) لم يُضَف بعد. يضيفه مدير النظام من هذه الشاشة.');
   const perm=Notification.permission==='granted'?'granted':await Notification.requestPermission();
-  if(perm!=='granted')throw Error('لم يُسمح بالإشعارات. فعّلها من إعدادات المتصفح لهذا الموقع (أيقونة القفل ← الإشعارات ← سماح).');
+  if(perm==='denied')throw Error('الإشعارات محجوبة لهذا الموقع. اضغط أيقونة القفل 🔒 بجانب الرابط ← الأذونات (Permissions) ← الإشعارات ← سماح، ثم أعد المحاولة.');
+  if(perm!=='granted')throw Error('لم يتم تأكيد السماح. أعد الضغط على «تفعيل» ثم اختر «سماح» في رسالة المتصفح.');
   const reg=(await navigator.serviceWorker.getRegistration())||await navigator.serviceWorker.register('./sw.js');
   await navigator.serviceWorker.ready;
   const m=await pushLoad(),token=await m.getToken({vapidKey:key,serviceWorkerRegistration:reg});
@@ -1580,9 +1581,9 @@ async function tPush(body){
 <p>حالة هذا الجهاز: ${!pushSupported()?'<span class="rd">غير مدعوم في هذا المتصفح</span>':has&&perm==='granted'?'<span class="gn">مفعّل ✓</span>':perm==='denied'?'<span class="rd">محجوب من إعدادات المتصفح</span>':'<span class="mu">غير مفعّل</span>'}</p>
 <div id="pBtns"><button class="bt pr" id="pOn">🔔 ${has?'تحديث التفعيل':'تفعيل على هذا الجهاز'}</button> ${has?'<button class="bt" id="pOff">إيقاف على هذا الجهاز</button> <button class="bt" id="pT">إشعار تجريبي</button>':''}</div><div id="pM" class="mu" style="margin-top:8px"></div></div>
 ${admin?`<div class="cd" style="padding:12px;margin-top:10px"><b>إعداد مدير النظام (مرة واحدة)</b>
-<ol class="mu" style="line-height:2"><li>افتح Firebase ← ⚙ Project settings ← تبويب <b>Cloud Messaging</b>.</li><li>في قسم <b>Web Push certificates</b> اضغط <b>Generate key pair</b>.</li><li>انسخ المفتاح الطويل (Key pair) والصقه هنا.</li></ol>
+<ol class="mu" style="line-height:2"><li>افتح Firebase ← ⚙ Project settings ← تبويب <strong>Cloud Messaging</strong>.</li><li>في قسم <strong>Web Push certificates</strong> اضغط <strong>Generate key pair</strong>.</li><li>انسخ المفتاح الطويل (Key pair) والصقه هنا.</li></ol>
 <input id="pK" style="width:100%;direction:ltr" placeholder="مفتاح VAPID" value="${esc(key)}"><button class="bt pr" id="pS" style="margin-top:8px">حفظ المفتاح</button> <span id="pKM"></span>
-<p class="mu">لإرسال الرسائل تلقائيًا يلزم نشر ملف <b>functions</b> المرفق على Firebase (خطة Blaze). بدون ذلك يعمل التفعيل لكن لن تصل رسائل الصباح.</p></div>`:''}`;
+<p class="mu">لإرسال الرسائل تلقائيًا يلزم نشر ملف <strong>functions</strong> المرفق على Firebase (خطة Blaze). بدون ذلك يعمل التفعيل لكن لن تصل رسائل الصباح.</p></div>`:''}`;
   const q=s=>body.querySelector(s),msg=(t,bad)=>{q('#pM').innerHTML=`<span class="${bad?'rd':'gn'}">${esc(t)}</span>`};
   q('#pOn').onclick=async()=>{q('#pOn').disabled=true;msg('جارٍ التفعيل...');try{await pushEnable();toast('✓ تم تفعيل الإشعارات على هذا الجهاز');tPush(body)}catch(e){msg(mfriendly(e),1);q('#pOn').disabled=false}};
   if(q('#pOff'))q('#pOff').onclick=async()=>{try{await pushDisable();tPush(body)}catch(e){msg(mfriendly(e),1)}};
@@ -2141,7 +2142,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-04-r14';
+window.IRSHAD_BUILD='2026-12-05-r15';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
