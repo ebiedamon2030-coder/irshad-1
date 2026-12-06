@@ -2654,4 +2654,103 @@ setInterval(()=>{if(U()&&!$('#ncBell'))mount()},1500);
 })();
 </script>
 
+<script id="irshad-archive-center">
+(()=>{'use strict';
+/* IRSHAD — مركز الأرشيف والبحث الذكي (إضافة غير مُتلِفة: لا تعدّل بيانات إلا تصحيح التاريخ بصلاحية التعديل مع سجل تدقيق) */
+const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MODS=(window.IRSHAD_PREVIEW&&IRSHAD_PREVIEW.meta.modules)||{};
+const can=(m,a)=>!!(window.IRSHAD_CAN&&IRSHAD_CAN(m,a));
+const A=()=>window.IRSHADAccess;
+const AR='٠١٢٣٤٥٦٧٨٩',PR='۰۱۲۳۴۵۶۷۸۹';
+const digits=s=>String(s).replace(/[٠-٩]/g,c=>AR.indexOf(c)).replace(/[۰-۹]/g,c=>PR.indexOf(c));
+const norm=s=>digits(String(s??'')).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim();
+const MN={يناير:1,كانون2:1,فبراير:2,شباط:2,مارس:3,اذار:3,ابريل:4,نيسان:4,مايو:5,ايار:5,يونيو:6,حزيران:6,يوليو:7,تموز:7,اغسطس:8,اب:8,سبتمبر:9,ايلول:9,اكتوبر:10,نوفمبر:11,ديسمبر:12,jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const ok=(y,m,d)=>y>=1900&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31;
+const iso=(y,m,d)=>ok(y,m,d)?`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`:'';
+function pd(v){ if(!v)return ''; if(v.toDate)v=v.toDate(); if(v instanceof Date)return isNaN(v)?'':iso(v.getFullYear(),v.getMonth()+1,v.getDate());
+ const s=digits(String(v)).trim(); let m;
+ if(m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))return iso(+m[1],+m[2],+m[3]);
+ if(m=s.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))return iso(+m[3],+m[2],+m[1]);
+ const n=norm(s); if(m=n.match(/(\d{1,2})\s*(?:من|ل|-)?\s*([a-z\u0621-\u064A]+)\s*,?\s*(\d{4})/)){const k=MN[m[2]]||MN[m[2].slice(0,3)];if(k)return iso(+m[3],k,+m[1])}
+ return ''}
+const DK=['doc_date','date','issue_date','meeting_date','registration','due'];
+function docDate(r){const d=r.data||{};for(const k of DK){const x=pd(d[k]);if(x)return {iso:x,src:k}}return {iso:'',src:''}}
+function acad(i){if(!i)return{y:'',t:''};const y=+i.slice(0,4),m=+i.slice(5,7);const s=m>=9?y:y-1;return{y:`${s}/${s+1}`,t:m>=9||m==1?'الفصل الأول':m<=6?'الفصل الثاني':'الفصل الصيفي'}}
+const flat=o=>Object.values(o||{}).map(v=>v&&typeof v==='object'&&!v.toDate?flat(v):(v&&v.toDate?'':v)).flat().join(' ');
+const up=r=>{const v=r.created_at||r.addedAt||r.created;return pd(v)||''};
+let DOCS=[],ST={tab:'dash',view:'table',q:'',mod:'',ay:'',term:'',sort:'date',dir:-1,page:1,size:25,cols:{title:1,mod:1,date:1,ay:1,up:1,kw:1,act:1}};
+function toDoc(r,kind){const dd=kind==='legacy'?{iso:pd(r.date),src:'date'}:docDate(r),a=acad(dd.iso),d=r.data||{};
+ const title=r.title||r.name||d.number||'(بدون عنوان)';const text=[title,flat(d),r.extractedText||'',r.councilNo,r.chair,r.notes,r.year,r.type].join(' ');
+ return{id:r.id,kind,raw:r,title,mod:kind==='legacy'?'legacy':r.module,modAr:kind==='legacy'?'أرشيف المجالس السابقة':(MODS[r.module]||{}).ar||r.module,date:dd.iso,dsrc:dd.src,ay:r.year||a.y,term:a.t,up:up(r)||(r.addedAt||'').slice(0,10),kw:String(d.keywords||d.tags||r.keywords||'').trim(),url:r.downloadURL||'',n:norm(text),text:(r.extractedText||'')+' '+flat(d),status:r.status||'',arch:!!r.archived}}
+async function load(){const A_=A();await A_.ready();await A_.waitProfile();const db=A_.db();const out=[];const errs=[];
+ await Promise.all(Object.keys(MODS).filter(m=>can(m,'view')).map(async m=>{try{const s=await db.collection('irshad_records').where('module','==',m).get();s.forEach(x=>out.push(toDoc({id:x.id,...x.data()},'rec')))}catch(e){errs.push(m)}}));
+ if(can('archive','view')||can('councils','view'))try{const s=await db.collection('legacy_councils').get();s.forEach(x=>out.push(toDoc({id:x.id,...x.data()},'legacy')))}catch(e){errs.push('legacy')}
+ DOCS=out;return errs}
+function filtered(){let f=DOCS;const q=norm(ST.q).split(' ').filter(Boolean);
+ if(ST.mod==='__nodate')f=f.filter(d=>!d.date);else if(ST.mod)f=f.filter(d=>d.mod===ST.mod);
+ if(ST.ay)f=f.filter(d=>d.ay===ST.ay);if(ST.term)f=f.filter(d=>d.term===ST.term);
+ if(q.length)f=f.filter(d=>q.every(t=>d.n.includes(t)));
+ const k=ST.sort,s=ST.dir;return [...f].sort((a,b)=>{ // المستندات بلا تاريخ فعلي تأتي أخيرًا دائمًا — لا يُستخدم تاريخ الرفع إطلاقًا
+  if(k==='date'){if(!a.date&&!b.date)return 0;if(!a.date)return 1;if(!b.date)return -1}
+  const x=a[k]??'',y=b[k]??'';return (x<y?-1:x>y?1:0)*s})}
+function snip(d){const t=ST.q?norm(ST.q).split(' ')[0]:'';if(!t)return '';const raw=d.text.replace(/\s+/g,' ');
+ // مطابقة على النص المطبَّع مع تعيين الموضع التقريبي
+ const nt=norm(raw),i=nt.indexOf(t);if(i<0)return '';const st=Math.max(0,i-40),seg=raw.slice(st,st+t.length+110);
+ return '…'+esc(seg).replace(new RegExp(esc(t).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>`<mark>${m}</mark>`)+'…'}
+const CSS=`#ac-fab{position:fixed;inset-inline-start:14px;bottom:14px;z-index:9998;background:#102b55;color:#fff;border:2px solid #c5a15a;border-radius:28px;padding:11px 18px;font:700 14px Tahoma,sans-serif;cursor:pointer;box-shadow:0 4px 14px #0004}
+#ac{position:fixed;inset:0;z-index:9999;background:#f4f6fa;display:none;flex-direction:column;font-family:Tahoma,'Segoe UI',sans-serif;color:#1b2a41}#ac.on{display:flex}
+#ac header{background:#102b55;color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;border-bottom:3px solid #c5a15a}#ac header b{flex:1;font-size:15px}
+#ac nav{display:flex;gap:4px;overflow-x:auto;background:#fff;padding:6px 10px;border-bottom:1px solid #dde3ee}#ac nav button{border:0;background:none;padding:8px 12px;border-radius:8px;font:600 13px inherit;color:#102b55;white-space:nowrap;cursor:pointer}#ac nav button.on{background:#102b55;color:#fff}
+#ac main{flex:1;overflow:auto;padding:12px}#ac .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+#ac .c{background:#fff;border-radius:12px;padding:12px;border:1px solid #e1e6f0;border-top:3px solid #c5a15a}#ac .c b{display:block;font-size:24px;color:#102b55}#ac .c span{font-size:12px;color:#5b6b85}
+#ac .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}#ac input,#ac select,#ac button.b{padding:8px 10px;border:1px solid #cdd6e6;border-radius:8px;font:13px inherit;background:#fff}#ac input[type=search]{flex:1;min-width:180px}
+#ac button.b{cursor:pointer;background:#102b55;color:#fff;border:0}#ac button.g{background:#c5a15a;color:#102b55}
+#ac .tw{overflow-x:auto;background:#fff;border-radius:12px;border:1px solid #e1e6f0}#ac table{width:100%;border-collapse:collapse;font-size:13px}#ac th{background:#eef2f9;color:#102b55;padding:9px;text-align:start;cursor:pointer;white-space:nowrap}#ac td{padding:8px 9px;border-top:1px solid #eef1f7;vertical-align:top}#ac tr:hover td{background:#fafbfe}
+#ac mark{background:#f3e3b5;padding:0 2px}#ac .snip{font-size:12px;color:#5b6b85;margin-top:3px}#ac .pill{background:#e8eefb;color:#102b55;border-radius:10px;padding:2px 8px;font-size:11px;white-space:nowrap}#ac .nd{background:#fdecea;color:#9b2c2c}
+#ac .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}#ac .card{background:#fff;border:1px solid #e1e6f0;border-radius:12px;padding:12px}
+#ac .pg{display:flex;gap:8px;align-items:center;justify-content:center;margin:10px 0}#ac .mod{position:fixed;inset:0;background:#0007;display:flex;align-items:center;justify-content:center;z-index:10000;padding:12px}#ac .box{background:#fff;border-radius:14px;max-width:640px;width:100%;max-height:90vh;overflow:auto;padding:16px}
+#ac dl{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;font-size:13px}#ac dt{color:#5b6b85}#ac .bars div{display:flex;align-items:center;gap:8px;font-size:12px;margin:4px 0}#ac .bars i{display:block;height:14px;background:#102b55;border-radius:4px}
+@media(max-width:640px){#ac .hm{display:none}#ac th,#ac td{padding:7px 6px}}@media print{#ac header,#ac nav,#ac .bar,#ac .pg,#ac-fab{display:none!important}#ac{position:static}}`;
+const root=document.createElement('div');root.id='ac';root.dir='rtl';root.innerHTML=`<header><b>◈ IRSHAD — مركز الأرشيف والبحث الذكي</b><button class="b g" id="acx">إغلاق ✕</button></header><nav id="acn"></nav><main id="acm"></main>`;
+const fab=document.createElement('button');fab.id='ac-fab';fab.textContent='🔎 الأرشيف والبحث';
+document.head.append(Object.assign(document.createElement('style'),{textContent:CSS}));document.body.append(root,fab);
+const TABS=[['dash','لوحة القيادة'],['search','البحث الموحد'],['arch','الأرشيف'],['nodate','تاريخ المستند غير محدد'],['audit','سجل التدقيق']];
+let loaded=false;
+fab.onclick=async()=>{root.classList.add('on');if(!loaded){$('#acm').innerHTML='<p>جارٍ التحميل…</p>';try{const e=await load();loaded=true;if(e.length)toast('تعذر تحميل: '+e.join('، ')+' (قد تكون الصلاحية غير ممنوحة)')}catch(e){$('#acm').innerHTML='<p>تعذر التحميل: '+esc(e.message||e)+'</p>';return}}render()};
+$('#acx').onclick=()=>root.classList.remove('on');
+function toast(m){alert(m)}
+function nav(){$('#acn').innerHTML=TABS.map(([k,l])=>`<button class="${ST.tab===k?'on':''}" data-t="${k}">${l}${k==='nodate'?' ('+DOCS.filter(d=>!d.date).length+')':''}</button>`).join('');$('#acn').querySelectorAll('button').forEach(b=>b.onclick=()=>{ST.tab=b.dataset.t;ST.page=1;if(ST.tab==='nodate')ST.mod='__nodate';else if(ST.mod==='__nodate')ST.mod='';render()})}
+function render(){nav();({dash,search:tbl,arch:tbl,nodate:tbl,audit})[ST.tab]()}
+function dash(){const dated=DOCS.filter(d=>d.date),by={},bm={};dated.forEach(d=>{const y=d.date.slice(0,4);by[y]=(by[y]||0)+1});DOCS.forEach(d=>bm[d.modAr]=(bm[d.modAr]||0)+1);
+ const today=new Date().toISOString().slice(0,10),soon=DOCS.filter(d=>['events','decisions','committees','trips'].includes(d.mod)&&d.date>=today).sort((a,b)=>a.date<b.date?-1:1).slice(0,6);
+ const mx=o=>Math.max(1,...Object.values(o)),bars=o=>Object.entries(o).sort((a,b)=>b[0]<a[0]?-1:1).map(([k,v])=>`<div><span style="width:110px">${esc(k)}</span><i style="width:${v/mx(o)*60}%"></i>${v}</div>`).join('');
+ $('#acm').innerHTML=`<div class="cards"><div class="c"><b>${DOCS.length}</b><span>إجمالي السجلات والمستندات</span></div><div class="c"><b>${dated.length}</b><span>بتاريخ فعلي محدد</span></div><div class="c"><b>${DOCS.length-dated.length}</b><span>تاريخ المستند غير محدد</span></div><div class="c"><b>${DOCS.filter(d=>d.kind==='legacy').length}</b><span>ملفات الأرشيف السابق</span></div></div>
+ <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))"><div class="c bars"><span>التوزيع حسب سنة المستند الفعلية</span>${bars(by)||'<p>لا بيانات</p>'}</div><div class="c bars"><span>التوزيع حسب التصنيف</span>${bars(bm)}</div><div class="c"><span>مواعيد وأنشطة قادمة</span>${soon.map(d=>`<p style="margin:6px 0;font-size:13px"><b>${esc(d.date)}</b> · ${esc(d.title)}</p>`).join('')||'<p>لا مواعيد قادمة</p>'}</div></div>`}
+function tbl(){const all=filtered(),pages=Math.max(1,Math.ceil(all.length/ST.size));ST.page=Math.min(ST.page,pages);const rows=all.slice((ST.page-1)*ST.size,ST.page*ST.size);
+ const ays=[...new Set(DOCS.map(d=>d.ay).filter(Boolean))].sort().reverse(),ms=[...new Set(DOCS.map(d=>d.mod+'|'+d.modAr))];
+ const C=ST.cols,arrow=k=>ST.sort===k?(ST.dir<0?' ▼':' ▲'):'';
+ const head=`<th data-s="title">عنوان المستند${arrow('title')}</th><th data-s="modAr" class="${C.mod?'':'x'}">التصنيف${arrow('modAr')}</th><th data-s="date">التاريخ الفعلي${arrow('date')}</th><th data-s="ay" class="hm ${C.ay?'':'x'}">العام الأكاديمي${arrow('ay')}</th><th data-s="up" class="hm">تاريخ الرفع${arrow('up')}</th><th class="hm">الكلمات المفتاحية</th><th>إجراءات</th>`;
+ const cell=d=>`<td><b>${esc(d.title)}</b>${ST.q?`<div class="snip">${snip(d)}</div>`:''}</td><td><span class="pill">${esc(d.modAr)}</span></td><td>${d.date?esc(d.date):'<span class="pill nd">غير محدد</span>'}${d.term?`<div class="snip">${d.term}</div>`:''}</td><td class="hm">${esc(d.ay)}</td><td class="hm">${esc(d.up)||'—'}</td><td class="hm">${esc(d.kw)}</td><td><button class="b" data-v="${esc(d.id)}">عرض</button></td>`;
+ $('#acm').innerHTML=`<div class="bar"><input type="search" id="q" placeholder="ابحث في العنوان والمحتوى والقرارات والأسماء والأرقام والكلمات المفتاحية…" value="${esc(ST.q)}"><select id="fm"><option value="">كل التصنيفات</option>${ms.map(x=>{const[a,b]=x.split('|');return`<option value="${esc(a)}" ${ST.mod===a?'selected':''}>${esc(b)}</option>`}).join('')}</select><select id="fa"><option value="">كل الأعوام</option>${ays.map(a=>`<option ${ST.ay===a?'selected':''}>${a}</option>`).join('')}</select><select id="ft"><option value="">كل الفصول</option>${['الفصل الأول','الفصل الثاني','الفصل الصيفي'].map(t=>`<option ${ST.term===t?'selected':''}>${t}</option>`).join('')}</select><select id="sz">${[10,25,50,100].map(n=>`<option ${ST.size===n?'selected':''}>${n}</option>`).join('')}</select><button class="b" id="vw">${ST.view==='table'?'عرض بطاقي':'عرض جدولي'}</button><button class="b g" id="ex">تصدير Excel</button><button class="b g" id="pr">PDF / طباعة</button></div><p style="font-size:13px">عدد النتائج: <b>${all.length}</b> — الترتيب الافتراضي حسب تاريخ المستند الفعلي (الأحدث أولًا)، وليس تاريخ الرفع.</p>
+ ${ST.view==='table'?`<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${rows.map(d=>`<tr>${cell(d)}</tr>`).join('')||'<tr><td colspan=7>لا نتائج</td></tr>'}</tbody></table></div>`:`<div class="grid">${rows.map(d=>`<div class="card"><b>${esc(d.title)}</b><div style="margin:6px 0"><span class="pill">${esc(d.modAr)}</span> ${d.date?esc(d.date):'<span class="pill nd">غير محدد</span>'}</div><div class="snip">${snip(d)}</div><button class="b" data-v="${esc(d.id)}">عرض</button></div>`).join('')}</div>`}
+ <div class="pg"><button class="b" id="pp">السابق</button><span>${ST.page} / ${pages}</span><button class="b" id="pn">التالي</button></div>`;
+ const q=$('#q');q.oninput=()=>{clearTimeout(tbl.t);tbl.t=setTimeout(()=>{ST.q=q.value;ST.page=1;const p=q.selectionStart;tbl();const n=$('#q');n.focus();n.setSelectionRange(p,p)},180)};
+ $('#fm').onchange=e=>{ST.mod=e.target.value;ST.page=1;tbl()};$('#fa').onchange=e=>{ST.ay=e.target.value;ST.page=1;tbl()};$('#ft').onchange=e=>{ST.term=e.target.value;ST.page=1;tbl()};$('#sz').onchange=e=>{ST.size=+e.target.value;ST.page=1;tbl()};
+ $('#vw').onclick=()=>{ST.view=ST.view==='table'?'cards':'table';tbl()};$('#pp').onclick=()=>{ST.page=Math.max(1,ST.page-1);tbl()};$('#pn').onclick=()=>{ST.page=Math.min(pages,ST.page+1);tbl()};$('#pr').onclick=()=>window.print();
+ $('#ex').onclick=()=>{if(!can('archive','export')&&!can('councils','export'))return toast('لا تملك صلاحية التصدير.');const R=[['العنوان','التصنيف','التاريخ الفعلي','العام الأكاديمي','الفصل','تاريخ الرفع','الكلمات المفتاحية']].concat(all.map(d=>[d.title,d.modAr,d.date,d.ay,d.term,d.up,d.kw]));const csv='\uFEFF'+R.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='IRSHAD_Archive.csv';a.click();audit_('export',null,{n:all.length})};
+ $('#acm').querySelectorAll('th[data-s]').forEach(th=>th.onclick=()=>{const k=th.dataset.s;ST.dir=ST.sort===k?-ST.dir:(k==='date'?-1:1);ST.sort=k;tbl()});
+ $('#acm').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v))}
+function show(id){const d=DOCS.find(x=>x.id===id);if(!d)return;const m=document.createElement('div');m.className='mod';
+ const canEd=d.kind==='rec'&&can(d.mod,'edit');
+ m.innerHTML=`<div class="box"><h3>${esc(d.title)}</h3><dl><dt>التصنيف</dt><dd>${esc(d.modAr)}</dd><dt>تاريخ المستند</dt><dd>${d.date||'غير محدد'} ${d.dsrc?`<small>(من الحقل: ${esc(d.dsrc)})</small>`:''}</dd><dt>العام / الفصل</dt><dd>${esc(d.ay)||'—'} ${esc(d.term)}</dd><dt>تاريخ الرفع</dt><dd>${esc(d.up)||'—'}</dd><dt>الكلمات المفتاحية</dt><dd>${esc(d.kw)||'—'}</dd><dt>الحالة</dt><dd>${esc(d.status)||'—'}${d.arch?' · مؤرشف':''}</dd></dl><hr><div style="max-height:220px;overflow:auto;white-space:pre-wrap;font-size:13px">${esc((d.text||'').trim().slice(0,3000))||'لا يوجد نص للمعاينة.'}</div><div class="bar" style="margin-top:10px">${d.url?`<a class="b" style="text-decoration:none;padding:8px 12px;border-radius:8px" href="${esc(d.url)}" target="_blank" rel="noopener">تحميل / فتح الملف</a>`:''}${canEd?'<button class="b g" id="ed">تصحيح تاريخ المستند</button>':''}<button class="b" id="cl">إغلاق</button></div></div>`;
+ root.append(m);$('#cl',m).onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove()};
+ if(canEd)$('#ed',m).onclick=async()=>{const v=prompt('أدخل التاريخ الفعلي للمستند (YYYY-MM-DD أو DD/MM/YYYY):',d.date);if(v===null)return;const n=pd(v);if(!n)return toast('صيغة تاريخ غير صحيحة.');
+  try{await A().db().collection('irshad_records').doc(d.id).update({'data.doc_date':n,updated_at:new Date().toISOString()});await audit_('date_correction',d.id,{old:d.date,new:n});d.raw.data={...(d.raw.data||{}),doc_date:n};Object.assign(d,toDoc(d.raw,'rec'));m.remove();render()}catch(e){toast('تعذر الحفظ: '+(e.message||e))}}}
+async function audit_(action,target,details){try{const a=A();await a.db().collection('irshad_audit').add({actor_id:a.auth().currentUser.uid,actor:a.auth().currentUser.email||'',action:'archive_'+action,target,details:details||{},at:new Date().toISOString(),module:'archive'})}catch(_){}}
+async function audit(){$('#acm').innerHTML='<p>جارٍ التحميل…</p>';try{const s=await A().db().collection('irshad_audit').orderBy('at','desc').limit(100).get();const r=[];s.forEach(x=>r.push(x.data()));$('#acm').innerHTML=`<div class="tw"><table><thead><tr><th>الوقت</th><th>المستخدم</th><th>الإجراء</th><th>التفاصيل</th></tr></thead><tbody>${r.map(x=>`<tr><td>${esc(String(x.at||'').slice(0,19).replace('T',' '))}</td><td>${esc(x.actor||x.actor_id)}</td><td>${esc(x.action)}</td><td>${esc(JSON.stringify(x.details||x.target||''))}</td></tr>`).join('')||'<tr><td colspan=4>لا سجلات</td></tr>'}</tbody></table></div>`}catch(e){$('#acm').innerHTML='<p>لا تملك صلاحية عرض سجل التدقيق.</p>'}}
+setInterval(()=>{fab.style.display=(window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile())?'':'none'},1000);fab.style.display='none';
+window.IRSHAD_ARCHIVE={norm,pd,acad,docDate};
+})();
+
+</script>
 </body></html>
