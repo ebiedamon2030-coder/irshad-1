@@ -341,6 +341,15 @@ const isAdmin=()=>((A.getProfile()||{}).role==='admin');
 const clean=o=>JSON.parse(JSON.stringify(o===undefined?null:o));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const byCreated=(a,b)=>String(a.created_at)<String(b.created_at)?-1:1;
+/* ترتيب حسب تاريخ المستند الفعلي (لا تاريخ الرفع): الأحدث أولًا، وغير المحدد في النهاية */
+const _dg=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+const _iso=(y,m,d)=>(y>=1900&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31)?y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0'):'';
+function _pd(v){if(!v)return '';if(v.toDate)v=v.toDate();if(v instanceof Date)return isNaN(v)?'':_iso(v.getFullYear(),v.getMonth()+1,v.getDate());const t=_dg(v).trim();let m;
+ if(m=t.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))return _iso(+m[1],+m[2],+m[3]);
+ if(m=t.match(/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))return _iso(+m[3],+m[2],+m[1]);return ''}
+const docDateOf=r=>{const d=r.data||{};for(const k of ['doc_date','date','issue_date','meeting_date','registration','due']){const x=_pd(d[k]);if(x)return x}return ''};
+const byDocDate=(a,b)=>{const x=docDateOf(a),y=docDateOf(b);if(!x&&!y)return String(b.created_at)<String(a.created_at)?-1:1;if(!x)return 1;if(!y)return -1;return x<y?1:x>y?-1:(String(b.created_at)<String(a.created_at)?-1:1)};
+const _nq=s=>_dg(String(s??'')).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
 const RC=()=>db().collection('irshad_records');
 
 /* ---------- رسائل أخطاء مفهومة ---------- */
@@ -475,7 +484,7 @@ async function dashboard(){
   const act=recs.filter(r=>!r.archived), today=now().slice(0,10);
   const by=m=>act.filter(r=>r.module===m);
   const out={
-    featured_council:by('councils').sort(byCreated).slice(-1)[0]||null,
+    featured_council:by('councils').sort(byDocDate)[0]||null,
     featured_agenda_count:by('agenda').length,
     decision_states:by('decisions').reduce((a,r)=>({...a,[r.status]:(a[r.status]||0)+1}),{}),
     counts:Object.fromEntries(RECMODS.map(m=>[m,by(m).length])),
@@ -581,7 +590,7 @@ async function route(S,B,w){
       if(!MODS[mod])throw Error('وحدة غير معروفة: '+mod);
       if(!can(mod,'view'))throw Error('ليست لديك صلاحية عرض هذه الوحدة');
       const arch=p.get('archived')==='true', q=p.get('q')||'';
-      const items=(await modRecords(mod)).filter(r=>!!r.archived===arch&&(!q||JSON.stringify(r).includes(q))).sort(byCreated);
+      const nq=_nq(q).trim(), items=(await modRecords(mod)).filter(r=>!!r.archived===arch&&(!nq||nq.split(/\s+/).every(t=>_nq(JSON.stringify(r)).includes(t)))).sort(byDocDate);if(p.get('dir')==='asc')items.reverse();
       return {items,total:items.length};
     }
     return createRecord(mod,w);
