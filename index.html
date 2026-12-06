@@ -2993,14 +2993,14 @@ function matchR(r){const d=r.data,q=nm(RF.q),h=nm([rname(r),d.student_no,d.title
  if(RF.from||RF.to){const ds=events(r).map(e=>e.date).filter(Boolean);if(!ds.some(x=>(!RF.from||x>=RF.from)&&(!RF.to||x<=RF.to)))return false}return true}
 function pRes(){const R=RS(),specs=[...new Set(R.map(r=>r.data.spec).filter(Boolean))].sort(),L=R.filter(matchR).sort((a,b)=>rname(a).localeCompare(rname(b),'ar'));
  const head=['الباحث','الرقم الجامعي','الدرجة','التخصص','عنوان الرسالة','المشرفون','حالة القيد'],rows=L.map(r=>[rname(r),r.data.student_no||'',r.data.degree||'',r.data.spec||'',r.data.title_ar||'',r.data.supervisors||'',r.data.enrol||'']);
- main(`<div class="card">${can(M,'create')?'<button class="b o" id="nr">＋ باحث جديد</button>':''}${exportBtns('rx')}<button class="b g" id="adv">${RF.adv?'إخفاء البحث المتقدم':'بحث متقدم'}</button><button class="b g" id="clr">مسح الفلاتر</button>
+ main(`<div class="card">${can(M,'create')?'<button class="b o" id="nr">＋ باحث جديد</button>':''}${(can(M,'create')||can(M,'edit'))?'<button class="b g" id="imp">استيراد من محاضر المجلس</button>':''}${exportBtns('rx')}<button class="b g" id="adv">${RF.adv?'إخفاء البحث المتقدم':'بحث متقدم'}</button><button class="b g" id="clr">مسح الفلاتر</button>
  <div class="grid"><input id="fq" placeholder="بحث: اسم / رقم جامعي / عنوان / مشرف / رقم خطاب أو قرار" value="${esc(RF.q)}"><select id="fd">${opt(DEG,RF.deg,'كل الدرجات')}</select><select id="fsp">${opt(specs,RF.spec,'كل التخصصات')}</select><select id="fen">${opt(ENR,RF.enr,'كل حالات القيد')}</select></div>
  ${RF.adv?`<div class="grid"><input id="fsu" placeholder="المشرف" value="${esc(RF.sup)}"><input id="fye" placeholder="العام الجامعي" value="${esc(RF.year)}"><select id="frt">${opt(Object.entries(RT),RF.rt,'كل أنواع الطلبات')}</select><div><label>إجراء من تاريخ</label><input type="date" id="ffr" value="${RF.from}"></div><div><label>إلى تاريخ</label><input type="date" id="fto" value="${RF.to}"></div></div>`:''}
  <small>${L.length} من ${R.length} باحث</small></div><div class="scroll"><table><tr><th>الباحث</th><th>الدرجة</th><th>التخصص</th><th>عنوان الرسالة</th><th>المشرفون</th><th>القيد</th><th>طلبات مفتوحة</th><th></th></tr>${L.map(r=>`<tr><td>${esc(rname(r))}<br><small>${esc(r.data.student_no||'')}</small></td><td>${esc(r.data.degree||'')}</td><td>${esc(r.data.spec||'')}</td><td>${esc(r.data.title_ar||'')}</td><td>${esc(r.data.supervisors||'')}</td><td>${esc(r.data.enrol||'')}</td><td>${qsOf(r).filter(q=>!CLOSED.includes(q.status)).length}</td><td><button class="b g" data-o="${r.id}">فتح</button></td></tr>`).join('')||'<tr><td colspan="8">لا يوجد باحثون مطابقون</td></tr>'}</table></div>`);
  bindExport('rx','بيان الباحثين',head,rows);
  const bind=(id,k)=>{const e=$('#'+id);if(e)e.onchange=()=>{RF[k]=e.value;pRes()}};bind('fd','deg');bind('fsp','spec');bind('fen','enr');bind('frt','rt');bind('ffr','from');bind('fto','to');bind('fsu','sup');bind('fye','year');
  $('#fq').oninput=e=>{RF.q=e.target.value;clearTimeout(pRes.t);pRes.t=setTimeout(()=>{pRes();const f=$('#fq');f.focus();f.setSelectionRange(f.value.length,f.value.length)},350)};
- $('#adv').onclick=()=>{RF.adv=!RF.adv;pRes()};$('#clr').onclick=()=>{RF={...BRF};pRes()};if($('#nr'))$('#nr').onclick=()=>formR(null);$$('[data-o]').forEach(b=>b.onclick=()=>openR(b.dataset.o))}
+ $('#adv').onclick=()=>{RF.adv=!RF.adv;pRes()};$('#clr').onclick=()=>{RF={...BRF};pRes()};if($('#nr'))$('#nr').onclick=()=>formR(null);if($('#imp'))$('#imp').onclick=()=>window.IRSHAD_MINUTES_IMPORT&&IRSHAD_MINUTES_IMPORT.open();$$('[data-o]').forEach(b=>b.onclick=()=>openR(b.dataset.o))}
 /* ---------- نموذج الباحث ---------- */
 const blankR=()=>({kind:'r',name:'',student_no:'',degree:'ماجستير',dept:'قسم الإرشاد السياحي',spec:'',spec2:'',reg:'',year:'',enrol:'مقيد',phone:'',email:'',notes:'',title_ar:'',title_en:'',topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',defense_date:'',sup:[],judges:[],timeline:[],title_history:[],sup_history:[]});
 const inp=(k,l,t='text')=>`<div><label>${l}</label><input type="${t}" data-k="${k}" value="${esc(S[k])}"></div>`;
@@ -3123,6 +3123,113 @@ function pRep(){const L=repData(),names={r1:'بيان الباحثين المس�
 function pCfg(){main(`<div class="card"><h4>ضبط مراحل دورة العمل لكل نوع طلب</h4><p>المراحل الثابتة: مسودة ← مقدمة ← معتمد. اختر المراحل الإضافية التي يمر بها كل نوع. «مطلوب استيفاء» و«مرفوض / ملغى» متاحة دائمًا. الاعتماد والإصدار والأرشفة تتطلب صلاحية «اعتماد» في وحدة الدراسات العليا، ولا يمنح هذا الضبط أي صلاحية.</p><div class="scroll"><table><tr><th>نوع الطلب</th>${OPTST.map(s=>`<th>${s}</th>`).join('')}</tr>${Object.entries(RT).map(([k,n])=>`<tr><td>${n}</td>${OPTST.map(s=>`<td><input type="checkbox" style="width:auto" data-c="${k}|${s}" ${FLOW[k]?(FLOW[k].includes(s)?'checked':''):'checked'}></td>`).join('')}</tr>`).join('')}</table></div><button class="b o" id="cs">حفظ الضبط</button></div>`);
  $('#cs').onclick=async()=>{try{const f={};Object.keys(RT).forEach(k=>{f[k]=OPTST.filter(s=>$(`[data-c="${k}|${s}"]`).checked)});await api('/settings','PUT',{research_flow:f});FLOW=f;alert('تم الحفظ.')}catch(e){alertE(e)}}}
 window.IRSHAD_RESEARCHERS={open:openMod,reload:async()=>{await load();render()}};
+})();
+</script>
+<script id="irshad-phase6-minutes-import">
+(()=>{'use strict';
+/* IRSHAD — استيراد ملفات الباحثين من محاضر المجلس (اقتراحات تُراجَع قبل الحفظ). لا يعدّل المحاضر ولا يحسب مددًا أو تواريخ. */
+const nm=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').toLowerCase().replace(/\s+/g,' ').trim();
+const nkey=s=>nm(s).replace(/(^|\s)عبد\s+/g,'$1عبد').replace(/[^\u0600-\u06FFa-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+const MON={يناير:1,فبراير:2,مارس:3,ابريل:4,مايو:5,يونيو:6,يونيه:6,يوليو:7,يوليه:7,اغسطس:8,سبتمبر:9,اكتوبر:10,نوفمبر:11,ديسمبر:12};
+const iso=(y,m,d)=>y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+function findDate(s){s=nm(s);let m=s.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4})/);if(m&&+m[2]<=12&&+m[1]<=31)return iso(m[3],m[2],m[1]);
+ m=s.match(/(\d{1,2})\s+(يناير|فبراير|مارس|ابريل|مايو|يونيو|يونيه|يوليو|يوليه|اغسطس|سبتمبر|اكتوبر|نوفمبر|ديسمبر)\s+(\d{4})/);return m?iso(m[3],MON[m[2]],m[1]):''}
+const cleanName=n=>String(n||'').replace(/\([^)]*\)?/g,' ').replace(/(^|\s)(لرساله|لرسالة|رساله|رسالة)(?=\s)/g,' ').replace(/(الباحث[ةه]?|الطالب[ةه]?)\s*[\/:]?/g,' ').replace(/من الخارج\s*[\/:]?/g,' ').replace(/[\/:؛;،,]+/g,' ').replace(/[\s.\-–—ـ]+$/,'').replace(/^[\s.\-–—ـ]+/,'').replace(/\s+/g,' ').trim();
+const STOP=/\s+[-–—ـ]+\s*|[(،,؛;:]|\s+(?:والمسجل|المسجل|و المسجل|والمسجله|المسجله|والمسجلة|المسجلة|مسجل|والخاص|والخاصة|الخاص|الخاصة|المقيد|والمقيد|عن|وذلك|بعنوان|بدرجة|لدرجة|من الخارج)(?=\s|$)/;
+function nameOf(t){const m=String(t).replace(/\s+/g,' ').match(/(?:للباحث[ةه]?|الباحث[ةه]?|الطالب[ةه]?)(?![ينو])\s*[\/:]?\s*(.+)/);if(!m)return null;
+ const n=cleanName(m[1].split(STOP)[0]);if(!n)return null;const w=n.split(' ').length;return{name:n,uncertain:w<3||w>6}}
+const degOf=s=>/ماجستير|الماجستير/.test(s)?'ماجستير':/دكتورا/.test(s)?'دكتوراه':/دبلوم/.test(s)?'دبلوم':'';
+function rank(p){p=nm(p);return /^ا\.?\s*م\.?\s*د/.test(p)?'أستاذ مساعد':/^ا\.?\s*د/.test(p)?'أستاذ':/^د\b|^د\./.test(p)?'مدرس':''}
+function member(line){let l=line.replace(/^\s*\d+\s*[-–—ـ.)]*\s*/,'').trim();if(!l||l.length<6)return null;
+ const rm=l.match(/\(([^()]*)\)\s*\.?\s*$/);const rs=rm?nm(rm[1]):'';if(!/مشرف|مناقش|رئيس|عضو/.test(rs)&&!/^\s*(ا|أ)\.?\s*(م\.?\s*)?د/.test(l.replace(/^\s*\d+\s*[-–—ـ.)]*\s*/,'').replace(/\s+/g,' ')))return null;if(rm)l=l.slice(0,rm.index).trim();
+ const parts=l.split(/\s+[-–—ـ]+\s*/).map(x=>x.trim()).filter(Boolean);const first=parts[0]||'';const sl=first.indexOf('/');
+ const name=(sl>=0?first.slice(sl+1):first).replace(/^[\s.]+|[\s.]+$/g,'').trim();if(!name||name.split(' ').length<2)return null;
+ const aff=parts.slice(1).join(' ، ').replace(/\.$/,'');let role='';
+ if(/مشرفا ورئيسا|رئيس/.test(rs))role='رئيس اللجنة';else if(/رئيسي/.test(rs))role='مشرف رئيسي';else if(/مشارك/.test(rs))role='مشرف مشارك';else if(/مشرف/.test(rs))role='مشرف';else if(/مناقش/.test(rs))role=/الاقصر/.test(nm(aff))?'مناقش داخلي':'مناقش خارجي';
+ return{name,rank:rank(first.slice(0,sl>=0?sl:0)),aff,role,raw:rs}}
+function cleanTitle(l){const n=nm(l);if(/(مسجل|المسجل|بتاريخ|تاريخ التسجيل|المقيد)/.test(n)&&!/عنوان/.test(n))return '';let m=l.match(/عنوان[^:：]*[:：]\s*(.+)$/);if(m)l=m[1];else if(/^(و\s*)?(الرساله|الرسالة)?\s*تحت\s*عنوان\s*[:：]?\s*$/.test(n)||/^بعنوان\s*[:：]?\s*$/.test(n))return '';l=l.replace(/^\s*بعنوان\s*[:：]?\s*/,'');if(/^(المسجل|مسجل|والمسجل)/.test(nm(l)))return '';return l.replace(/^["“”«»\s]+|["“”«»\s]+$/g,'').trim()}
+function blocks(details){const L=String(details||'').split(/\n/).map(x=>x.trim()),out={ar:[],en:[],sup:[],jud:[]};let mode='t';
+ for(const l of L){if(!l)continue;const n=nm(l);
+  if(/^تحت اشراف/.test(n)){mode='s';continue}
+  if(/(لجنه المناقشه|لجنه الحكم|المناقشه والحكم)/.test(n)&&/(تتكون|تكون|من السادة)/.test(n)){mode='j';continue}
+  if(mode!=='t'&&/^(القرار|الموضوع)/.test(n)){mode='x';continue}
+  if(mode==='t'){if(/^القرار/.test(n))continue;if(/[\u0600-\u06FF]/.test(l)){const t=cleanTitle(l);if(t)out.ar.push(t)}else if(/[A-Za-z]/.test(l))out.en.push(l.replace(/^["“”«»\s]+|["“”«»\s]+$/g,''))}
+  else if(mode==='s'){const m=member(l);if(m&&out.sup.length<8)out.sup.push(m)}else if(mode==='j'){const m=member(l);if(m&&out.jud.length<8)out.jud.push(m)}}
+ return{title_ar:out.ar.join(' ').replace(/\s+/g,' ').trim(),title_en:out.en.join(' ').replace(/\s+/g,' ').trim(),sup:out.sup,judges:out.jud}}
+const TYPES=[['مد فترة التسجيل',/مد فتره|طلب المد|فتره تسجيل|مد التسجيل/],['تشكيل لجنة المناقشة والحكم',/لجنه المناقشه|لجنه الحكم|المناقشه والحكم/],['تعديل عنوان الرسالة',/(تغير|تغيير|تعديل) عنوان/],['وقف القيد',/وقف (القيد|التسجيل)/],['استئناف القيد',/استئناف/],['التسجيل',/السيمنار|تسجيل (موضوع|الرساله)/],['تعديل لجنة الإشراف',/تعديل.*الاشراف|توزيع الاشراف|لجنه الاشراف/]];
+const typeOf=t=>{const n=nm(t);const x=TYPES.find(([,re])=>re.test(n));return x?x[0]:'إجراء من محضر المجلس'};
+function regOf(all){for(const l of String(all).split(/\n/)){const n=nm(l);if(/(مسجل|المسجل|تاريخ التسجيل)/.test(n)){const d=findDate(l);if(d)return d}}return ''}
+function vote(a){const d=a.data||{};if(d.source_vote)return String(d.source_vote);const m=String(d.decision||d.details||'').match(/القرار\s*[:：]?\s*([^\n]{0,60})/);return m?m[1].trim():''}
+function extract(councils,agenda){const C={};councils.forEach(c=>C[c.id]=c);const props=[],skipped=[];
+ for(const a of agenda){if(a.archived)continue;const t=a.title||'',d=(a.data||{}).details||'',all=t+'\n'+d,c=C[a.parent_id]||null,cd=(c&&c.data)||{};
+  if(!/الباحث|الباحثه|الباحثة|السيمنار|رسال/.test(nm(all))||!/ماجستير|دكتورا|دبلوم|السيمنار|الباحث/.test(nm(all)))continue;
+  const base={agenda_id:a.id,council_id:c?c.id:'',council_no:cd.number||'',council_date:cd.date||'',type:typeOf(t),vote:vote(a),item:t.replace(/\s+/g,' ').trim()};
+  const b=blocks(d);
+  if(/السيمنار/.test(nm(t))&&/اسم الباحث/.test(nm(d))){let dg='';const L=d.split(/\n/).map(x=>x.trim());let found=0;
+   for(let i=0;i<L.length;i++){const n=nm(L[i]);if(/لمرحله/.test(n)){const g=degOf(L[i]);if(g)dg=g}
+    if(/^اسم الباحث/.test(n)&&L[i+1]){const nmv=cleanName(L[i+1]);if(nmv&&!/^عنوان/.test(nm(nmv))){found++;props.push({...base,name:nmv,uncertain:nmv.split(' ').length<3,degree:dg||degOf(t),title_ar:'',title_en:'',sup:[],judges:[],reg:'',note:'قُبل موضوعه في السيمنار؛ العنوان غير مستخرج (جدول الموضوعات غير محفوظ في البند).'})}}}
+   if(!found)skipped.push(base);continue}
+  const n=nameOf(t);if(!n){skipped.push(base);continue}
+  props.push({...base,name:n.name,uncertain:n.uncertain,degree:degOf(t),title_ar:base.type==='تعديل عنوان الرسالة'?'':b.title_ar,title_en:base.type==='تعديل عنوان الرسالة'?'':b.title_en,sup:b.sup,judges:b.judges,reg:regOf(all),note:''})}
+ const G={};props.forEach(p=>{const k=nkey(p.name);(G[k]=G[k]||{key:k,name:p.name,items:[]}).items.push(p)});
+ const groups=Object.values(G).map(g=>{g.items.sort((x,y)=>String(x.council_date).localeCompare(String(y.council_date))||(+x.council_no||0)-(+y.council_no||0));g.name=g.items.slice().sort((x,y)=>y.name.length-x.name.length)[0].name;return g});
+ const tok=k=>new Set(k.split(' ')),sim=(a,b)=>{const A=tok(a),B=tok(b);const i=[...A].filter(x=>B.has(x)).length;return i>=2&&i/Math.min(A.size,B.size)>=.66};
+ groups.forEach(g=>{g.similar=groups.filter(o=>o!==g&&sim(g.key,o.key)).map(o=>o.key)});
+ return{groups,skipped}}
+const CORE={nm,nkey,findDate,nameOf,member,blocks,extract,typeOf};
+if(typeof module!=='undefined')module.exports=CORE;
+if(typeof document==='undefined')return;
+/* ---------------- الواجهة ---------------- */
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(p,m,b)=>IRSHAD_DATA.api(p,m,b),can=(m,a)=>!!(window.IRSHAD_CAN&&IRSHAD_CAN(m,a));
+const uname=()=>{const u=window.IRSHAD_CURRENT_USER||{};return u.name||u.email||'مستخدم'},nowI=()=>new Date().toISOString();
+const list=async m=>{try{return (await api('/records/'+m+'?limit=1000')).items||[]}catch(e){return []}};
+const CSS=`#mi{position:fixed;inset:0;z-index:9999;background:rgba(16,43,85,.55);display:none;align-items:flex-start;justify-content:center;overflow:auto;direction:rtl;font-family:Tahoma,'Segoe UI',sans-serif;color:#1b2a41}#mi.on{display:flex}#mi .w{background:#f4f6fa;width:min(980px,100%);margin:0;min-height:100%;display:flex;flex-direction:column}#mi header{background:#102b55;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2}#mi .c{background:#fff;border:1px solid #d9e0ec;border-radius:10px;margin:10px;padding:10px}#mi .b{border:0;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;background:#c5a15a;color:#102b55;font-weight:700}#mi .b.g{background:#e8edf5;color:#102b55}#mi input,#mi select{font:inherit;padding:6px;border:1px solid #c7d0df;border-radius:6px;max-width:100%}#mi table{width:100%;border-collapse:collapse;font-size:13px}#mi td,#mi th{border-bottom:1px solid #e6ebf3;padding:4px 6px;text-align:right;vertical-align:top}#mi .t{display:inline-block;background:#e8edf5;border-radius:10px;padding:1px 8px;font-size:12px;margin-inline-start:4px}#mi .t.n{background:#dff3e4}#mi .t.w{background:#fdecc8}#mi small{color:#5b6b85}#mi .f{position:sticky;bottom:0;background:#fff;border-top:1px solid #d9e0ec;padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}`;
+document.head.append(Object.assign(document.createElement('style'),{textContent:CSS}));
+const root=document.createElement('div');root.id='mi';document.body.append(root);
+let ST=null;
+const exKey=r=>nkey((r.data||{}).name||(r.data||{}).researcher||r.title||'');
+async function open(){if(!can('research','create')&&!can('research','edit'))return alert('ليست لديك صلاحية إنشاء أو تعديل ملفات الباحثين.');
+ root.classList.add('on');root.innerHTML='<div class="w"><header><b>استيراد الباحثين من محاضر المجلس</b><button class="b g" id="mx">إغلاق ✕</button></header><div class="c">جارٍ قراءة المحاضر…</div></div>';$('#mx').onclick=close;
+ try{const[C,A,R]=await Promise.all([list('councils'),list('agenda'),list('research')]);if(!C.length||!A.length)throw Error('لا توجد محاضر أو بنود جدول أعمال متاحة لك (تحقق من صلاحية عرض «مجالس القسم» و«جدول الأعمال»).');const ex=extract(C,A);const ER=R.filter(r=>((r.data||{}).kind||'r')==='r');
+  ex.groups.forEach(g=>{g.sel=true;g.exist=ER.find(r=>exKey(r)===g.key)||null;g.degree=g.items.map(i=>i.degree).filter(Boolean).pop()||'ماجستير';g.ev=g.items.map(i=>({on:true,it:i}));g.useSup=true;g.useJud=true;g.merge=[];
+   const last=f=>g.items.filter(i=>i[f]&&(Array.isArray(i[f])?i[f].length:1)).pop();const ti=last('title_ar')||last('title_en');g.title_ar=ti?ti.title_ar:'';g.title_en=ti?ti.title_en:'';const si=last('sup'),ji=last('judges');g.sup=si?si.sup:[];g.jud=ji?ji.judges:[];g.reg=(g.items.find(i=>i.reg)||{}).reg||''});
+  ST={ex,ER,q:''};draw()}catch(e){root.querySelector('.c').textContent='تعذر قراءة المحاضر: '+((e&&e.message)||e)}}
+function close(){root.classList.remove('on');root.innerHTML=''}
+function mergeInto(g,o){if(!o||o===g)return;g.items=g.items.concat(o.items).sort((x,y)=>String(x.council_date).localeCompare(String(y.council_date)));g.ev=g.items.map(i=>({on:true,it:i}));o.gone=true;ST.ex.groups.forEach(x=>{x.similar=x.similar.filter(k=>k!==o.key)})}
+function draw(){const{ex}=ST,q=nkey(ST.q);const G=ex.groups.filter(g=>!g.gone&&(!q||g.key.includes(q)));const nSel=ex.groups.filter(g=>!g.gone&&g.sel).length;
+ const card=(g,i)=>{const sim=g.similar.map(k=>ex.groups.find(x=>x.key===k&&!x.gone)).filter(Boolean);
+  return `<div class="c" data-g="${esc(g.key)}"><label><input type="checkbox" data-a="sel" ${g.sel?'checked':''}> <b>${esc(g.name)}</b></label>${g.exist?'<span class="t w">ملف قائم — يُضاف السجل الزمني فقط</span>':'<span class="t n">ملف جديد (مسودة)</span>'}${g.items.some(x=>x.uncertain)?'<span class="t w">راجع الاسم</span>':''}
+  ${g.reg?`<div><small>تاريخ التسجيل المذكور في النص: ${esc(g.reg)}</small></div>`:''}<div style="margin:6px 0"><small>الدرجة:</small> <select data-a="deg">${['دبلوم','ماجستير','دكتوراه'].map(d=>`<option${d===g.degree?' selected':''}>${d}</option>`).join('')}</select> <small>العنوان (ع):</small> <input data-a="ta" size="44" value="${esc(g.title_ar)}"${g.exist&&(g.exist.data||{}).title_ar?' disabled title="للملف القائم عنوان؛ لن يُستبدل"':''}><br><small>العنوان (E):</small> <input data-a="te" size="60" value="${esc(g.title_en)}" dir="ltr"${g.exist&&(g.exist.data||{}).title_en?' disabled':''}></div>
+  ${g.sup.length?`<label><input type="checkbox" data-a="us" ${g.useSup?'checked':''}> لجنة الإشراف المستخرجة: ${esc(g.sup.map(m=>m.name+(m.role?' ('+m.role+')':'')).join('، '))}</label><br>`:''}${g.jud.length?`<label><input type="checkbox" data-a="uj" ${g.useJud?'checked':''}> لجنة المناقشة المستخرجة: ${esc(g.jud.map(m=>m.name+(m.role?' ('+m.role+')':'')).join('، '))}</label>`:''}
+  <table><tr><th></th><th>الإجراء</th><th>المجلس</th><th>التاريخ</th><th>نص البند في المحضر</th></tr>${g.ev.map((e,j)=>`<tr><td><input type="checkbox" data-a="ev" data-j="${j}" ${e.on?'checked':''}></td><td>${esc(e.it.type)}</td><td>${esc(e.it.council_no)}</td><td>${esc(e.it.council_date)}</td><td><small>${esc(e.it.item.slice(0,170))}${e.it.vote?' — <b>موقف المصدر: '+esc(e.it.vote)+'</b>':''}${e.it.note?'<br>'+esc(e.it.note):''}</small></td></tr>`).join('')}</table>
+  ${sim.length?`<div><small>أسماء مشابهة — ادمجها إن كانت للشخص نفسه:</small> ${sim.map(o=>`<button class="b g" data-a="mg" data-o="${esc(o.key)}">دمج «${esc(o.name)}»</button>`).join(' ')}</div>`:''}</div>`};
+ root.innerHTML=`<div class="w"><header><b>استيراد الباحثين من محاضر المجلس</b><button class="b g" id="mx">إغلاق ✕</button></header>
+ <div class="c">اقتراحات مستخرجة آليًا من نصوص حرة؛ <b>راجع كل بطاقة</b> قبل الحفظ. لا تُحسب مدد ولا تواريخ انتهاء، ولا تُغيَّر حالة القيد، ولا تُعدَّل المحاضر الأصلية. كل إجراء يحمل رقم المجلس وتاريخه مصدرًا.<br><small>${ex.groups.filter(g=>!g.gone).length} باحثًا مقترحًا · ${ex.skipped.length} بند دراسات عليا لم يُستخرج منه اسم باحث (يمكن إضافتها يدويًا من ملف الباحث).</small><br><input id="mq" placeholder="بحث بالاسم" value="${esc(ST.q)}"> <button class="b g" id="ma">تحديد الكل</button> <button class="b g" id="mn">إلغاء التحديد</button> <details><summary><small>البنود التي لم يُستخرج منها اسم (${ex.skipped.length})</small></summary><small>${ex.skipped.map(s=>'مجلس '+esc(s.council_no)+': '+esc(s.item.slice(0,140))).join('<br>')}</small></details></div>
+ ${G.map(card).join('')||'<div class="c">لا توجد نتائج.</div>'}<div class="f"><button class="b" id="ms" ${nSel?'':'disabled'}>حفظ المحدد (${nSel})</button><span id="mst"></span></div></div>`;
+ $('#mx').onclick=close;$('#mq').oninput=e=>{ST.q=e.target.value;draw();const x=$('#mq');x.focus();x.setSelectionRange(x.value.length,x.value.length)};
+ $('#ma').onclick=()=>{ex.groups.forEach(g=>g.sel=true);draw()};$('#mn').onclick=()=>{ex.groups.forEach(g=>g.sel=false);draw()};
+ $$('#mi [data-g]').forEach(el=>{const g=ex.groups.find(x=>x.key===el.dataset.g);$$('[data-a]',el).forEach(c=>{const a=c.dataset.a;c.onchange=c.oninput=()=>{if(a==='sel')g.sel=c.checked;else if(a==='deg')g.degree=c.value;else if(a==='ta')g.title_ar=c.value;else if(a==='te')g.title_en=c.value;else if(a==='us')g.useSup=c.checked;else if(a==='uj')g.useJud=c.checked;else if(a==='ev')g.ev[+c.dataset.j].on=c.checked};
+   if(a==='mg')c.onclick=()=>{mergeInto(g,ex.groups.find(x=>x.key===c.dataset.o));draw()}})});
+ $('#ms').onclick=save}
+const mrow=(m,cn,cd)=>({role:m.role||'',name:m.name,rank:m.rank||'',aff:m.aff||'',assign_date:cd||'',decision_no:cn?'مجلس القسم رقم '+cn:'',decision_date:cd||'',note:'مستخرج من محضر المجلس — يتطلب مراجعة'});
+async function save(){const sel=ST.ex.groups.filter(g=>!g.gone&&g.sel);if(!sel.length)return;if(!confirm('سيُحفظ '+sel.length+' باحثًا (ملفات جديدة بحالة «مسودة» وإضافة إلى السجل الزمني للملفات القائمة). متابعة؟'))return;
+ const st=$('#mst'),btn=$('#ms');btn.disabled=true;let ok=0,fail=[];
+ for(const g of sel){try{st.textContent='جارٍ الحفظ: '+g.name;const evs=g.ev.filter(e=>e.on).map(e=>e.it);if(!evs.length)continue;
+  const tl=evs.map(i=>({date:i.council_date||'',type:i.type,text:(i.item.slice(0,220)+(i.vote?' — موقف المصدر: '+i.vote:'')),decision_no:i.council_no?'مجلس القسم رقم '+i.council_no:'',src:{council_id:i.council_id,agenda_id:i.agenda_id},imported:true,by:uname(),at:nowI()}));
+  const lastC=evs.slice(-1)[0];
+  if(g.exist){const r=g.exist,d=JSON.parse(JSON.stringify(r.data||{}));const have=new Set((d.timeline||[]).map(t=>t.src&&t.src.agenda_id).filter(Boolean));const add=tl.filter(t=>!have.has(t.src.agenda_id));
+   if(!d.title_ar&&g.title_ar)d.title_ar=g.title_ar;if(!d.title_en&&g.title_en)d.title_en=g.title_en;if(!d.degree&&g.degree)d.degree=g.degree;
+   if(g.useSup&&g.sup.length&&!(d.sup||[]).length)d.sup=g.sup.map(m=>mrow(m,lastC.council_no,lastC.council_date));if(g.useJud&&g.jud.length&&!(d.judges||[]).length)d.judges=g.jud.map(m=>mrow(m,lastC.council_no,lastC.council_date));
+   if(!add.length&&d.title_ar===(r.data||{}).title_ar&&!g.useSup&&!g.useJud){continue}
+   d.timeline=[...(d.timeline||[]),...add];d.supervisors=(d.sup||[]).map(m=>m.name).join('، ');await api('/record/'+r.id,'PUT',{title:r.title,data:d,version:r.version,parent_id:r.parent_id||null})}
+  else{const d={kind:'r',name:g.name,researcher:g.name,student_no:'',degree:g.degree,dept:'قسم الإرشاد السياحي',spec:'',spec2:'',reg:g.reg||'',registration:g.reg||'',year:'',enrol:'مقيد',phone:'',email:'',notes:'أُنشئ من محاضر المجلس — يتطلب مراجعة حالة القيد والبيانات.',title_ar:g.title_ar,title_en:g.title_en,topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',extension_due:'',defense_date:'',sup:g.useSup?g.sup.map(m=>mrow(m,lastC.council_no,lastC.council_date)):[],judges:g.useJud?g.jud.map(m=>mrow(m,lastC.council_no,lastC.council_date)):[],timeline:tl,title_history:[],sup_history:[],imported_from_minutes:true};
+   d.supervisors=d.sup.map(m=>m.name).join('، ');await api('/records/research','POST',{title:g.name,status:'مسودة',data:d})}
+  ok++}catch(e){fail.push(g.name+': '+((e&&e.message)||e))}}
+ st.textContent='';alert('تم حفظ '+ok+' باحثًا.'+(fail.length?'\nتعذر حفظ:\n'+fail.join('\n'):''));
+ try{window.IRSHAD_RESEARCHERS&&await IRSHAD_RESEARCHERS.reload()}catch(e){}close()}
+window.IRSHAD_MINUTES_IMPORT={open,extract};
 })();
 </script>
 </body></html>
