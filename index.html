@@ -2884,7 +2884,7 @@ function open(r){EDIT=r;S=JSON.parse(JSON.stringify(r.data));const i=FLOW.indexO
  const tr=async(st,reason)=>{try{const o=await api('/record/'+r.id+'/transition','POST',{status:st,version:r.version,reason});const k=REC.findIndex(x=>x.id===r.id);if(k>=0)REC[k]=o;open(o)}catch(e){alertE(e)}};
  if($('#nx'))$('#nx').onclick=()=>{if(['معتمد','صادر'].includes(nx)&&!can('letters','approve'))return alert('الاعتماد/الإصدار يتطلبان صلاحية الاعتماد.');tr(nx)};
  if($('#am'))$('#am').onclick=()=>{const s=prompt('سبب التعديل الرسمي (10 أحرف على الأقل):');if(s)tr('قيد التعديل الرسمي',s)};
- $('#pr').onclick=()=>printHtml(letterHtml(r.data,r));$('#wd').onclick=()=>{if(!can('letters','export'))return alert('ليست لديك صلاحية التصدير');dl(new Blob(['\ufeff'+shell(letterHtml(r.data,r))],{type:'application/msword'}),'letter-'+(r.data.number||r.id.slice(0,6))+'.doc')};
+ $('#pr').onclick=()=>printHtml(letterHtml(r.data,r));$('#wd').onclick=()=>{if(!can('letters','export'))return alert('ليست لديك صلاحية التصدير');dl(docxLetter(r.data,r.data.body||gen(),window.IRSHAD_LOGOS),'letter-'+(r.data.number||r.id.slice(0,6))+'.docx')};
  $('#hs').onclick=async()=>{try{const h=await api('/record/'+r.id+'/history');$('#hx').innerHTML='<div class="card"><table><tr><th>التاريخ</th><th>الحالة</th><th>الإصدار</th></tr>'+h.map(x=>`<tr><td>${esc(x.at)}</td><td>${esc(x.snapshot.status)}</td><td>${x.snapshot.version}</td></tr>`).join('')+'</table></div>'}catch(e){alertE(e)}}}
 /* ---------- جدول أعمال المجلس (تمهيداً للمحضر): يُحفظ في وحدتي councils و agenda الحاليتين ---------- */
 const SEC=['أولاً: موضوعات تنظيم العملية التعليمية والامتحانات','ثانياً: موضوعات التطوير العلمي والبحثي','ثالثاً: موضوعات منح الدرجات العلمية','رابعاً: موضوعات الدراسات العليا والبحوث','خامساً: ما يستجد من أعمال'];
@@ -2919,7 +2919,7 @@ function agForm(){const d=CN.data||{};let n=0;
  $$('[data-gs]').forEach(e=>e.onchange=()=>{G[+e.dataset.gs].s=+e.value;agForm()});
  $$('[data-gd]').forEach(e=>e.onclick=()=>{const g=G.splice(+e.dataset.gd,1)[0];if(g.id)GD.push(g);agForm()});
  $('#bk').onclick=list;$('#as').onclick=agSave;$('#ap').onclick=()=>printHtml(agHtml());
- $('#aw').onclick=()=>{if(!can('letters','export'))return alert('ليست لديك صلاحية التصدير');dl(new Blob(['\ufeff'+shell(agHtml())],{type:'application/msword'}),'agenda-'+(d.number||'')+'.doc')}}
+ $('#aw').onclick=()=>{if(!can('letters','export'))return alert('ليست لديك صلاحية التصدير');dl(docxAgenda({...d,dlong:dlong(d.date)},SEC.map((s,si)=>({name:s,items:G.filter(g=>g.s===si)})).filter(s=>s.items.length),window.IRSHAD_LOGOS),'agenda-'+(d.number||'')+'.docx')}}
 async function agSave(){try{const miss=G.filter(g=>!g.title.trim());if(miss.length)return alert('يوجد موضوع بلا عنوان.');
  for(const g of GD){await api('/record/'+g.id+'/archive','POST',{version:g.version,reason:'حذف موضوع من جدول الأعمال'})}GD=[];
  const ord=G.map((g,i)=>[g,i]).sort((a,b)=>a[0].s-b[0].s||a[1]-b[1]).map(x=>x[0]);
@@ -2930,6 +2930,60 @@ async function agSave(){try{const miss=G.filter(g=>!g.title.trim());if(miss.leng
 function agHtml(){const d=CN.data||{},LG=window.IRSHAD_LOGOS||{},im=u=>u?`<img src="${u}" style="height:62px">`:'';let n=0;
  const rows=SEC.map((s,si)=>{const r=G.filter(g=>g.s===si);return r.length?`<tr><th colspan="4" style="background:#efe6cc;text-align:right">${esc(s)}</th></tr>`+r.map(g=>`<tr><td><b>${++n}</b></td><td style="text-align:right"><b>${esc(g.title)}</b></td><td style="text-align:right">${esc(g.details).replace(/\n/g,'<br>')}</td><td style="text-align:right">${esc(g.required)}</td></tr>`).join(''):''}).join('');
  return `<div class="hd"><div style="display:flex;align-items:center;gap:8px">${im(LG.fac)}<span>جامعة الأقصر<br>كلية السياحة والفنادق<br>قسم الإرشاد السياحي</span>${im(LG.dept)}</div></div><h2 style="text-align:center;margin:8px 0 0">جدول أعمال مجلس قسم الإرشاد السياحي</h2><h3 style="text-align:center;margin:0 0 8px">الجلسة رقم (${esc(d.number||'')}) – ${esc(dlong(d.date))}</h3><table style="border:0"><tr><td style="border:0;text-align:right"><b>أمين المجلس: ${esc(d.secretary||'')}</b></td><td style="border:0;text-align:left"><b>رئيس مجلس القسم: ${esc(d.chair||'')}</b></td></tr></table><table><tr><th style="width:6%">م</th><th style="width:22%">الموضوع</th><th>العرض</th><th style="width:24%">المطلوب</th></tr>${rows}</table><table style="border:0;margin-top:24px"><tr><td style="border:0"><b>أمين المجلس<br>${esc(d.secretary||'')}<br>التوقيع: ..............</b></td><td style="border:0"><b>رئيس مجلس القسم<br>${esc(d.chair||'')}<br>التوقيع: ..............</b></td></tr></table>`}
+
+/*DX-START*/
+/* مُصدِّر .docx حقيقي (بدون مكتبات): عربي RTL وجداول من اليمين لليسار — يعمل في Word وGoogle Docs */
+const dxX=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const dxR=(t,o={})=>`<w:r><w:rPr><w:rFonts w:ascii="Traditional Arabic" w:hAnsi="Traditional Arabic" w:cs="Traditional Arabic"/>${o.b?'<w:b/><w:bCs/>':''}${o.u?'<w:u w:val="single"/>':''}<w:sz w:val="${o.sz||28}"/><w:szCs w:val="${o.sz||28}"/><w:rtl/></w:rPr><w:t xml:space="preserve">${dxX(t)}</w:t></w:r>`;
+const dxP=(runs,o={})=>`<w:p><w:pPr><w:bidi/>${o.keep?'<w:keepNext/>':''}<w:spacing w:before="${o.bf||0}" w:after="${o.af??100}" w:line="${o.ln||340}" w:lineRule="auto"/>${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr>${runs}</w:p>`;
+const dxT=(t,o={})=>dxP(dxR(t,o),o);
+const dxBr='<w:top w:val="single" w:sz="6" w:color="444444"/><w:left w:val="single" w:sz="6" w:color="444444"/><w:bottom w:val="single" w:sz="6" w:color="444444"/><w:right w:val="single" w:sz="6" w:color="444444"/><w:insideH w:val="single" w:sz="6" w:color="444444"/><w:insideV w:val="single" w:sz="6" w:color="444444"/>';
+const dxC=(w,inner,o={})=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.span?`<w:gridSpan w:val="${o.span}"/>`:''}${o.fill?`<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>`:''}<w:vAlign w:val="center"/></w:tcPr>${inner||dxP('')}</w:tc>`;
+const dxTbl=(ws,rows,border)=>`<w:tbl><w:tblPr><w:tblW w:w="${ws.reduce((a,b)=>a+b,0)}" w:type="dxa"/><w:bidiVisual/><w:tblBorders>${border?dxBr:''}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${ws.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`;
+const dxRow=(cells,o={})=>`<w:tr><w:trPr><w:cantSplit/>${o.head?'<w:tblHeader/>':''}</w:trPr>${cells.join('')}</w:tr>`;
+const dxImg=(rid,id,w,h)=>`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${w*9525}" cy="${h*9525}"/><wp:docPr id="${id}" name="logo${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="logo${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w*9525}" cy="${h*9525}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+const dxB64=u=>{const m=/^data:image\/(\w+);base64,(.+)$/.exec(u||'');if(!m)return null;const b=atob(m[2]),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return{ext:m[1]==='jpg'?'jpeg':m[1],data:a}};
+function dxHeader(LG,imgs){const f=dxB64(LG.fac),d=dxB64(LG.dept);if(f)imgs.push(['rIdF1',f]);if(d)imgs.push(['rIdD1',d]);
+ const ct=['جامعة الأقصر','كلية السياحة والفنادق','قسم الإرشاد السياحي'].map(x=>dxT(x,{b:1,sz:28,jc:'center',af:0,ln:300})).join('');
+ return dxTbl([2100,5438,2100],[dxRow([dxC(2100,f?dxP(dxImg('rIdF1',1,120,45),{jc:'center',af:0}):''),dxC(5438,ct),dxC(2100,d?dxP(dxImg('rIdD1',2,62,61),{jc:'center',af:0}):'')])],false)+`<w:p><w:pPr><w:bidi/><w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="102B55"/></w:pBdr><w:spacing w:after="100"/></w:pPr></w:p>`}
+const dxSig=(lines)=>dxTbl([4819,4819],[dxRow([dxC(4819,''),dxC(4819,lines.map((l,i)=>dxT(l,{b:1,jc:'center',af:40,keep:1})).join(''))])],false);
+const dxCT=(ext)=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+ext.map(e=>`<Default Extension="${e}" ContentType="image/${e}"/>`).join('')+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>';
+const NS='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
+const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function dxZip(files){const en=new TextEncoder();let off=0;const parts=[],cd=[];
+ for(const [name,data] of files){const nb=en.encode(name),d=typeof data==='string'?en.encode(data):data,c=crc32(d);
+  const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(12,0x21,true);lh.setUint32(14,c,true);lh.setUint32(18,d.length,true);lh.setUint32(22,d.length,true);lh.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(lh.buffer),nb,d);
+  const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(14,0x21,true);ch.setUint32(16,c,true);ch.setUint32(20,d.length,true);ch.setUint32(24,d.length,true);ch.setUint16(28,nb.length,true);ch.setUint32(42,off,true);
+  cd.push(new Uint8Array(ch.buffer),nb);off+=30+nb.length+d.length}
+ const cds=cd.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cds,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cd,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+function dxPack(body,imgs){const foot=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:bidi/><w:pBdr><w:top w:val="single" w:sz="8" w:space="4" w:color="000000"/></w:pBdr><w:spacing w:after="0"/><w:jc w:val="center"/></w:pPr>${dxR('جمهورية مصر العربية – الأقصر – مدينة طيبة الجديدة – كلية السياحة والفنادق، ص. ب 85863',{sz:20})}</w:p>${dxT('تليفون: 0952210492        فاكس: 0952210405',{sz:20,jc:'center',af:0})}</w:ftr>`;
+ const doc=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rIdFt"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="567" w:right="1134" w:bottom="1134" w:left="1134" w:header="400" w:footer="400" w:gutter="0"/><w:bidi/></w:sectPr></w:body></w:document>`;
+ const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdFt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>'+imgs.map(([id,im],i)=>`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/img${i}.${im.ext}"/>`).join('')+'</Relationships>';
+ return dxZip([['[Content_Types].xml',dxCT([...new Set(imgs.map(x=>x[1].ext))])],['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],['word/document.xml',doc],['word/footer1.xml',foot],['word/_rels/document.xml.rels',rels],...imgs.map(([id,im],i)=>[`word/media/img${i}.${im.ext}`,im.data])])}
+/* خطاب → docx */
+function docxLetter(d,text,LG){const imgs=[];let b=dxHeader(LG||{},imgs);
+ b+=dxP(dxR('رقم الصادر: '+(d.number||'……………')+'          التاريخ: '+(d.date||'    /    /2026م')),{af:60});
+ b+=dxT('الموضوع: '+(d.subject||''),{b:1,u:1,jc:'center',bf:80,af:100});
+ const LN=String(text||'').split('\n'),ci=LN.findIndex(l=>/^وتفضلوا/.test(l)),hd=ci<0?LN:LN.slice(0,ci),tl=ci<0?[]:LN.slice(ci),ln=(l,i)=>dxT(l,{jc:i===0?undefined:'both',b:i===0,u:i===0,af:80});
+ hd.forEach((l,i)=>{b+=ln(l,i)});
+ if(d.tpl==='exam')(d.courses||[]).forEach(c=>{b+=dxT(`${c.code||''} — ${c.name||''} ${c.program||''}${c.reg?' — لائحة '+c.reg:''}`,{b:1,bf:100,af:40,keep:1});const W=[600,1900,2800,2300,2038],h=['م','الصفة','الاسم','الصفة الأكاديمية','الجهة'];
+  b+=dxTbl(W,[dxRow(h.map((x,i)=>dxC(W[i],dxT(x,{b:1,sz:24,jc:'center',af:0}),{fill:'E8E8E8'})),{head:1}),...(c.members||[]).filter(m=>m.name).map((m,k)=>dxRow([k+1,m.role,m.name,m.rank,m.aff].map((x,i)=>dxC(W[i],dxT(x||'',{sz:24,jc:'center',af:0})))))],true);if(c.notes)b+=dxT('ملاحظات: '+c.notes,{sz:24})});
+ tl.forEach(l=>{b+=dxT(l,{b:1,jc:'center',af:80,keep:1})});b+=dxT('',{af:60})+dxSig([d.sender||'رئيس القسم']);return dxPack(b,imgs)}
+/* جدول أعمال → docx */
+function docxAgenda(c,secs,LG){const imgs=[];let b=dxHeader(LG||{},imgs);
+ b+=dxT('جدول أعمال مجلس قسم الإرشاد السياحي',{b:1,sz:36,jc:'center',bf:100,af:40})+dxT(`الجلسة رقم (${c.number||''}) – ${c.dlong||''}`,{b:1,sz:30,jc:'center',af:140});
+ b+=dxTbl([4819,4819],[dxRow([dxC(4819,dxT('أمين المجلس: '+(c.secretary||''),{b:1,sz:26,af:0})),dxC(4819,dxT('رئيس مجلس القسم: '+(c.chair||''),{b:1,sz:26,af:0}))])],false)+dxT('',{af:60});
+ const W=[560,2500,4000,2578],tx=(i,t,o={})=>dxC(W[i]??9638,String(t).split('\n').map(l=>dxT(l,{sz:o.sz||24,b:o.b,jc:o.jc,af:30,ln:300})).join(''),o);let n=0;
+ const rows=[dxRow(['م','الموضوع','العرض','المطلوب'].map((h,i)=>tx(i,h,{b:1,fill:'DCE4F0',jc:'center'})),{head:1})];
+ secs.forEach(s=>{rows.push(dxRow([tx(0,s.name,{span:4,b:1,fill:'EFE6CC',sz:26})]));s.items.forEach(it=>{n++;rows.push(dxRow([tx(0,n,{b:1,jc:'center'}),tx(1,it.title,{b:1}),tx(2,it.details),tx(3,it.required)]))})});
+ b+=dxTbl(W,rows,true)+dxT('',{af:200});
+ const sg=(t,n)=>dxC(4819,[t,n||'','التوقيع: ........................'].map(l=>dxT(l,{b:1,jc:'center',af:40,keep:1})).join(''));
+ b+=dxTbl([4819,4819],[dxRow([sg('أمين المجلس',c.secretary),sg('رئيس مجلس القسم',c.chair)])],false);
+ return dxPack(b,imgs)}
+/*DX-END*/
 
 window.IRSHAD_LETTERS={forLink:id=>REC.filter(r=>r.parent_id===id||(r.data.links&&JSON.stringify(r.data.links).includes(id))),open:fab.onclick};
 })();
