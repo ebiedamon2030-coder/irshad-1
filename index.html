@@ -2797,9 +2797,14 @@ const TK={'اول':['اول','1'],'ثان':['ثان','2'],'صيف':['صيف','3'
 function courseList(c){let L=CRS;const sp=PRG.filter(p=>sm(p)).map(p=>p.id);if(c.pid)L=L.filter(x=>(x.data||{}).program_id===c.pid);else if(sp.length)L=L.filter(x=>sp.includes((x.data||{}).program_id));
  const lv=nm(S.level).replace(/\s/g,'').replace(/^ال/,'').slice(0,3),tk=Object.keys(TK).find(k=>nm(S.term).includes(k));
  const f=L.filter(x=>{const d=x.data||{};return (!lv||!d.year||nm(d.year).includes(lv))&&(!tk||!d.semester||TK[tk].some(t=>nm(d.semester).includes(t)))});return f.length?f:L}
-const alertE=e=>alert(e&&e.message||e);
-async function items(m){try{return (await api('/records/'+m)).items||[]}catch(e){return []}}
-async function load(){[REC,FAC,CRS,RES,PRG]=await Promise.all([items('letters'),items('faculty'),items('courses'),items('research'),items('programs')]);REC=REC.filter(r=>r.data&&r.data.kind==='formation');PRG0=PRG;CRS0=CRS;applyScope();
+const isQ=e=>/quota|resource-exhausted|exceeded/i.test(String(e&&(e.code||'')+' '+(e&&e.message||e)));
+const alertE=e=>alert(isQ(e)?'تم تجاوز الحصة اليومية لقاعدة البيانات (Firestore) في الخطة المجانية، فلم يكتمل الحفظ أو التحميل. تتجدد الحصة تلقائياً يومياً (نحو العاشرة صباحاً بتوقيت القاهرة)، أو يمكن ترقية المشروع إلى خطة Blaze. ما كتبته ما زال على الشاشة؛ لا تُحدّث الصفحة، وأعد المحاولة بعد التجدد.':(e&&e.message||e));
+const CACHE={};
+async function items(m,force){const c=CACHE[m];if(!force&&c&&Date.now()-c.t<600000)return c.v;try{const v=(await api('/records/'+m)).items||[];CACHE[m]={t:Date.now(),v};return v}catch(e){if(isQ(e))throw e;return []}}
+let refsOk=false;
+async function refs(){if(refsOk)return;[FAC,CRS,RES,PRG]=await Promise.all([items('faculty'),items('courses'),items('research'),items('programs')]);PRG0=PRG;CRS0=CRS;applyScope();refsOk=true}
+const fm=async()=>{try{await refs()}catch(e){return alertE(e)}form()};
+async function load(){REC=(await items('letters')).filter(r=>r.data&&r.data.kind==='formation');
  try{const st=await api('/settings');if(Array.isArray(st.letter_recipients)&&st.letter_recipients.length)RCP=st.letter_recipients}catch(e){}loaded=true}
 fab.onclick=async()=>{root.classList.add('on');if(!loaded){$('#ltm').textContent='جارٍ التحميل…';try{await load()}catch(e){return alertE(e)}}list()};
 function injectNav(){const nv=document.querySelector('.sidebar nav');if(!nv)return document.documentElement.classList.remove('lt-nav');if(!nv.querySelector('#lt-nav')){const g=document.createElement('div');g.className='nav-group';g.id='lt-nav';g.innerHTML='<div class="nav-caption">الخطابات</div><button class="nav-item" type="button"><span>✉ الخطابات والتشكيلات</span></button>';g.querySelector('button').onclick=()=>{fab.onclick();const sc=document.querySelector('.nav-scrim');if(sc)sc.click()};nv.appendChild(g)}document.documentElement.classList.add('lt-nav')}
@@ -2816,7 +2821,7 @@ function list(){const q=F.q.trim();let r=REC.filter(x=>!x.archived||F.st==='مؤ
  $('#nw').onclick=()=>chooseTpl();$('#agb').onclick=()=>agendaHome().catch(alertE);$('#fq').oninput=e=>{F.q=e.target.value;clearTimeout(list.t);list.t=setTimeout(()=>{list();$('#fq').focus()},350)};
  $('#fs').onchange=e=>{F.st=e.target.value;list()};$('#fg').onchange=e=>{F.stage=e.target.value;list()};$('#ft').onchange=e=>{F.term=e.target.value;list()};
  $$('[data-o]').forEach(b=>b.onclick=()=>open(REC.find(x=>x.id===b.dataset.o)));
- $$('[data-c]').forEach(b=>b.onclick=()=>{const x=REC.find(y=>y.id===b.dataset.c);S=JSON.parse(JSON.stringify(x.data));S.number='';S.date='';S.body='';S.manual=false;EDIT=null;alert('تم نسخ التشكيل كمسودة جديدة؛ راجع البيانات قبل الحفظ.');form()});
+ $$('[data-c]').forEach(b=>b.onclick=()=>{const x=REC.find(y=>y.id===b.dataset.c);S=JSON.parse(JSON.stringify(x.data));S.number='';S.date='';S.body='';S.manual=false;EDIT=null;alert('تم نسخ التشكيل كمسودة جديدة؛ راجع البيانات قبل الحفظ.');fm()});
  $('#rcpb').onclick=editRcp;$('#csv').onclick=()=>{if(!can('letters','export'))return alert('ليست لديك صلاحية التصدير');const rows=[['الموضوع','النوع','المرحلة','الفصل','الباحث/المقررات','الأعضاء','الحالة','رقم الصادر']].concat(r.map(x=>[x.title,(TPL[x.data.tpl]||[])[1]||'',x.data.stage||'',x.data.term||'',x.data.researcher||(x.data.courses||[]).map(c=>c.name).join('؛'),allMem(x.data).map(m=>m.name).join('؛'),x.status,x.data.number||'']));dl(new Blob(['\ufeff'+rows.map(a=>a.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'formations.csv')};
  $('#prt').onclick=()=>printHtml(`<h2 style="text-align:center">كشف التشكيلات</h2>`+$('#tb').outerHTML.replace(/<button[^>]*>.*?<\/button>/g,''))}
 const allMem=d=>[...(d.sup||[]),...(d.jud||[]),...(d.courses||[]).flatMap(c=>c.members||[])];
@@ -2826,7 +2831,7 @@ const shell=h=>`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="ut
 async function editRcp(){const v=prompt('الجهات الموجه إليها (جهة في كل سطر):',RCP.join('\n'));if(v==null)return;const a=v.split('\n').map(s=>s.trim()).filter(Boolean);if(!a.length)return;try{await api('/settings','PUT',{letter_recipients:a});RCP=a;alert('تم الحفظ.')}catch(e){alertE(e)}}
 /* ---------- اختيار القالب والنموذج ---------- */
 function chooseTpl(){EDIT=null;$('#ltm').innerHTML=Object.entries(CATS).map(([c,n])=>`<div class="card"><b>${n}</b><div>${Object.entries(TPL).filter(([k,v])=>v[0]===c).map(([k,v])=>`<button class="b" data-t="${k}">${v[1]}</button>`).join('')}</div></div>`).join('')+'<button class="b g" id="bk">رجوع</button>';
- $('#bk').onclick=list;$$('[data-t]').forEach(b=>b.onclick=()=>{S={tpl:b.dataset.t,recipient:RCP[0],sup:[],jud:[],courses:[],stage:'ماجستير',term:'الفصل الأول',level:'الأول',etype:'تحريري',ctype:'لجنة التصحيح',degree:'ماجستير',sender:'',links:{}};if(S.tpl==='exam')S.courses=[{members:[{role:'رئيس اللجنة'},{role:'المصحح الأول'}]}];form()})}
+ $('#bk').onclick=list;$$('[data-t]').forEach(b=>b.onclick=()=>{S={tpl:b.dataset.t,recipient:RCP[0],sup:[],jud:[],courses:[],stage:'ماجستير',term:'الفصل الأول',level:'الأول',etype:'تحريري',ctype:'لجنة التصحيح',degree:'ماجستير',sender:'',links:{}};if(S.tpl==='exam')S.courses=[{members:[{role:'رئيس اللجنة'},{role:'المصحح الأول'}]}];fm()})}
 const isPG=()=>TPL[S.tpl][0]==='pg';
 function inp(k,l,t='text',x=''){return `<div><label>${l}</label><input type="${t}" data-k="${k}" value="${esc(S[k])}" ${x}></div>`}
 function memRows(p,arr,roles){return `<div class="scroll"><table><tr><th>الصفة</th><th>الاسم</th><th>الصفة الأكاديمية</th><th>الجامعة/الجهة</th><th></th></tr>${(arr||[]).map((m,i)=>`<tr><td><select data-p="${p}.${i}.role">${opt(roles,m.role)}</select></td><td><input list="fl" data-p="${p}.${i}.name" value="${esc(m.name)}"></td><td><input data-p="${p}.${i}.rank" value="${esc(m.rank)}"></td><td><input data-p="${p}.${i}.aff" value="${esc(m.aff)}"></td><td><button class="b r" data-del="${p}.${i}">✕</button></td></tr>`).join('')}</table><button class="b g" data-add="${p}">＋ إضافة عضو</button></div>`}
@@ -2880,7 +2885,7 @@ async function save(){try{if(isPG()&&!S.researcher)return alert('اسم البا
  REC=REC.filter(x=>x.id!==rec.id);REC.unshift(rec);EDIT=rec;alert('تم الحفظ.');open(rec)}catch(e){alertE(e)}}
 function open(r){EDIT=r;S=JSON.parse(JSON.stringify(r.data));const i=FLOW.indexOf(r.status),nx=FLOW[i+1],locked=['معتمد','صادر','مؤرشف'].includes(r.status);
  $('#ltm').innerHTML=`<div class="card"><b>${esc(r.title)}</b> <span class="tag">${esc(r.status)}</span> <small>(إصدار ${r.version})</small><div>${locked?'':'<button class="b" id="ed">تعديل</button>'}${nx?`<button class="b o" id="nx">← ${nx}</button>`:''}${r.status==='معتمد'?'<button class="b g" id="am">تعديل رسمي بسبب</button>':''}<button class="b g" id="pr">طباعة / PDF</button><button class="b g" id="wd">تصدير Word</button><button class="b g" id="hs">سجل الإصدارات</button><button class="b g" id="bk">رجوع</button></div></div><div class="card" style="background:#fff" id="pvw">${letterHtml(r.data,r)}</div><div id="hx"></div>`;
- $('#bk').onclick=list;if($('#ed'))$('#ed').onclick=form;
+ $('#bk').onclick=list;if($('#ed'))$('#ed').onclick=fm;
  const tr=async(st,reason)=>{try{const o=await api('/record/'+r.id+'/transition','POST',{status:st,version:r.version,reason});const k=REC.findIndex(x=>x.id===r.id);if(k>=0)REC[k]=o;open(o)}catch(e){alertE(e)}};
  if($('#nx'))$('#nx').onclick=()=>{if(['معتمد','صادر'].includes(nx)&&!can('letters','approve'))return alert('الاعتماد/الإصدار يتطلبان صلاحية الاعتماد.');tr(nx)};
  if($('#am'))$('#am').onclick=()=>{const s=prompt('سبب التعديل الرسمي (10 أحرف على الأقل):');if(s)tr('قيد التعديل الرسمي',s)};
@@ -2904,9 +2909,10 @@ async function agendaHome(){const cs=await items('councils');
  $('#ltm').innerHTML=`<div class="card"><b>جدول أعمال مجلس القسم</b><label>اختر مجلساً مسجلاً</label><select id="cs"><option value="">— اختر —</option>${cs.map(c=>`<option value="${c.id}">${esc(c.title)} ${esc((c.data||{}).date||'')}</option>`).join('')}</select><button class="b" id="co">فتح جدول الأعمال</button><button class="b r" id="cdel">🗑 حذف المجلس (محضره وجدول أعماله)</button></div>
  <div class="card"><b>إنشاء مجلس جديد</b><div class="grid"><div><label>رقم الجلسة</label><input id="cn"></div><div><label>تاريخ الجلسة</label><input id="cd" type="date"></div><div><label>رئيس المجلس</label><input id="cc" value="أ.د. أحمد عبيد علي حامد"></div><div><label>أمين المجلس</label><input id="cm" value="د. سامية رزيقي"></div></div><button class="b o" id="ck">إنشاء وفتح</button></div><button class="b g" id="bk">رجوع</button>`;
  $('#cdel').onclick=()=>agDelCouncil(cs.find(x=>x.id===$('#cs').value));$('#bk').onclick=list;$('#co').onclick=()=>{const c=cs.find(x=>x.id===$('#cs').value);if(c)agendaEdit(c)};
- $('#ck').onclick=async()=>{try{const n=$('#cn').value.trim(),d=$('#cd').value;if(!n||!d)return alert('أدخل رقم الجلسة وتاريخها.');const c=await api('/records/councils','POST',{title:'مجلس القسم رقم '+n,status:'مسودة',data:{number:n,date:d,chair:$('#cc').value,secretary:$('#cm').value}});agendaEdit(c)}catch(e){alertE(e)}}}
+ $('#ck').onclick=async()=>{try{const n=$('#cn').value.trim(),d=$('#cd').value;if(!n||!d)return alert('أدخل رقم الجلسة وتاريخها.');const c=await api('/records/councils','POST',{title:'مجلس القسم رقم '+n,status:'مسودة',data:{number:n,date:d,chair:$('#cc').value,secretary:$('#cm').value}});delete CACHE.councils;agendaEdit(c)}catch(e){alertE(e)}}}
 async function agendaEdit(c){CN=c;GD=[];const all=(await items('agenda')).filter(a=>a.parent_id===c.id&&!a.archived).sort((a,b)=>String(a.created_at)<String(b.created_at)?-1:1);
- G=all.map(a=>({id:a.id,version:a.version,s:Math.max(0,SEC.indexOf((a.data||{}).section)),title:a.title,details:(a.data||{}).details||'',required:(a.data||{}).required||'',discussion:(a.data||{}).discussion,decision:(a.data||{}).decision,data:a.data||{},parent_id:a.parent_id}));agForm()}
+ G=all.map(a=>({id:a.id,version:a.version,s:Math.max(0,SEC.indexOf((a.data||{}).section)),title:a.title,details:(a.data||{}).details||'',required:(a.data||{}).required||'',discussion:(a.data||{}).discussion,decision:(a.data||{}).decision,data:a.data||{},parent_id:a.parent_id,rec:a}));G.forEach(g=>g.sg=sig(g));agForm()}
+const sig=g=>JSON.stringify([g.title,g.s,g.details,g.required,g.discussion||'',g.decision||'']);
 function agForm(){const d=CN.data||{};let n=0;
  $('#ltm').innerHTML=`<div class="card"><b>${esc(CN.title)}</b> — ${esc(dlong(d.date))}<br><small>رئيس المجلس: ${esc(d.chair||'')} | أمين المجلس: ${esc(d.secretary||'')}</small></div>
  <div class="card" id="drop" style="border:2px dashed #c5a15a;text-align:center"><b>📎 رفع ملف لاستخراج الموضوعات تلقائياً</b><br><small>اسحب ملف Word (.docx) أو نصاً هنا، أو اضغط للاختيار. يستخرج الموضوع والعرض والمطلوب (وكذلك المناقشة والقرار إن وُجدت في محضر سابق).</small><br><input type="file" id="agf" accept=".docx,.txt,.md" style="display:none"><button class="b o" id="agp">📎 اختيار ملف</button></div>
@@ -2926,8 +2932,9 @@ async function agSave(){try{const miss=G.filter(g=>!g.title.trim());if(miss.leng
  for(const g of GD){await api('/record/'+g.id+'/archive','POST',{version:g.version,reason:'حذف موضوع من جدول الأعمال'})}GD=[];
  const ord=G.map((g,i)=>[g,i]).sort((a,b)=>a[0].s-b[0].s||a[1]-b[1]).map(x=>x[0]);
  for(const g of ord){const data={...(g.data||{}),section:SEC[g.s],details:g.details,required:g.required,...(g.discussion?{discussion:g.discussion}:{}),...(g.decision?{decision:g.decision}:{})};
-  if(g.id){const o=await api('/record/'+g.id,'PUT',{title:g.title,data,version:g.version,parent_id:g.parent_id||CN.id});g.version=o.version}
-  else{const o=await api('/records/agenda','POST',{title:g.title,status:'مسودة',data,parent_id:CN.id});g.id=o.id;g.version=o.version;g.data=data;g.parent_id=CN.id}}
+  if(g.id){if(g.sg===sig(g))continue;const o=await api('/record/'+g.id,'PUT',{title:g.title,data,version:g.version,parent_id:g.parent_id||CN.id});g.version=o.version;g.rec=o;g.sg=sig(g)}
+  else{const o=await api('/records/agenda','POST',{title:g.title,status:'مسودة',data,parent_id:CN.id});g.id=o.id;g.version=o.version;g.data=data;g.parent_id=CN.id;g.rec=o;g.sg=sig(g)}}
+ if(CACHE.agenda)CACHE.agenda.v=CACHE.agenda.v.filter(a=>a.parent_id!==CN.id).concat(ord.filter(g=>g.rec).map(g=>g.rec));
  G=ord;alert('تم حفظ جدول الأعمال.');agForm()}catch(e){alertE(e)}}
 /* ---------- استيراد موضوعات من ملف (Word/نص) وحذف جدول الأعمال/المجلس ---------- */
 async function zipRead(buf,name){const v=new DataView(buf),u=new Uint8Array(buf),dc=new TextDecoder();let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('الملف ليس بصيغة Word صحيحة');const cnt=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);
@@ -2962,9 +2969,9 @@ async function agImport(file){try{const fn=(file.name||'').toLowerCase();let bl;
  it.forEach(x=>{if(have.has(nd(x.title)))return;have.add(nd(x.title));add++;G.push({s:x.s,title:x.title,details:x.details,required:x.required,discussion:x.discussion||undefined,decision:x.decision||undefined,data:{}})});
  agForm();alert(`تم استخراج ${it.length} موضوعاً، أُضيف منها ${add}${it.length>add?' (والباقي مكرر)':''} كمسودة. راجعها ثم اضغط «حفظ جدول الأعمال».`)}catch(e){alertE(e)}}
 async function agDelAgenda(){const sv=G.filter(g=>g.id);if(!sv.length)return alert('لا توجد موضوعات محفوظة لحذفها.');if(!confirm(`سيتم حذف (أرشفة) ${sv.length} موضوعاً من «${CN.title}». يمكن استعادتها من الأرشيف. متابعة؟`))return;
- try{for(const g of sv)await api('/record/'+g.id+'/archive','POST',{version:g.version,reason:'حذف جدول الأعمال'});G=G.filter(g=>!g.id);GD=[];agForm();alert('تم حذف جدول الأعمال.')}catch(e){alertE(e)}}
+ try{for(const g of sv)await api('/record/'+g.id+'/archive','POST',{version:g.version,reason:'حذف جدول الأعمال'});G=G.filter(g=>!g.id);GD=[];delete CACHE.agenda;agForm();alert('تم حذف جدول الأعمال.')}catch(e){alertE(e)}}
 async function agDelCouncil(c){if(!c)return;const n=(c.data||{}).number||'';if(prompt(`حذف «${c.title}» بمحضره وجدول أعماله (أرشفة قابلة للاستعادة).\nللتأكيد اكتب رقم الجلسة (${n}):`)!==String(n))return;
- try{const ch=(await items('agenda')).filter(a=>a.parent_id===c.id&&!a.archived);for(const a of ch)await api('/record/'+a.id+'/archive','POST',{version:a.version,reason:'حذف المجلس'});await api('/record/'+c.id+'/archive','POST',{version:c.version,reason:'حذف المجلس ومحضره'});alert('تم الحذف.');agendaHome()}catch(e){alertE(e)}}
+ try{const ch=(await items('agenda')).filter(a=>a.parent_id===c.id&&!a.archived);for(const a of ch)await api('/record/'+a.id+'/archive','POST',{version:a.version,reason:'حذف المجلس'});await api('/record/'+c.id+'/archive','POST',{version:c.version,reason:'حذف المجلس ومحضره'});delete CACHE.agenda;delete CACHE.councils;alert('تم الحذف.');agendaHome()}catch(e){alertE(e)}}
 
 function agHtml(){const d=CN.data||{},LG=window.IRSHAD_LOGOS||{},im=u=>u?`<img src="${u}" style="height:62px">`:'';let n=0;
  const rows=SEC.map((s,si)=>{const r=G.filter(g=>g.s===si);return r.length?`<tr><th colspan="4" style="background:#efe6cc;text-align:right">${esc(s)}</th></tr>`+r.map(g=>`<tr><td><b>${++n}</b></td><td style="text-align:right"><b>${esc(g.title)}</b></td><td style="text-align:right">${esc(g.details).replace(/\n/g,'<br>')}</td><td style="text-align:right">${esc(g.required)}</td></tr>`).join(''):''}).join('');
