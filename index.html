@@ -2166,7 +2166,7 @@ function makeLauncher(){
     css.textContent='#irshad-addon .ia-launch{display:none!important}.ia-top-admin{display:none!important}#irshadMenu{position:fixed;bottom:74px;left:18px;z-index:2147481200;background:#fff;border:1px solid #c5a15a;border-radius:16px;box-shadow:0 12px 36px #0005;padding:8px;min-width:260px;direction:rtl;font-family:inherit}#irshadMenu button{display:block;width:100%;text-align:right;background:#fff;color:#102b55;border:0;border-radius:10px;padding:13px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}#irshadMenu button:hover{background:#f1f4f8}';
     document.head.append(css);
   }
-  const b=document.createElement('button');b.id='irshadLauncher';b.textContent='☰ القائمة';
+  const b=document.createElement('button');b.id='irshadLauncher';b.textContent='☰ القائمة';window.IRSHAD_COUNCIL_IMPORT=()=>openCouncilImport();
   b.style.cssText='position:fixed;bottom:18px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:12px 18px;cursor:pointer;box-shadow:0 8px 24px #0003;font-family:inherit;font-weight:800';
   b.onclick=e=>{
     e.stopPropagation();
@@ -2174,7 +2174,7 @@ function makeLauncher(){
     const m=document.createElement('div');m.id='irshadMenu';
     const items=[
       ['🗂 أدوات القسم',()=>openTools(),true],['📜 وضع القراءة الورقي (تشغيل/إيقاف)',()=>togglePaper(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['🔔 الإشعارات الفورية',()=>openTools('push'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
-      ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['⬆ استيراد مجالس من Word',()=>openCouncilImport(),can('councils','create')],
+      ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['✉ الخطابات والتشكيلات وجدول أعمال المجلس',()=>{if(window.IRSHAD_LETTERS)IRSHAD_LETTERS.open()},can('letters','view')||can('councils','view')],
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
     ].filter(x=>x[2]);
@@ -2782,10 +2782,9 @@ const STAGES=['بكالوريوس','دبلوم','ماجستير','دكتوراه
 const FLOW=['مسودة','للمراجعة','معتمد','صادر','مؤرشف'];
 const ROLES_SUP=['مشرف رئيسي','مشرف مشارك','مشرف'],ROLES_JUD=['رئيس اللجنة','مشرف','مناقش داخلي','مناقش خارجي','عضو'],ROLES_EX=['رئيس اللجنة','المصحح الأول','المصحح الثاني','المصحح الثالث','عضو إضافي'];
 let REC=[],FAC=[],CRS=[],RES=[],PRG=[],RCP=DEFR.slice(),S=null,EDIT=null,loaded=false,F={q:'',st:'',stage:'',term:''};
-const CSS=`#lt{position:fixed;inset:0;z-index:9998;background:#f4f6fa;display:none;flex-direction:column;font-family:Tahoma,'Segoe UI',sans-serif;color:#1b2a41;direction:rtl}#lt.on{display:flex}#lt header{background:#102b55;color:#fff;padding:10px 14px;display:flex;gap:8px;align-items:center;border-bottom:3px solid #c5a15a}#lt header b{flex:1;font-size:15px}#lt main{flex:1;overflow:auto;padding:12px 12px 140px}#lt .b{border:0;border-radius:8px;padding:8px 12px;background:#102b55;color:#fff;font:600 13px inherit;cursor:pointer;margin:2px}#lt .b.g{background:#e5e9f1;color:#102b55}#lt .b.r{background:#a22d26}#lt .b.o{background:#c5a15a;color:#102b55}#lt input,#lt select,#lt textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9d2e0;border-radius:8px;font:13px inherit;background:#fff}#lt label{display:block;font-size:12px;font-weight:700;margin:8px 0 3px}#lt .card{background:#fff;border:1px solid #dde3ee;border-radius:12px;padding:12px;margin-bottom:10px}#lt .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}#lt table{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}#lt th,#lt td{border:1px solid #dde3ee;padding:6px;text-align:right}#lt th{background:#eef2f8}#lt .w{background:#fff6dd;border:1px solid #e0c27a;border-radius:8px;padding:7px;margin:6px 0;font-size:12.5px}#lt .tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#e5e9f1;font-size:11.5px}#lt .scroll{overflow-x:auto}#lt-fab{position:fixed;bottom:64px;left:14px;z-index:9990;background:#c5a15a;color:#102b55;border:0;border-radius:99px;padding:10px 14px;font:700 13px Tahoma;box-shadow:0 4px 14px #0004;cursor:pointer}@media(min-width:901px){html.lt-nav #lt-fab{display:none!important}}`;
+const CSS=`#lt{position:fixed;inset:0;z-index:9998;background:#f4f6fa;display:none;flex-direction:column;font-family:Tahoma,'Segoe UI',sans-serif;color:#1b2a41;direction:rtl}#lt.on{display:flex}#lt header{background:#102b55;color:#fff;padding:10px 14px;display:flex;gap:8px;align-items:center;border-bottom:3px solid #c5a15a}#lt header b{flex:1;font-size:15px}#lt main{flex:1;overflow:auto;padding:12px 12px 140px}#lt .b{border:0;border-radius:8px;padding:8px 12px;background:#102b55;color:#fff;font:600 13px inherit;cursor:pointer;margin:2px}#lt .b.g{background:#e5e9f1;color:#102b55}#lt .b.r{background:#a22d26}#lt .b.o{background:#c5a15a;color:#102b55}#lt input,#lt select,#lt textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #c9d2e0;border-radius:8px;font:13px inherit;background:#fff}#lt label{display:block;font-size:12px;font-weight:700;margin:8px 0 3px}#lt .card{background:#fff;border:1px solid #dde3ee;border-radius:12px;padding:12px;margin-bottom:10px}#lt .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}#lt table{width:100%;border-collapse:collapse;font-size:12.5px;background:#fff}#lt th,#lt td{border:1px solid #dde3ee;padding:6px;text-align:right}#lt th{background:#eef2f8}#lt .w{background:#fff6dd;border:1px solid #e0c27a;border-radius:8px;padding:7px;margin:6px 0;font-size:12.5px}#lt .tag{display:inline-block;padding:2px 8px;border-radius:99px;background:#e5e9f1;font-size:11.5px}#lt .scroll{overflow-x:auto}`;
 const root=document.createElement('div');root.id='lt';root.innerHTML='<header><b>◈ IRSHAD — الخطابات والتشكيلات الأكاديمية</b><button class="b g" id="ltx">إغلاق ✕</button></header><main id="ltm"></main>';
-const fab=document.createElement('button');fab.id='lt-fab';fab.textContent='✉ الخطابات والتشكيلات';
-document.head.append(Object.assign(document.createElement('style'),{textContent:CSS}));document.body.append(root,fab);
+document.head.append(Object.assign(document.createElement('style'),{textContent:CSS}));document.body.append(root);
 $('#ltx').onclick=()=>root.classList.remove('on');
 let PRG0=[],CRS0=[],ALLP=false;
 const SG={'بكالوريوس':/بكالوريوس|ليسانس|جامعيه|الاولي|مرحله اولي/,'دبلوم':/دبلوم/,'ماجستير':/ماجستير/,'دكتوراه':/دكتوراه/};
@@ -2806,10 +2805,7 @@ async function refs(){if(refsOk)return;[FAC,CRS,RES,PRG]=await Promise.all([item
 const fm=async()=>{try{await refs()}catch(e){return alertE(e)}form()};
 async function load(){REC=(await items('letters')).filter(r=>r.data&&r.data.kind==='formation');
  try{const st=await api('/settings');if(Array.isArray(st.letter_recipients)&&st.letter_recipients.length)RCP=st.letter_recipients}catch(e){}loaded=true}
-fab.onclick=async()=>{root.classList.add('on');if(!loaded){$('#ltm').textContent='جارٍ التحميل…';try{await load()}catch(e){return alertE(e)}}list()};
-function injectNav(){const nv=document.querySelector('.sidebar nav');if(!nv)return document.documentElement.classList.remove('lt-nav');if(!nv.querySelector('#lt-nav')){const g=document.createElement('div');g.className='nav-group';g.id='lt-nav';g.innerHTML='<div class="nav-caption">الخطابات</div><button class="nav-item" type="button"><span>✉ الخطابات والتشكيلات</span></button>';g.querySelector('button').onclick=()=>{fab.onclick();const sc=document.querySelector('.nav-scrim');if(sc)sc.click()};nv.appendChild(g)}document.documentElement.classList.add('lt-nav')}
-new MutationObserver(()=>{clearTimeout(injectNav.t);injectNav.t=setTimeout(injectNav,150)}).observe(document.body,{childList:true,subtree:true});
-setInterval(()=>{fab.style.display=(window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile())&&can('letters','view')?'':'none'},1000);fab.style.display='none';
+const openPanel=async()=>{root.classList.add('on');if(!loaded){$('#ltm').textContent='جارٍ التحميل…';try{await load()}catch(e){return alertE(e)}}list()};
 const opt=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('');
 /* ---------- القائمة ---------- */
 function list(){const q=F.q.trim();let r=REC.filter(x=>!x.archived||F.st==='مؤرشف');
@@ -2907,8 +2903,9 @@ const QT={
 let CN=null,G=[],GD=[];
 async function agendaHome(){const cs=await items('councils');
  $('#ltm').innerHTML=`<div class="card"><b>جدول أعمال مجلس القسم</b><label>اختر مجلساً مسجلاً</label><select id="cs"><option value="">— اختر —</option>${cs.map(c=>`<option value="${c.id}">${esc(c.title)} ${esc((c.data||{}).date||'')}</option>`).join('')}</select><button class="b" id="co">فتح جدول الأعمال</button><button class="b r" id="cdel">🗑 حذف المجلس (محضره وجدول أعماله)</button></div>
+ ${can('councils','create')&&window.IRSHAD_COUNCIL_IMPORT?'<div class="card"><b>محاضر مجالس سابقة</b><br><small>استيراد مجالس كاملة (بنودها وقراراتها) من ملفات Word إلى أرشيف المجالس.</small><br><button class="b g" id="cimp">⬆ استيراد مجالس من Word</button></div>':''}
  <div class="card"><b>إنشاء مجلس جديد</b><div class="grid"><div><label>رقم الجلسة</label><input id="cn"></div><div><label>تاريخ الجلسة</label><input id="cd" type="date"></div><div><label>رئيس المجلس</label><input id="cc" value="أ.د. أحمد عبيد علي حامد"></div><div><label>أمين المجلس</label><input id="cm" value="د. سامية رزيقي"></div></div><button class="b o" id="ck">إنشاء وفتح</button></div><button class="b g" id="bk">رجوع</button>`;
- $('#cdel').onclick=()=>agDelCouncil(cs.find(x=>x.id===$('#cs').value));$('#bk').onclick=list;$('#co').onclick=()=>{const c=cs.find(x=>x.id===$('#cs').value);if(c)agendaEdit(c)};
+ if($('#cimp'))$('#cimp').onclick=()=>{root.classList.remove('on');window.IRSHAD_COUNCIL_IMPORT()};$('#cdel').onclick=()=>agDelCouncil(cs.find(x=>x.id===$('#cs').value));$('#bk').onclick=list;$('#co').onclick=()=>{const c=cs.find(x=>x.id===$('#cs').value);if(c)agendaEdit(c)};
  $('#ck').onclick=async()=>{try{const n=$('#cn').value.trim(),d=$('#cd').value;if(!n||!d)return alert('أدخل رقم الجلسة وتاريخها.');const c=await api('/records/councils','POST',{title:'مجلس القسم رقم '+n,status:'مسودة',data:{number:n,date:d,chair:$('#cc').value,secretary:$('#cm').value}});delete CACHE.councils;agendaEdit(c)}catch(e){alertE(e)}}}
 async function agendaEdit(c){CN=c;GD=[];const all=(await items('agenda')).filter(a=>a.parent_id===c.id&&!a.archived).sort((a,b)=>String(a.created_at)<String(b.created_at)?-1:1);
  G=all.map(a=>({id:a.id,version:a.version,s:Math.max(0,SEC.indexOf((a.data||{}).section)),title:a.title,details:(a.data||{}).details||'',required:(a.data||{}).required||'',discussion:(a.data||{}).discussion,decision:(a.data||{}).decision,data:a.data||{},parent_id:a.parent_id,rec:a}));G.forEach(g=>g.sg=sig(g));agForm()}
@@ -3031,7 +3028,7 @@ function docxAgenda(c,secs,LG){const imgs=[];let b=dxHeader(LG||{},imgs);
  return dxPack(b,imgs)}
 /*DX-END*/
 
-window.IRSHAD_LETTERS={forLink:id=>REC.filter(r=>r.parent_id===id||(r.data.links&&JSON.stringify(r.data.links).includes(id))),open:fab.onclick};
+window.IRSHAD_LETTERS={forLink:id=>REC.filter(r=>r.parent_id===id||(r.data.links&&JSON.stringify(r.data.links).includes(id))),open:openPanel};
 })();
 </script>
 </body></html>
