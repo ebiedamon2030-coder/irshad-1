@@ -134,7 +134,7 @@ function fbCard(){const u=fb?.auth.currentUser;return`<div class="card" style="m
 /* ---- render ---- */
 const T={dash:'لوحة التحكم',group:'تجميع الخدمات | Smart Grouping',complaints:'الشكاوى والمقترحات',reports:'التقارير والإحصائيات',settings:'الإعدادات والنسخ الاحتياطي'};
 function render(){document.documentElement.dataset.t=S.prefs.theme;side();const g=view.startsWith('g/')&&G.find(x=>'g/'+x.id===view);$('#ttl').textContent=g?g.t:T[view]||'';
-$('#v').innerHTML=!S.recs.length&&view!=='complaints'&&view!=='settings'?`<div class="card empty"><h3>ابدأ باستيراد النسخة الاحتياطية</h3><p>لن تُعدَّل بياناتك الأصلية — تُقرأ النسخة وتُحفظ على هذا الجهاز.</p><button class="btn g" style="padding:12px 22px;border-radius:10px" onclick="fi.click()">اختر ملف irshad-backup.json</button></div>`:g?table(g.m):({dash,group,complaints:cmp,reports:rep,settings:setg}[view]||dash)()}
+$('#v').innerHTML=!S.recs.length&&view!=='complaints'&&view!=='settings'?`<div class="card empty"><h3>ابدأ باستيراد النسخة الاحتياطية</h3><p>لن تُعدَّل بياناتك الأصلية — تُقرأ النسخة وتُحفظ على هذا الجهاز.</p><button class="btn g" style="padding:12px 22px;border-radius:10px" onclick="fi.click()">اختر ملف irshad-backup.json</button><p>أو</p><button class="btn" style="padding:12px 22px;border-radius:10px" onclick="go('settings')">تسجيل الدخول والمزامنة من Firebase</button></div>`:g?table(g.m):({dash,group,complaints:cmp,reports:rep,settings:setg}[view]||dash)()}
 (async()=>{const s=await ld();if(s)S={...S,...s,prefs:{...S.prefs,...s.prefs}};const h=location.hash.slice(1);if(h)view=h;if('storage'in navigator)navigator.storage.persist?.();render()})();
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==view){view=h;render()}});
 </script></body></html>
