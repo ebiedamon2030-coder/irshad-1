@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#102b55">
+<title>صندوق الطلبات والمقترحات — قسم الإرشاد السياحي</title>
+<meta name="description" content="أرسل طلبًا أو شكوى أو فكرة مقترحة إلى إدارة قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر، دون تسجيل دخول.">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#1b2a41;--mu:#5b6b85;--bd:#d9e0ec;--ac:#102b55;--gold:#c5a15a;--red:#b42318;--rb:#fdecea;--gr:#1a7f4b;--gb:#e6f4ec;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--tx:#e8ecf0;--mu:#9aa5b1;--bd:#2c343d;--ac:#7aa2e3;--gold:#d9b46a;--red:#ff8a80;--rb:#3a1f1d;--gr:#6fd39b;--gb:#16301f;color-scheme:dark}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 Tahoma,"Segoe UI","Noto Naskh Arabic",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:#102b55;color:#fff;border-bottom:3px solid var(--gold);padding:18px 16px}
+header h1{margin:0;font-size:19px}header p{margin:4px 0 0;font-size:13px;opacity:.85}
+main{max-width:640px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.types{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.types label{border:1px solid var(--bd);border-radius:12px;padding:10px 6px;text-align:center;cursor:pointer;font-size:14px;background:var(--card)}
+.types input{position:absolute;opacity:0;pointer-events:none}
+.types input:checked+span{font-weight:700;color:var(--ac)}
+.types label:has(input:checked){border-color:var(--ac);outline:2px solid var(--ac)}
+.types .cx:has(input:checked){border-color:var(--red);outline-color:var(--red)}
+label.f{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+input[type=text],textarea{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
+textarea{min-height:150px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--ac);border-color:transparent}
+.row{display:flex;justify-content:space-between;font-size:12px;color:var(--mu);margin-top:4px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:10px}
+.chk input{width:18px;height:18px}
+button.go{width:100%;margin-top:14px;padding:13px;border:0;border-radius:12px;background:var(--ac);color:#fff;font:700 16px inherit;cursor:pointer}
+@media(prefers-color-scheme:dark){button.go{color:#10151c}}
+button.go[disabled]{opacity:.55;cursor:default}
+.note{font-size:12.5px;color:var(--mu);margin:8px 0 0}
+.err{background:var(--rb);color:var(--red);border-radius:10px;padding:9px 12px;font-size:14px;margin-top:10px}
+.ok{text-align:center;padding:26px 14px}.ok b.ref{display:inline-block;direction:ltr;background:var(--gb);color:var(--gr);border-radius:10px;padding:4px 14px;font-size:20px;letter-spacing:1px;margin:8px 0}
+.hp{position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>صندوق الطلبات والمقترحات</h1><p>قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر</p></header>
+<main>
+<div id="form" class="card">
+ <b>نوع الرسالة</b>
+ <div class="types" style="margin-top:8px" id="types">
+  <label><input type="radio" name="t" value="request" checked><span>📝 طلب</span></label>
+  <label class="cx"><input type="radio" name="t" value="complaint"><span>⚠ شكوى لرئيس القسم</span></label>
+  <label><input type="radio" name="t" value="idea"><span>💡 فكرة مقترحة</span></label>
+  <label><input type="radio" name="t" value="inquiry"><span>❓ استفسار</span></label>
+ </div>
+ <label class="f" for="s">الموضوع</label>
+ <input id="s" type="text" maxlength="150" autocomplete="off" placeholder="عنوان مختصر للرسالة">
+ <label class="f" for="b">التفاصيل</label>
+ <textarea id="b" maxlength="3000" placeholder="اكتب رسالتك بوضوح…"></textarea>
+ <div class="row"><span id="bh"></span><span id="bc">0 / 3000</span></div>
+ <label class="chk"><input type="checkbox" id="an"> أرغب في الإرسال دون ذكر اسمي</label>
+ <div id="idf">
+  <label class="f" for="n">الاسم (اختياري)</label>
+  <input id="n" type="text" maxlength="100" autocomplete="name">
+  <label class="f" for="c">وسيلة تواصل — هاتف أو بريد (اختياري، لتتمكن الإدارة من الرد)</label>
+  <input id="c" type="text" maxlength="100" inputmode="email" autocomplete="off" dir="ltr" style="text-align:right">
+ </div>
+ <div class="hp" aria-hidden="true"><label>لا تملأ هذا الحقل<input id="hp" type="text" tabindex="-1" autocomplete="off"></label></div>
+ <div id="er" class="err" hidden></div>
+ <button class="go" id="go">إرسال</button>
+ <p class="note">تصل الرسالة مباشرة إلى إدارة المنصة ولا تُنشر. لا يُطلب منك تسجيل دخول. لا تُدخل كلمات مرور أو بيانات بنكية.</p>
+</div>
+<div id="done" class="card ok" hidden>
+ <div style="font-size:42px">✅</div>
+ <h2 style="margin:6px 0">تم استلام رسالتك</h2>
+ <div>رقم المرجع</div><b class="ref" id="rf"></b>
+ <p class="note">احتفظ بالرقم للمتابعة مع القسم. سيُنظر في الرسالة من قِبل الإدارة.</p>
+ <button class="go" id="again" style="max-width:260px">إرسال رسالة أخرى</button>
+</div>
+</main>
+<script src="appcheck-config.js" onerror="void 0"></script>
+<script>
+(function(){'use strict';
+var $=function(i){return document.getElementById(i)},CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c'};
+var V='10.14.1',db=null,busy=false,LK='irshad_pub_last';
+function add(s){return new Promise(function(ok,no){var x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=function(){no(Error('load'))};document.head.appendChild(x)})}
+var ready=null;function boot(){if(ready)return ready;ready=(async function(){
+ if(!window.firebase||!firebase.firestore){await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-firestore-compat.js')}
+ var app=firebase.apps.length?firebase.app():firebase.initializeApp(CFG);
+ var k=window.IRSHAD_APPCHECK_KEY;if(k){try{if(!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-check-compat.js');var P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):k;firebase.appCheck(app).activate(P,true)}catch(e){}}
+ db=firebase.firestore()})();return ready}
+/* تحميل مسبق للمكتبات عند أول تفاعل لتسريع الإرسال */
+['focusin','pointerdown'].forEach(function(e){document.addEventListener(e,function f(){boot().catch(function(){});document.removeEventListener(e,f)},{once:true})});
+var HINT={request:'اذكر ما تطلبه والجهة المعنية إن وُجدت.',complaint:'تصل الشكوى لرئيس القسم؛ اذكر الواقعة وتاريخها إن أمكن.',idea:'اشرح فكرتك وما الفائدة المتوقعة منها.',inquiry:'اكتب سؤالك بوضوح.'};
+function type(){return document.querySelector('input[name=t]:checked').value}
+function hint(){$('bh').textContent=HINT[type()]}
+document.getElementById('types').addEventListener('change',hint);hint();
+$('b').addEventListener('input',function(){$('bc').textContent=this.value.length+' / 3000'});
+$('an').addEventListener('change',function(){$('idf').hidden=this.checked});
+function err(m){var e=$('er');e.textContent=m;e.hidden=!m}
+function ref(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='';var r=new Uint32Array(6);(window.crypto||{getRandomValues:function(x){for(var i=0;i<x.length;i++)x[i]=Math.random()*4e9}}).getRandomValues(r);for(var i=0;i<6;i++)s+=a[r[i]%a.length];return 'R-'+s}
+$('go').addEventListener('click',async function(){
+ if(busy)return;err('');var s=$('s').value.trim(),b=$('b').value.trim();
+ if($('hp').value){$('form').hidden=true;$('done').hidden=false;$('rf').textContent=ref();return}
+ if(s.length<3)return err('اكتب موضوعًا من 3 أحرف على الأقل.');
+ if(b.length<10)return err('اكتب تفاصيل لا تقل عن 10 أحرف.');
+ try{var last=+localStorage.getItem(LK)||0;if(Date.now()-last<60000)return err('يرجى الانتظار دقيقة قبل إرسال رسالة أخرى.')}catch(e){}
+ busy=true;var btn=this;btn.disabled=true;btn.textContent='جارٍ الإرسال…';
+ try{await boot();var d={ref:ref(),type:type(),subject:s,body:b,status:'new',src:'web',createdAt:firebase.firestore.FieldValue.serverTimestamp()};
+  if(!$('an').checked){var n=$('n').value.trim(),c=$('c').value.trim();if(n)d.name=n;if(c)d.contact=c}
+  await db.collection('public_inbox').add(d);
+  try{localStorage.setItem(LK,String(Date.now()))}catch(e){}
+  $('rf').textContent=d.ref;$('form').hidden=true;$('done').hidden=false;window.scrollTo(0,0)
+ }catch(e){err(e&&e.code==='permission-denied'?'تعذر الإرسال حاليًا، حاول لاحقًا أو تواصل مع القسم مباشرة.':'تعذر الاتصال. تحقق من الإنترنت وأعد المحاولة.')}
+ finally{busy=false;btn.disabled=false;btn.textContent='إرسال'}});
+$('again').addEventListener('click',function(){$('s').value='';$('b').value='';$('bc').textContent='0 / 3000';$('form').hidden=false;$('done').hidden=true});
+})();
+</script>
+</body>
+</html>
