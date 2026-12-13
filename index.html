@@ -3225,13 +3225,13 @@ function render(){const al=alerts().length,trN=window.IRSHAD_TRK?IRSHAD_TRK.coun
  $$('#rsn [data-t]').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;render()});
  ({trk:pTrk,law:pLaw,dash:pDash,res:pRes,req:pReq,rep:pRep,cfg:pCfg}[TAB]||pTrk)();badge()}
 function pLaw(){main('<div id="law"></div>');if(window.IRSHAD_TRK)IRSHAD_TRK.mountLaw($('#law'));else $('#law').textContent='وحدة اللائحة غير محمّلة.'}
-function pTrk(){main('<div id="trk"></div>');if(window.IRSHAD_TRK)IRSHAD_TRK.mount($('#trk'),RS(),{open:openR,add:can(M,'create')?()=>formR(null):null,edit:can(M,'edit')?id=>formR(ALL.find(x=>x.id===id)):null,canArch:can(M,'archive'),reload:async()=>{await load();render()}});else $('#trk').textContent='وحدة المتابعة غير محمّلة.'}
+function pTrk(){main('<div id="trk"></div>');if(window.IRSHAD_TRK)IRSHAD_TRK.mount($('#trk'),RS(),{open:openR,add:can(M,'create')?()=>formR(null):null,edit:can(M,'edit')?id=>formR(ALL.find(x=>x.id===id)):null,canArch:can(M,'archive'),patch:(o,nr)=>{put(o);if(!nr)render()},drop:id=>{ALL=ALL.filter(x=>x.id!==id);render()},render:()=>render(),reload:async()=>{ALL=await items(M);render()}});else $('#trk').textContent='وحدة المتابعة غير محمّلة.'}
 let FABN=0;function badge(){const n=loaded?alerts().length+(window.IRSHAD_TRK?IRSHAD_TRK.count(RS()):0):0;FABN=n;fab.innerHTML='🎓'+(n?` <i>${n}</i>`:'');fab.title='الدراسات العليا — '+n+' تنبيه'}
 async function openMod(){root.classList.add('on');if(!loaded){main('جارٍ التحميل…');try{await load()}catch(e){return alertE(e)}}render()}
 fab.onclick=openMod;
 function injectNav(){const nv=document.querySelector('.sidebar nav');if(!nv)return document.documentElement.classList.remove('rs-nav');if(!nv.querySelector('#rs-navg')){const g=document.createElement('div');g.className='nav-group';g.id='rs-navg';g.innerHTML='<div class="nav-caption">الدراسات العليا</div><button class="nav-item" type="button"><span>🎓 ملفات الباحثين والمعاملات</span></button>';g.querySelector('button').onclick=()=>{openMod();const sc=document.querySelector('.nav-scrim');if(sc)sc.click()};nv.appendChild(g)}document.documentElement.classList.add('rs-nav')}
 new MutationObserver(()=>{clearTimeout(injectNav.t);injectNav.t=setTimeout(injectNav,500)}).observe(document.body,{childList:true,subtree:true});
-let pollT,pollS=0;const poll=()=>{if(loaded&&!pollS){pollS=1;clearInterval(pollT);pollT=setInterval(poll,20000)}const ok=!!(window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile())&&can(M,'view');fab.style.display=ok&&FABN>0?'':'none';const g=$('#rs-navg');if(g)g.style.display=ok?'':'none';if(ok&&!loaded&&!loading)load().then(()=>{badge();if(window.IRSHAD_TRK){IRSHAD_TRK.notify(RS(),()=>IRSHAD_RESEARCHERS.open('trk'))}}).catch(()=>{})};pollT=setInterval(poll,3000);poll();
+let pollT,pollS=0,nextTry=0;const poll=()=>{if(loaded&&!pollS){pollS=1;clearInterval(pollT);pollT=setInterval(poll,20000)}const ok=!!(window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile())&&can(M,'view');fab.style.display=ok&&FABN>0?'':'none';const g=$('#rs-navg');if(g)g.style.display=ok?'':'none';if(ok&&!loaded&&!loading&&Date.now()>=nextTry)load().then(()=>{badge();if(window.IRSHAD_TRK){IRSHAD_TRK.notify(RS(),()=>IRSHAD_RESEARCHERS.open('trk'))}}).catch(()=>{nextTry=Date.now()+300000})};pollT=setInterval(poll,3000);poll();
 /* ---------- لوحة المتابعة (رئيس القسم والإدارة) ---------- */
 function pDash(){const R=RS(),Q=RQ(),cnt=s=>Q.filter(q=>q.status===s).length,al=alerts();
  const specs={};R.forEach(r=>{const s=r.data.spec||'غير محدد';specs[s]=(specs[s]||0)+1});
@@ -3542,16 +3542,16 @@ function mount(el,records,opts){opts=opts||{};const F={deg:'الكل',lv:'',q:''
  act.sort((a,b)=>(a.t.lv==='nodata')-(b.t.lv==='nodata')||(a.t.days||0)-(b.t.days||0));
  const hay=x=>nm([(x.r.data||{}).name,(x.r.data||{}).title_ar,(x.r.data||{}).title_en,(x.r.data||{}).supervisors,x.r.title].join(' '));
  const reload=async()=>{if(opts.reload)await opts.reload()};
- const put=async(r,data)=>{await api('/record/'+r.id,'PUT',{title:r.title,data,version:r.version,parent_id:r.parent_id||null})};
+ const put=(r,data)=>api('/record/'+r.id,'PUT',{title:r.title,data,version:r.version,parent_id:r.parent_id||null});
  const arch=async(r,why)=>{await api('/record/'+r.id+'/archive','POST',{version:r.version,reason:why||''})};
  const ENR=['مقيد','ممتد','موقوف القيد','تمت المناقشة','منحت الدرجة','أخرى'];
- async function setEnrol(r,v){try{const d=JSON.parse(JSON.stringify(r.data||{}));d.enrol=v;if(v==='تمت المناقشة'&&!/تمت المناقشة بالفعل/.test(d.notes||''))d.notes=((d.notes||'')+' تمت المناقشة بالفعل.').trim();await put(r,d);await reload()}catch(e){alert('تعذر الحفظ: '+((e&&e.message)||e))}}
+ async function setEnrol(r,v){try{const d=JSON.parse(JSON.stringify(r.data||{}));d.enrol=v;if(v==='تمت المناقشة'&&!/تمت المناقشة بالفعل/.test(d.notes||''))d.notes=((d.notes||'')+' تمت المناقشة بالفعل.').trim();const o=await put(r,d);if(opts.patch&&o&&o.id)opts.patch(o);else await reload()}catch(e){alert('تعذر الحفظ: '+((e&&e.message)||e))}}
  async function mergeRec(from,to){try{const a=JSON.parse(JSON.stringify(to.data||{})),b=from.data||{},emp=v=>v===undefined||v===null||v===''||(Array.isArray(v)&&!v.length);
   Object.keys(b).forEach(k=>{if(['timeline','sup','judges','enrol','merged_from'].includes(k))return;if(emp(a[k])&&!emp(b[k]))a[k]=b[k]});
   const key=t=>(t.src&&t.src.agenda_id)||(t.type+'|'+t.date),seen=new Set((a.timeline||[]).map(key));a.timeline=[...(a.timeline||[]),...(b.timeline||[]).filter(t=>!seen.has(key(t)))];
   ['sup','judges'].forEach(k=>{if(emp(a[k])&&!emp(b[k]))a[k]=b[k]});if(emp(a.enrol)&&b.enrol)a.enrol=b.enrol;
   a.supervisors=(a.sup||[]).map(m=>m.name).join('، ');a.merged_from=[...(a.merged_from||[]),nameOf2(from)];
-  await put(to,a);await arch(from,'دمج مكرر في: '+nameOf2(to));await reload()}catch(e){alert('تعذر الدمج: '+((e&&e.message)||e))}}
+  const o=await put(to,a);await arch(from,'دمج مكرر في: '+nameOf2(to));if(opts.patch&&opts.drop&&o&&o.id){opts.patch(o,true);opts.drop(from.id)}else await reload()}catch(e){alert('تعذر الدمج: '+((e&&e.message)||e))}}
  const dupPairs=()=>{const L=all.map(x=>({r:x.r,k:nkey(nameOf2(x.r))})),out=[];for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(simName(L[i].k,L[j].k))out.push([L[i].r,L[j].r]);return out};
  const isMinOnly=r=>{const d=r.data||{};return d.imported_from_minutes&&d.src_kind!=='xl'&&!/^الحالة في جدول الطلاب/.test(d.notes||'')&&d.src_kind!=='manual'&&d.enrol!=='تمت المناقشة'&&d.enrol!=='منحت الدرجة'&&(d.src_kind==='minutes'||!d.src_kind)};
  function draw(){const q=nm(F.q);let base=F.sc==='done'?done:F.sc==='paused'?paused:act;
@@ -3583,9 +3583,9 @@ function mount(el,records,opts){opts=opts||{};const F={deg:'الكل',lv:'',q:''
   const add=el.querySelector('[data-add]');if(add)add.onclick=()=>opts.add&&opts.add();
   on('[data-en]',s=>s.onchange=()=>{const r=records.find(y=>y.id===s.dataset.en);if(r)setEnrol(r,s.value)});
   on('[data-cp]',b=>b.onclick=()=>{const x=act.find(y=>y.r.id===b.dataset.cp);if(x)copyTxt(alertMsg(x.r,x.t))});
-  on('[data-ar]',b=>b.onclick=async()=>{const r=records.find(y=>y.id===b.dataset.ar);if(!r||!confirm('حذف «'+nameOf2(r)+'» من المتابعة؟ (يُؤرشف ويمكن استرجاعه من الأرشيف)'))return;try{await arch(r,'حذف من المتابعة');await reload()}catch(e){alert('تعذر الحذف: '+((e&&e.message)||e))}});
+  on('[data-ar]',b=>b.onclick=async()=>{const r=records.find(y=>y.id===b.dataset.ar);if(!r||!confirm('حذف «'+nameOf2(r)+'» من المتابعة؟ (يُؤرشف ويمكن استرجاعه من الأرشيف)'))return;try{await arch(r,'حذف من المتابعة');if(opts.drop)opts.drop(r.id);else await reload()}catch(e){alert('تعذر الحذف: '+((e&&e.message)||e))}});
   on('[data-mg]',b=>b.onclick=async()=>{const[i,k]=b.dataset.mg.split(':').map(Number),pr=dups[i];if(!pr)return;const to=pr[k],from=pr[1-k];if(confirm('دمج «'+nameOf2(from)+'» في «'+nameOf2(to)+'»؟'))await mergeRec(from,to)});
-  const bk=el.querySelector('[data-bk]');if(bk)bk.onclick=async()=>{if(!confirm('تعيين '+bulk.length+' باحثًا كـ«تمت المناقشة بالفعل»؟'))return;for(const x of bulk){try{const d=JSON.parse(JSON.stringify(x.r.data||{}));d.enrol='تمت المناقشة';d.notes=((d.notes||'')+' تمت المناقشة بالفعل.').trim();await put(x.r,d)}catch(e){alert('تعذر: '+nameOf2(x.r))}}await reload()};
+  const bk=el.querySelector('[data-bk]');if(bk)bk.onclick=async()=>{if(!confirm('تعيين '+bulk.length+' باحثًا كـ«تمت المناقشة بالفعل»؟'))return;for(const x of bulk){try{const d=JSON.parse(JSON.stringify(x.r.data||{}));d.enrol='تمت المناقشة';d.notes=((d.notes||'')+' تمت المناقشة بالفعل.').trim();const o=await put(x.r,d);if(opts.patch&&o&&o.id)opts.patch(o,true)}catch(e){alert('تعذر: '+nameOf2(x.r))}}if(opts.render)opts.render();else await reload()};
   const ba=el.querySelector('[data-all]');if(ba)ba.onclick=()=>{const L2=act.filter(x=>x.t.lv==='urgent'||x.t.lv==='expired');copyTxt(L2.length?'قائمة الباحثين المنتهي قيدهم أو الذين ينتهي قيدهم خلال شهرين ('+fdm(todayIso())+'):\n\n'+L2.map((x,i)=>(i+1)+') '+alertMsg(x.r,x.t).replace(/^تنبيه: /,'')).join('\n'):'لا توجد حالات عاجلة.')}}
  draw()}
 function notify(records,open){try{const n=trkCount(records);if(!n)return;const k='irshad_trk_day';try{if(localStorage.getItem(k)===todayIso())return}catch(e){}
