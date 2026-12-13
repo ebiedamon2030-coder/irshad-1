@@ -2313,7 +2313,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-05-r19';
+window.IRSHAD_BUILD='2026-12-13-r20';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:3px;right:8px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl';document.body.append(b)})();
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
@@ -3669,7 +3669,7 @@ const css=document.createElement('style');css.textContent=`
 .tk .hd{background:linear-gradient(135deg,#102b55,#1c4380);color:#fff;border-radius:16px;padding:18px;border-bottom:4px solid #c9a24b;box-shadow:0 6px 18px rgba(16,43,85,.18)}
 .tk .hd h3,.tk .hd .sub{color:#fff}.tk .c{border-radius:14px!important;box-shadow:0 2px 10px rgba(16,43,85,.08);transition:transform .15s,box-shadow .15s}.tk .c:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(16,43,85,.14)}
 .tk .sum button{border-radius:14px!important;border-bottom:3px solid #c9a24b!important}.tk .pg i{background:linear-gradient(90deg,#c9a24b,#102b55)!important}
-#p7b{position:fixed;bottom:16px;left:16px;z-index:9990;border:2px solid #c9a24b;border-radius:30px;background:#102b55;color:#fff;padding:10px 16px;font:600 14px Tahoma,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#p7b{position:fixed;bottom:100px;left:12px;z-index:9990;border:2px solid #c9a24b;border-radius:30px;background:#102b55;color:#fff;padding:10px 16px;font:600 14px Tahoma,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 #p7{position:fixed;inset:0;z-index:99996;background:rgba(16,43,85,.6);display:none;align-items:center;justify-content:center;direction:rtl;font-family:Tahoma,sans-serif}#p7.on{display:flex}
 #p7 .w{background:#fff;border-radius:16px;width:min(720px,96vw);max-height:92vh;overflow:auto;padding:16px;border-top:5px solid #c9a24b}
 #p7 .tb{display:flex;gap:6px;margin:8px 0}#p7 .tb button,#p7 .bt{border:1px solid #c9a24b;background:#fff;border-radius:10px;padding:7px 12px;font:inherit;cursor:pointer}#p7 .tb .on,#p7 .bt.pr{background:#102b55;color:#fff}
@@ -3694,6 +3694,8 @@ async function loadC(){try{const d=(await db().collection('grad_info').doc('cont
 async function saveC(){try{const o={updatedAt:firebase.firestore.FieldValue.serverTimestamp()};CK.forEach((k,i)=>o[CF[i]]=$('#'+k).value.split('\n').map(s=>s.trim()).filter(Boolean));await db().collection('grad_info').doc('content').set(o);MSG='تم حفظ النصوص.'}catch(e){MSG='تعذر الحفظ: '+(e.message||e)}const v=CK.map(k=>$('#'+k).value);draw();CK.forEach((k,i)=>$('#'+k).value=v[i])}
 const btn=document.createElement('button');btn.id='p7b';btn.textContent='🗂 استيراد / تصدير / بوابة';btn.style.display='none';btn.onclick=()=>{root.classList.add('on');draw();if(tab==='por')loadC()};document.body.append(btn);
 setInterval(()=>{try{btn.style.display=(IRSHADAccess.getProfile&&IRSHADAccess.getProfile())?'':'none'}catch(e){}},1500);
+const GL=()=>new URL('grad.html',location.href).href;
+new MutationObserver(()=>{document.querySelectorAll('.tk .hd').forEach(e=>{if(e.querySelector('.p7g'))return;const d=document.createElement('div');d.className='p7g';d.style.cssText='margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px';d.innerHTML='<span>🎓 رابط دخول الطلاب (رقم قومي + 4 أرقام هاتف):</span><button style="border:1px solid #c9a24b;background:#fff;color:#102b55;border-radius:8px;padding:5px 10px;font:inherit;cursor:pointer">نسخ الرابط</button>';d.querySelector('button').onclick=async()=>{try{await navigator.clipboard.writeText(GL());alert('تم نسخ الرابط:\n'+GL())}catch(x){window.prompt('انسخ الرابط:',GL())}};e.append(d)})}).observe(document.body,{childList:true,subtree:true});
 window.IRSHAD_P7={hid};
 })();
 </script>
