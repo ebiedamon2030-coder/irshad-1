@@ -47,7 +47,7 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-
   <div class="hp" aria-hidden="true"><label>لا تملأ<input id="hp" type="text" tabindex="-1" autocomplete="off"></label></div>
   <label class="chk"><input type="checkbox" id="cs"><span>أُقرّ بصحة البيانات وأوافق على استخدامها لأغراض القسم والكلية والجامعة فقط.</span></label>
   <div id="er" class="err" hidden></div><button class="go" id="go">إرسال البيانات</button>
-  <p class="note">لا تُدخل كلمات مرور أو بيانات بنكية. تصل بياناتك لإدارة القسم فقط ولا تُنشر. الرقم القومي لا يُحفظ كاملًا: تُحفظ بصمة رقمية (SHA-256) وآخر ٤ أرقام فقط، ولا يمكن استرجاع الرقم منها.</p>
+  <p class="note">لا تُدخل كلمات مرور أو بيانات بنكية. تصل بياناتك لإدارة القسم فقط ولا تُنشر. الرقم القومي لا يُحفظ ولا يُرسل كاملًا: يُحوَّل في متصفحك إلى بصمة رقمية أحادية الاتجاه (SHA-256) تُستخدم فقط لمطابقة بياناتك بملفك، ولا يمكن استرجاع الرقم منها. لا يُعرض الرقم كاملًا في أي شاشة، ويجري التحقق منه عند الحاجة من المستند الورقي في ملفك.</p>
  </div>
  <div id="done" class="card ok" hidden><div style="font-size:42px">✅</div><h2>تم استلام بياناتك</h2><div>رقم الاستلام</div><b class="ref" id="rf"></b><p class="note">ستُراجَع بياناتك وتُعتمد في ملفك. يمكنك إغلاق الصفحة.</p></div>
 </main>
@@ -102,14 +102,18 @@ $('go').addEventListener('click',async function(){
   if(f[3]==='tel'&&v&&(v.length<10||v.length>15))return err('تحقق من رقم الهاتف.');
   if(f[3]==='email'&&v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return err('تحقق من البريد الإلكتروني.');
   if(v)d[f[0]]=v}
- /* لا يُرسل الرقم القومي كاملًا: بصمة SHA-256 + آخر ٤ أرقام فقط. */
- if(nidRaw){busy=true;var h='';try{h=await sha(nidRaw)}catch(e){busy=false;return err('تعذر تجهيز الرقم القومي بأمان في هذا المتصفح. حدّث المتصفح أو استخدم متصفحًا آخر.')}busy=false;delete d.nid;d.nid_h=h;d.nid_last4=nidRaw.slice(-4)}
+ /* لا يُرسل الرقم القومي ولا أي جزء منه: بصمة SHA-256 فقط (لا تُحفظ آخر ٤ أرقام). */
+ if(nidRaw){busy=true;var h='';try{h=await sha(nidRaw)}catch(e){busy=false;return err('تعذر تجهيز الرقم القومي بأمان في هذا المتصفح. حدّث المتصفح أو استخدم متصفحًا آخر.')}busy=false;delete d.nid;d.nid_h=h}
  if(k==='student'&&d.work_status==='أعمل'&&!d.workplace)return err('اكتب محل العمل.');
  if(!$('cs').checked)return err('يلزم الإقرار والموافقة للمتابعة.');
- try{if(Date.now()-(+localStorage.getItem(LK)||0)<30000)return err('انتظر قليلًا قبل إرسال نموذج آخر.')}catch(e){}
+ /* حماية من الإرسال المكرر أو المزدوج: نفس البيانات خلال ١٠ دقائق لا تُرسل مرتين. */
+ var fp=k+'|'+String(d.name||'')+'|'+String(d.nid_h||'')+'|'+String(d.phone||'');
+ try{if(Date.now()-(+localStorage.getItem(LK)||0)<30000)return err('انتظر قليلًا قبل إرسال نموذج آخر.');
+  var dup=JSON.parse(localStorage.getItem(LK+'_fp')||'null');
+  if(dup&&dup.fp===fp&&Date.now()-(+dup.ts||0)<600000)return err('سبق إرسال نفس البيانات من هذا الجهاز. إن أردت تصحيح بياناتك فتواصل مع إدارة القسم بدل الإرسال مرة أخرى.')}catch(e){}
  busy=true;var b=this;b.disabled=true;b.textContent='جارٍ الإرسال…';
  try{await boot();var r=ref();await db.collection('public_intake').add({ref:r,kind:k,d:d,status:'new',src:'web',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-  try{localStorage.setItem(LK,String(Date.now()))}catch(e){}$('rf').textContent=r;$('fm').hidden=true;$('done').hidden=false;window.scrollTo(0,0)
+  try{localStorage.setItem(LK,String(Date.now()));localStorage.setItem(LK+'_fp',JSON.stringify({fp:fp,ts:Date.now()}))}catch(e){}$('rf').textContent=r;$('fm').hidden=true;$('done').hidden=false;window.scrollTo(0,0)
  }catch(e){err(e&&e.code==='permission-denied'?'تعذر الإرسال حاليًا، تواصل مع القسم.':'تعذر الاتصال. تحقق من الإنترنت وأعد المحاولة.')}finally{busy=false;b.disabled=false;b.textContent='إرسال البيانات'}});
 })();
 </script>
