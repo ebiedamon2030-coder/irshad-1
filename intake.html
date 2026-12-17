@@ -47,7 +47,7 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-
   <div class="hp" aria-hidden="true"><label>لا تملأ<input id="hp" type="text" tabindex="-1" autocomplete="off"></label></div>
   <label class="chk"><input type="checkbox" id="cs"><span>أُقرّ بصحة البيانات وأوافق على استخدامها لأغراض القسم والكلية والجامعة فقط.</span></label>
   <div id="er" class="err" hidden></div><button class="go" id="go">إرسال البيانات</button>
-  <p class="note">لا تُدخل كلمات مرور أو بيانات بنكية. تصل بياناتك لإدارة القسم فقط ولا تُنشر.</p>
+  <p class="note">لا تُدخل كلمات مرور أو بيانات بنكية. تصل بياناتك لإدارة القسم فقط ولا تُنشر. الرقم القومي لا يُحفظ كاملًا: تُحفظ بصمة رقمية (SHA-256) وآخر ٤ أرقام فقط، ولا يمكن استرجاع الرقم منها.</p>
  </div>
  <div id="done" class="card ok" hidden><div style="font-size:42px">✅</div><h2>تم استلام بياناتك</h2><div>رقم الاستلام</div><b class="ref" id="rf"></b><p class="note">ستُراجَع بياناتك وتُعتمد في ملفك. يمكنك إغلاق الصفحة.</p></div>
 </main>
@@ -57,9 +57,23 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-
 (function(){'use strict';
 var $=function(i){return document.getElementById(i)},CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c'};
 var V='10.14.1',db=null,ready=null,busy=false,LK='irshad_intake_last';
+/* ===== App Check (reCAPTCHA v3) =====
+   ضع مفتاح الموقع (site key) هنا: Firebase Console ← App Check ← reCAPTCHA v3 ← إدارة المفاتيح.
+   اتركه كما هو الآن (العنصر النائب) ولن يتعطل شيء؛ يُتجاهل المفتاح النائب تلقائيًا. */
+var APPCHECK_SITE_KEY='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+var APPCHECK_PLACEHOLDER='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+/* رمز تصحيح App Check — يُستخدم على localhost فقط، ولا يوضع في نسخة منشورة. اتركه فارغًا = رمز مؤقت يُطبع في الكونسول. */
+var APPCHECK_DEBUG_TOKEN='';
+function isLocalHost(){return location.hostname==='localhost'||location.hostname==='127.0.0.1'||location.hostname==='[::1]'}
+function appCheckKey(){var k=String(window.IRSHAD_APPCHECK_KEY||APPCHECK_SITE_KEY||'').trim();return (k&&k!==APPCHECK_PLACEHOLDER)?k:''}
 function add(s){return new Promise(function(ok,no){var x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=function(){no(Error('load'))};document.head.appendChild(x)})}
+async function initAppCheck(app){var key=appCheckKey();if(!key)return false;try{
+  if(!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-check-compat.js');
+  if(isLocalHost()&&!window.FIREBASE_APPCHECK_DEBUG_TOKEN)window.FIREBASE_APPCHECK_DEBUG_TOKEN=APPCHECK_DEBUG_TOKEN||true;
+  var P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(key):(firebase.appCheck.ReCaptchaV3Provider?new firebase.appCheck.ReCaptchaV3Provider(key):key);
+  firebase.appCheck(app).activate(P,true);window.IRSHAD_APPCHECK_ON=true;return true}catch(e){return false}}
 function boot(){if(ready)return ready;ready=(async function(){if(!window.firebase||!firebase.firestore){await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-firestore-compat.js')}
- var app=firebase.apps.length?firebase.app():firebase.initializeApp(CFG);var k=window.IRSHAD_APPCHECK_KEY;if(k){try{if(!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-check-compat.js');var P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):k;firebase.appCheck(app).activate(P,true)}catch(e){}}db=firebase.firestore()})();return ready}
+ var app=firebase.apps.length?firebase.app():firebase.initializeApp(CFG);await initAppCheck(app);db=firebase.firestore()})();return ready}
 ['focusin','pointerdown'].forEach(function(e){document.addEventListener(e,function f(){boot().catch(function(){});document.removeEventListener(e,f)},{once:true})});
 var RANKS=['أستاذ','أستاذ مساعد','مدرس'],ARANKS=['مدرس مساعد','معيد'],DEG=['ماجستير','دكتوراه'];
 var F={student:[['name','الاسم بالعربية (رباعي)',1],['degree','الدرجة المسجل لها',1,'sel',DEG],['student_no','الرقم الجامعي (إن وُجد)'],['nid','الرقم القومي (14 رقمًا)',1,'nid'],['phone','رقم الهاتف',1,'tel'],['whatsapp','رقم الواتساب (إن اختلف)','','tel'],['email','البريد الإلكتروني','','email'],['address','العنوان الحالي',1],['work_status','هل تعمل حاليًا؟',1,'sel',['أعمل','لا أعمل']],['workplace','محل العمل (إن كنت تعمل)']],
@@ -74,17 +88,22 @@ function fields(){var k=kind(),L=k==='student'?F.student:P,h='';
  $('flds').innerHTML=h;$('er').hidden=true}
 $('kinds').addEventListener('change',fields);fields();
 function norm(s){return String(s||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[^0-9]/g,'')}
+/* بصمة الرقم القومي — نفس دالة student.html بالحرف (نفس البادئة) حتى يُطابق صف الاستكمال سجل الطالب في البوابة.
+   لا تغيّر البادئة 'irshad-luxor-v1:' وإلا انقطعت المطابقة. */
+async function sha(id){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('irshad-luxor-v1:'+id));return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('')}
 function err(m){var e=$('er');e.textContent=m;e.hidden=!m;if(m)e.scrollIntoView({block:'center'})}
 function ref(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='',r=new Uint32Array(8);(window.crypto||{getRandomValues:function(x){for(var i=0;i<x.length;i++)x[i]=Math.random()*4e9}}).getRandomValues(r);for(var i=0;i<8;i++)s+=a[r[i]%a.length];return 'I-'+s}
 $('go').addEventListener('click',async function(){
- if(busy)return;err('');var k=kind(),L=k==='student'?F.student:P,d={};
+ if(busy)return;err('');var k=kind(),L=k==='student'?F.student:P,d={},nidRaw='';
  if($('hp').value){$('fm').hidden=true;$('done').hidden=false;$('rf').textContent=ref();return}
  for(var i=0;i<L.length;i++){var f=L[i];if(f[0]==='#')continue;var v=$('f_'+f[0]).value.trim();if(f[3]==='nid'||f[3]==='tel')v=norm(v);
   if(f[2]&&!v)return err('أكمل الحقل: '+f[1]);
-  if(f[0]==='nid'&&v.length!==14)return err('الرقم القومي يجب أن يكون 14 رقمًا.');
+  if(f[0]==='nid'){if(v.length!==14)return err('الرقم القومي يجب أن يكون 14 رقمًا.');nidRaw=v}
   if(f[3]==='tel'&&v&&(v.length<10||v.length>15))return err('تحقق من رقم الهاتف.');
   if(f[3]==='email'&&v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return err('تحقق من البريد الإلكتروني.');
   if(v)d[f[0]]=v}
+ /* لا يُرسل الرقم القومي كاملًا: بصمة SHA-256 + آخر ٤ أرقام فقط. */
+ if(nidRaw){busy=true;var h='';try{h=await sha(nidRaw)}catch(e){busy=false;return err('تعذر تجهيز الرقم القومي بأمان في هذا المتصفح. حدّث المتصفح أو استخدم متصفحًا آخر.')}busy=false;delete d.nid;d.nid_h=h;d.nid_last4=nidRaw.slice(-4)}
  if(k==='student'&&d.work_status==='أعمل'&&!d.workplace)return err('اكتب محل العمل.');
  if(!$('cs').checked)return err('يلزم الإقرار والموافقة للمتابعة.');
  try{if(Date.now()-(+localStorage.getItem(LK)||0)<30000)return err('انتظر قليلًا قبل إرسال نموذج آخر.')}catch(e){}
