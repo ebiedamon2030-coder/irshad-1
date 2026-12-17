@@ -67,11 +67,25 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;text-align:center;col
 (function(){'use strict';
 var CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c'};
 var V='10.14.1',db=null,ready=null;
+/* ===== App Check (reCAPTCHA v3) =====
+   ضع مفتاح الموقع (site key) هنا: Firebase Console ← App Check ← reCAPTCHA v3 ← إدارة المفاتيح.
+   تركه نائبًا لا يعطل الصفحة؛ يُتجاهل المفتاح النائب تلقائيًا. */
+var APPCHECK_SITE_KEY='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+var APPCHECK_PLACEHOLDER='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+/* رمز تصحيح App Check — على localhost فقط، ولا يوضع في نسخة منشورة. */
+var APPCHECK_DEBUG_TOKEN='';
+function isLocalHost(){return location.hostname==='localhost'||location.hostname==='127.0.0.1'||location.hostname==='[::1]'}
+function appCheckKey(){var k=String(window.IRSHAD_APPCHECK_KEY||APPCHECK_SITE_KEY||'').trim();return (k&&k!==APPCHECK_PLACEHOLDER)?k:''}
 function add(s){return new Promise(function(ok,no){var x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=function(){no(Error('load'))};document.head.appendChild(x)})}
+async function initAppCheck(app){var key=appCheckKey();if(!key)return false;try{
+  if(!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-check-compat.js');
+  if(isLocalHost()&&!window.FIREBASE_APPCHECK_DEBUG_TOKEN)window.FIREBASE_APPCHECK_DEBUG_TOKEN=APPCHECK_DEBUG_TOKEN||true;
+  var P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(key):(firebase.appCheck.ReCaptchaV3Provider?new firebase.appCheck.ReCaptchaV3Provider(key):key);
+  firebase.appCheck(app).activate(P,true);window.IRSHAD_APPCHECK_ON=true;return true}catch(e){return false}}
 function boot(){if(ready)return ready;ready=(async function(){
  if(!window.firebase||!firebase.firestore){await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-firestore-compat.js')}
  var app=firebase.apps.length?firebase.app():firebase.initializeApp(CFG);
- var k=window.IRSHAD_APPCHECK_KEY;if(k){try{if(!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/'+V+'/firebase-app-check-compat.js');var P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):k;firebase.appCheck(app).activate(P,true)}catch(e){}}
+ await initAppCheck(app);
  db=firebase.firestore()})();return ready}
 ['focusin','pointerdown'].forEach(function(e){document.addEventListener(e,function f(){boot().catch(function(){});document.removeEventListener(e,f)},{once:true})});
 var $=function(i){return document.getElementById(i)};
@@ -92,6 +106,7 @@ function renderSecs(){var h='';DEF.forEach(function(s){var k=s[0],items=(CFGP[k]
 renderSecs();
 async function loadCfg(){try{await boot();var s=await db.collection('public_portal').doc('config').get();if(s.exists){CFGP=s.data()||{};renderSecs();if(CFGP.contact){$('ct').textContent='للتواصل مع الدراسات العليا: '+CFGP.contact;$('ct').hidden=false}}}catch(e){}}
 function toEn(s){return String(s).replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c)})}
+/* بصمة الرقم القومي — نموذج استكمال البيانات intake.html يستخدم نفس الدالة ونفس البادئة، فأي تعديل هنا يجب أن يُنسخ هناك. */
 async function sha(id){var b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('irshad-luxor-v1:'+id));return Array.prototype.map.call(new Uint8Array(b),function(x){return x.toString(16).padStart(2,'0')}).join('')}
 function days(a,b){return Math.round((Date.parse(a)-Date.parse(b))/864e5)}
 function today(){var t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')}

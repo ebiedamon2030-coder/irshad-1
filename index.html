@@ -220,6 +220,15 @@ root.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;
 (()=>{
 'use strict';
 const CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c',databaseURL:'https://irshad-luxor-default-rtdb.firebaseio.com'};
+/* ===== App Check (reCAPTCHA v3) =====
+   ضع مفتاح الموقع (site key) هنا: Firebase Console ← App Check ← reCAPTCHA v3 ← إدارة المفاتيح.
+   تركه نائبًا لا يعطل شيئًا؛ يُتجاهل المفتاح النائب تلقائيًا حتى تستبدله. */
+const APPCHECK_SITE_KEY='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+const APPCHECK_PLACEHOLDER='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
+/* رمز تصحيح App Check — يُستخدم على localhost فقط، ولا يوضع في نسخة منشورة. */
+const APPCHECK_DEBUG_TOKEN='';
+const isLocalHost=()=>location.hostname==='localhost'||location.hostname==='127.0.0.1'||location.hostname==='[::1]';
+const appCheckKey=()=>{const k=String(window.IRSHAD_APPCHECK_KEY||APPCHECK_SITE_KEY||'').trim();return (k&&k!==APPCHECK_PLACEHOLDER)?k:''};
 const MODULES={faculty:'أعضاء القسم',councils:'مجالس القسم',agenda:'جدول الأعمال والمحاضر',decisions:'القرارات والتكليفات',letters:'الخطابات الرسمية',students:'شؤون الطلاب',programs:'البرامج واللوائح',courses:'المقررات والأعباء',rooms:'القاعات',timetables:'الجداول الدراسية',research:'الدراسات العليا والبحث',trips:'الرحلات والزيارات',quality:'الجودة والاعتماد',committees:'اللجان والتكليفات',archive:'الأرشيف الرقمي',events:'التقويم والإشعارات',requests:'الطلبات الإدارية',settings:'الإعدادات',users:'المستخدمون',audit:'سجل المراجعة',ai:'مساعد الذكاء الاصطناعي'};
 const ACTIONS={view:'عرض',create:'إضافة',edit:'تعديل',archive:'أرشفة',approve:'اعتماد',export:'تصدير'};
 let app,auth,db,currentProfile=null;
@@ -235,8 +244,9 @@ function rejectWaiters(e){if(waiters.length)needsReload=true;const w=waiters;wai
 
 function activateAppCheck(a){
  try{
-  const k=window.IRSHAD_APPCHECK_KEY;if(!k||!firebase.appCheck)return false;
-  const P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):k;
+  const k=appCheckKey();if(!k||!firebase.appCheck)return false;
+  if(isLocalHost()&&!window.FIREBASE_APPCHECK_DEBUG_TOKEN)window.FIREBASE_APPCHECK_DEBUG_TOKEN=APPCHECK_DEBUG_TOKEN||true;
+  const P=(window.IRSHAD_APPCHECK_PROVIDER==='enterprise'&&firebase.appCheck.ReCaptchaEnterpriseProvider)?new firebase.appCheck.ReCaptchaEnterpriseProvider(k):(firebase.appCheck.ReCaptchaV3Provider?new firebase.appCheck.ReCaptchaV3Provider(k):k);
   firebase.appCheck(a).activate(P,true);window.IRSHAD_APPCHECK_ON=true;return true;
  }catch(e){console.warn('App Check activation failed',e);return false}
 }
@@ -293,7 +303,7 @@ function showGate(t=''){gate.style.display='flex';if(t)message(t,'error')}
 function hideGate(){gate.style.display='none'}
 function toggleRequest(){return;requestMode=!requestMode;$('#iaLoginFields').style.display=requestMode?'none':'block';$('#iaRequestFields').style.display=requestMode?'block':'none';$('#iaAuthTitle').textContent=requestMode?'طلب حساب جديد':'تسجيل الدخول للإدارة';$('#iaAuthSubmit').textContent=requestMode?'إرسال طلب للموافقة':'دخول آمن';$('#iaToggleRequest').textContent=requestMode?'العودة لتسجيل الدخول':'طلب إنشاء حساب';$('#iaAuthMsg').className='ia-auth-msg'}
 function grantsDefault(){const g={};Object.keys(MODULES).forEach(m=>g[m]=[]);return g}
-async function firebaseReady(){if(auth&&db)return;const add=s=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=()=>no(Error('تعذر تحميل مكتبات Firebase؛ تحقق من الاتصال بالإنترنت.'));document.head.append(x)});if(!window.firebase?.auth){await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js')}if(!firebase.apps.length)firebase.initializeApp(CFG);if(window.IRSHAD_APPCHECK_KEY&&!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js');app=firebase.app();activateAppCheck(app);auth=app.auth();db=app.firestore();try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(_){}}
+async function firebaseReady(){if(auth&&db)return;const add=s=>new Promise((ok,no)=>{const x=document.createElement('script');x.src=s;x.onload=ok;x.onerror=()=>no(Error('تعذر تحميل مكتبات Firebase؛ تحقق من الاتصال بالإنترنت.'));document.head.append(x)});if(!window.firebase?.auth){await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js');await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js')}if(!firebase.apps.length)firebase.initializeApp(CFG);if(appCheckKey()&&!firebase.appCheck)await add('https://www.gstatic.com/firebasejs/10.14.1/firebase-app-check-compat.js');app=firebase.app();activateAppCheck(app);auth=app.auth();db=app.firestore();try{db.settings({experimentalAutoDetectLongPolling:true,merge:true})}catch(_){}}
 function applyGrants(profile){currentProfile=profile;const adminRole=profile.role==='admin';adminBtn.style.display=adminRole?'block':'none';document.body.dataset.irshadRole=profile.role||'viewer';document.body.dataset.irshadApproved='true';window.IRSHAD_CURRENT_USER={uid:auth.currentUser.uid,email:auth.currentUser.email,...profile};window.IRSHAD_CAN=(module,action)=>adminRole||!!(currentProfile?.grants?.[module]||[]).includes(action);window.IRSHAD_REQUIRE=(module,action)=>{if(!window.IRSHAD_CAN(module,action)){alert('ليست لديك صلاحية '+(ACTIONS[action]||action)+' في وحدة '+(MODULES[module]||module));return false}return true};flushWaiters(profile);watchPending(adminRole);}
 async function handleUser(user){
 if(!user){currentProfile=null;stopIdle();watchPending(false);rejectWaiters(Error('login-required'));showGate();return}
@@ -3799,7 +3809,7 @@ async function loadCfg(){const g=await idb().collection('irshad_settings').doc('
 async function saveCfg(c){const d=JSON.parse(JSON.stringify(c));d.updatedAt=firebase.firestore.FieldValue.serverTimestamp();await idb().collection('irshad_settings').doc('dept_config').set(d);delete d.updatedAt;applyCfg(d);try{localStorage.setItem('irshad_dept_cfg',JSON.stringify(d))}catch(e){}return CFG}
 const cfgOnce=()=>{if(cfgLoaded)return;const p=window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile();if(p){cfgLoaded=true;loadCfg().catch(()=>{cfgLoaded=false})}};
 setInterval(cfgOnce,4000);cfgOnce();
-window.IRSHAD_KIT={openGradEditor:(typeof openGradEditor==='function'?openGradEditor:null),api,idb,list,esc,nm,nkey,dig,copyTxt,track,simName,fdm,todayIso,openSend,waNum,loadCfg,saveCfg,CFG_DEF,get cfg(){return CFG},get TERM(){return TERM},isAdm,alertMsg,addY,daysBetween};
+window.IRSHAD_KIT={openGradEditor:(typeof openGradEditor==='function'?openGradEditor:null),api,idb,list,esc,nm,nkey,dig,shaNid:sha,copyTxt,track,simName,fdm,todayIso,openSend,waNum,loadCfg,saveCfg,CFG_DEF,get cfg(){return CFG},get TERM(){return TERM},isAdm,alertMsg,addY,daysBetween};
 window.IRSHAD_TRK={mount,mountLaw,mountInbox,inboxCount,notify,track,count:trkCount,mountFiles};
 window.IRSHAD_MINUTES_IMPORT={open,extract};
 })();
@@ -3831,37 +3841,55 @@ function openSettings(){if(!need())return;const k=K(),{root,main}=ovl('⚙ إع�
   const sg=main.querySelector('#stg');if(sg)sg.onclick=()=>k.openGradEditor?k.openGradEditor():alert('غير متاح')};draw()}
 /* ================= البيانات الواردة (استكمال البيانات) ================= */
 const RANKP={'أستاذ':'أ.د','أستاذ مساعد':'أ.م.د','مدرس':'د','مدرس مساعد':'م.م','معيد':'م'};
-async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 البيانات الواردة (استكمال البيانات)');let L=[],F={s:'new',kd:''},busy=true,err='',RS=null,FC=null;
+async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 البيانات الواردة (استكمال البيانات)');let L=[],F={s:'new',kd:''},busy=true,err='',RS=null,FC=null,SEL=new Set();
  const col=()=>k.idb().collection('public_intake'),link=linkOf('intake.html');
+ /* الرقم القومي لا يُعرض كاملًا في أي مكان: الصفوف الجديدة تحمل nid_h (بصمة SHA-256) وnid_last4، والقديمة تحمل nid الخام. */
+ const nidInfo=d=>{d=d||{};const raw=k.dig(d.nid),l4=/^[0-9]{4}$/.test(String(d.nid_last4||''))?String(d.nid_last4):(raw.length>=4?raw.slice(-4):''),hash=String(d.nid_h||'').toLowerCase();
+  return{raw:raw.length===14?raw:'',hash:/^[a-f0-9]{64}$/.test(hash)?hash:'',mask:l4?'••••••••••'+l4:'—',legacy:raw.length===14}};
  async function load(){busy=true;err='';draw();try{const s=await col().orderBy('createdAt','desc').limit(150).get();L=s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){err=(e&&e.code==='permission-denied')?'لا تملك الصلاحية، أو لم تُضف قواعد public_intake في Firestore.':((e&&e.message)||String(e))}busy=false;draw()}
  const fdt=t=>{try{return (t&&t.toDate?t.toDate():new Date(t)).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})}catch(e){return ''}};
- function draw(){const sh=L.filter(x=>(!F.s||x.status===F.s)&&(!F.kd||x.kind===F.kd)),n=s=>L.filter(x=>x.status===s).length;
+ function draw(){const sh=L.filter(x=>(!F.s||x.status===F.s)&&(!F.kd||x.kind===F.kd)),n=s=>L.filter(x=>x.status===s).length,vis=sh.map(x=>x.id);
   main.innerHTML=`<p class="sub">بيانات يرسلها الطلاب وأعضاء هيئة التدريس من الرابط العام؛ تُراجَع ثم تُدمج في ملفاتهم بزر واحد.</p>
   <div class="c"><small class="dg">رابط الاستكمال:</small><div dir="ltr" style="word-break:break-all;font-size:13px;margin:4px 0">${k.esc(link)}</div><div class="ac"><button data-cl="1">نسخ الرابط</button><button data-sl="1">📤 إرسال الرابط (واتساب/بريد)</button><button data-rf="1">تحديث</button></div></div>
   <div class="sum">${[['r','new','جديد',n('new')],['g','done','تم الدمج',n('done')],['a','rejected','مرفوض',n('rejected')],['n','','الكل',L.length]].map(x=>`<button class="${x[0]}${F.s===x[1]?' on':''}" data-st="${x[1]}"><b>${x[3]}</b><span>${x[2]}</span></button>`).join('')}</div>
   <div class="ch">${[['','الكل'],['student','طلاب'],['faculty','أعضاء هيئة التدريس'],['assistant','هيئة معاونة']].map(([a,b])=>`<button class="${F.kd===a?'on':''}" data-kd="${a}">${b}</button>`).join('')}</div>
-  ${busy?'<div class="em">جارٍ التحميل…</div>':err?`<div class="al">${k.esc(err)}</div>`:sh.length?sh.map(x=>`<div class="c ${x.status==='new'?'soon':x.status==='done'?'ok':''}"><div class="t"><div class="tm"><b>${k.esc((x.d||{}).name||'—')}</b><div class="dg">${KIND[x.kind]||x.kind} · ${fdt(x.createdAt)} · <span dir="ltr">${k.esc(x.ref||'')}</span></div></div><span class="bdg">${x.status==='new'?'جديد':x.status==='done'?'تم الدمج':'مرفوض'}</span></div>
-   <details class="dd" ${x.status==='new'?'open':''}><summary>البيانات المرسلة</summary><div class="m" style="grid-template-columns:1fr">${Object.keys(LBL).filter(q=>(x.d||{})[q]).map(q=>`<span>${LBL[q]}: <b style="color:var(--tx)">${k.esc(x.d[q])}</b></span>`).join('')}</div></details>
-   <div class="ac">${x.status!=='done'?`<button class="pri" data-ap="${x.id}">اعتماد ودمج</button>`:''}${x.status==='new'?`<button data-rj="${x.id}">رفض</button>`:''}<button data-dl="${x.id}" style="color:#b42318">حذف</button></div></div>`).join(''):'<div class="em">لا توجد بيانات واردة</div>'}`;
+  ${sh.length?`<div class="ch"><label class="dg" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-all="1" ${vis.every(i=>SEL.has(i))?'checked':''}> تحديد الكل</label><button data-bulk="1" ${SEL.size?'':'disabled'} style="color:#b42318">حذف المحدد (${SEL.size})</button></div>`:''}
+  ${busy?'<div class="em">جارٍ التحميل…</div>':err?`<div class="al">${k.esc(err)}</div>`:sh.length?sh.map(x=>{const ni=nidInfo(x.d);
+   return `<div class="c ${x.status==='new'?'soon':x.status==='done'?'ok':''}"><div class="t"><div class="tm"><b>${k.esc((x.d||{}).name||'—')}</b><div class="dg">${KIND[x.kind]||x.kind} · ${fdt(x.createdAt)} · <span dir="ltr">${k.esc(x.ref||'')}</span></div></div><span class="bdg">${x.status==='new'?'جديد':x.status==='done'?'تم الدمج':'مرفوض'}</span><label class="dg" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sel="${x.id}" ${SEL.has(x.id)?'checked':''} title="تحديد للحذف الجماعي"></label></div>
+   <details class="dd" ${x.status==='new'?'open':''}><summary>البيانات المرسلة</summary><div class="m" style="grid-template-columns:1fr">${Object.keys(LBL).filter(q=>q!=='nid'&&q!=='nid_h'&&q!=='nid_last4'&&(x.d||{})[q]).map(q=>`<span>${LBL[q]}: <b style="color:var(--tx)">${k.esc(x.d[q])}</b></span>`).join('')}${(ni.raw||ni.hash)?`<span>الرقم القومي: <b dir="ltr" style="color:var(--tx)">${k.esc(ni.mask)}</b> <small class="dg">آخر ٤ أرقام فقط</small></span>`:''}</div>${ni.legacy?'<div class="al" style="margin-top:6px">صف قديم يحمل الرقم القومي كاملًا في قاعدة البيانات — احذفه بعد الدمج.</div>':''}</details>
+   <div class="ac">${x.status!=='done'?`<button class="pri" data-ap="${x.id}">اعتماد ودمج</button>`:''}${x.status==='new'?`<button data-rj="${x.id}">رفض</button>`:''}<button data-dl="${x.id}" style="color:#b42318">حذف</button></div></div>`}).join(''):'<div class="em">لا توجد بيانات واردة</div>'}`;
   const q=s=>main.querySelectorAll(s),one=s=>main.querySelector(s);
+  const updBulk=()=>{const b=one('[data-bulk]');if(b){b.textContent='حذف المحدد ('+SEL.size+')';b.disabled=!SEL.size}const a=one('[data-all]');if(a)a.checked=vis.length>0&&vis.every(i=>SEL.has(i))};
   one('[data-cl]').onclick=()=>k.copyTxt(link);one('[data-rf]').onclick=load;
   one('[data-sl]').onclick=()=>k.openSend({type:'gen',subject:'استكمال البيانات — '+k.cfg.dept.name,text:'برجاء استكمال بياناتكم الشخصية والعلمية عبر الرابط التالي (دقيقتان):\n'+link});
-  q('[data-st]').forEach(b=>b.onclick=()=>{F.s=b.dataset.st;draw()});q('[data-kd]').forEach(b=>b.onclick=()=>{F.kd=b.dataset.kd;draw()});
+  q('[data-st]').forEach(b=>b.onclick=()=>{F.s=b.dataset.st;SEL.clear();draw()});q('[data-kd]').forEach(b=>b.onclick=()=>{F.kd=b.dataset.kd;SEL.clear();draw()});
+  q('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?SEL.add(c.dataset.sel):SEL.delete(c.dataset.sel);updBulk()});
+  const al=one('[data-all]');if(al)al.onchange=()=>{vis.forEach(i=>al.checked?SEL.add(i):SEL.delete(i));draw()};
+  const bl=one('[data-bulk]');if(bl)bl.onclick=bulkDelete;
   q('[data-rj]').forEach(b=>b.onclick=async()=>{try{await col().doc(b.dataset.rj).update({status:'rejected'});const x=L.find(y=>y.id===b.dataset.rj);if(x)x.status='rejected';draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
-  q('[data-dl]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذه البيانات الواردة نهائيًا؟'))return;try{await col().doc(b.dataset.dl).delete();L=L.filter(y=>y.id!==b.dataset.dl);draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
+  q('[data-dl]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذه البيانات الواردة نهائيًا؟'))return;try{await col().doc(b.dataset.dl).delete();L=L.filter(y=>y.id!==b.dataset.dl);SEL.delete(b.dataset.dl);draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
   q('[data-ap]').forEach(b=>b.onclick=()=>approve(L.find(y=>y.id===b.dataset.ap)))}
- async function pickTarget(list_,name,nid,lab){const key=k.nkey(name),c=list_.filter(r=>{const d=r.data||{};return (nid&&k.dig(d.nid)===nid)||k.simName(k.nkey(d.name||r.title||''),key)||k.nkey(String(d.name||r.title||''))===key});
+ async function bulkDelete(){const ids=[...SEL];if(!ids.length)return;if(!confirm('حذف '+ids.length+' طلب استكمال بيانات نهائيًا؟ لا يمكن التراجع عن الحذف.'))return;
+  busy=true;draw();let ok=0,bad=0;
+  for(const id of ids){try{await col().doc(id).delete();L=L.filter(y=>y.id!==id);ok++}catch(e){bad++}}
+  SEL.clear();busy=false;draw();alert('تم حذف '+ok+' طلبًا.'+(bad?'\nتعذر حذف '+bad+' (تحقق من الصلاحيات).':''))}
+ async function pickTarget(list_,name,key,lab){const nk=k.nkey(name),c=[];
+  for(const r of list_){const dd=r.data||{},rn=k.dig(dd.nid);let hit=false;
+   if(key.raw&&rn===key.raw)hit=true;
+   else if(key.hash&&rn.length===14){try{hit=(await k.shaNid(rn))===key.hash}catch(e){hit=false}}
+   if(!hit){const rk=k.nkey(String(dd.name||r.title||''));hit=k.simName(rk,nk)||rk===nk}
+   if(hit)c.push(r)}
   if(!c.length)return confirm('لا يوجد ملف مطابق في «'+lab+'». إنشاء ملف جديد باسم «'+name+'»؟')?{create:true}:null;
-  if(c.length===1)return confirm('دمج البيانات في الملف القائم: «'+(c[0].data.name||c[0].title)+'»؟\n(إلغاء = اختيار آخر)')?{rec:c[0]}:(confirm('إنشاء ملف جديد بدلًا من ذلك؟')?{create:true}:null);
-  const t=prompt('عدة ملفات متشابهة، اكتب رقم الملف:\n'+c.map((r,i)=>(i+1)+') '+(r.data.name||r.title)).join('\n')+'\n0) إنشاء ملف جديد');if(t===null)return null;const i=+t;return i===0?{create:true}:(c[i-1]?{rec:c[i-1]}:null)}
- async function approve(x){const d=x.d||{},nid=k.dig(d.nid);try{
-  if(x.kind==='student'){RS=RS||await k.list('research');const t=await pickTarget(RS,d.name,nid,'الباحثين');if(!t)return;const f={nid:d.nid,phone:d.phone,whatsapp:d.whatsapp,email:d.email,address:d.address,work_status:d.work_status,workplace:d.workplace,student_no:d.student_no};
+  if(c.length===1)return confirm('دمج البيانات في الملف القائم: «'+((c[0].data||{}).name||c[0].title)+'»؟\n(إلغاء = اختيار آخر)')?{rec:c[0]}:(confirm('إنشاء ملف جديد بدلًا من ذلك؟')?{create:true}:null);
+  const t=prompt('عدة ملفات متشابهة، اكتب رقم الملف:\n'+c.map((r,i)=>(i+1)+') '+((r.data||{}).name||r.title)).join('\n')+'\n0) إنشاء ملف جديد');if(t===null)return null;const i=+t;return i===0?{create:true}:(c[i-1]?{rec:c[i-1]}:null)}
+ async function approve(x){const d=x.d||{},ni=nidInfo(d),key={raw:ni.raw,hash:ni.hash},hint=ni.raw?'':'\n(الرقم القومي غير محفوظ في النموذج الجديد — أدخله في الملف من المستند الورقي عند الحاجة.)';try{
+  if(x.kind==='student'){RS=RS||await k.list('research');const t=await pickTarget(RS,d.name,key,'الباحثين');if(!t)return;const f={nid:ni.raw,phone:d.phone,whatsapp:d.whatsapp,email:d.email,address:d.address,work_status:d.work_status,workplace:d.workplace,student_no:d.student_no};
    if(t.rec){const r=t.rec,nd=JSON.parse(JSON.stringify(r.data||{}));Object.keys(f).forEach(q=>{if(f[q])nd[q]=f[q]});if(!nd.degree&&d.degree)nd.degree=d.degree;nd.notes=((nd.notes||'')+' استُكملت البيانات من نموذج الاستكمال.').trim();await k.api('/record/'+r.id,'PUT',{title:r.title,data:nd,version:r.version,parent_id:r.parent_id||null})}
    else{const nd={kind:'r',name:d.name,researcher:d.name,degree:d.degree||'ماجستير',dept:k.cfg.dept.name,spec:'',spec2:'',reg:'',registration:'',year:'',enrol:'مقيد',title_ar:'',title_en:'',topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',extension_due:'',defense_date:'',sup:[],judges:[],timeline:[],title_history:[],sup_history:[],notes:'أُضيف من نموذج استكمال البيانات — يلزم استكمال التسجيل والإشراف.',src_kind:'intake'};Object.keys(f).forEach(q=>{nd[q]=f[q]||''});await k.api('/records/research','POST',{title:d.name,status:'مسودة',data:nd})}}
-  else{FC=FC||await k.list('faculty');const t=await pickTarget(FC,d.name,nid,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:d.nid,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
+  else{FC=FC||await k.list('faculty');const t=await pickTarget(FC,d.name,key,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:ni.raw,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
    if(t.rec){const r=t.rec,nd=JSON.parse(JSON.stringify(r.data||{}));Object.keys(nd0).forEach(q=>{if(nd0[q])nd[q]=nd0[q]});await k.api('/record/'+r.id,'PUT',{title:r.title,data:nd,version:r.version,parent_id:r.parent_id||null})}
-   else{const pre=RANKP[d.rank]||'';await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0})}}
-  await col().doc(x.id).update({status:'done',doneAt:new Date().toISOString()});x.status='done';RS=null;FC=null;draw();alert('تم الدمج في الملف.')
+   else{Object.keys(nd0).forEach(q=>{if(nd0[q]===undefined)delete nd0[q]});const pre=RANKP[d.rank]||'';await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0})}}
+  await col().doc(x.id).update({status:'done',doneAt:new Date().toISOString()});x.status='done';RS=null;FC=null;SEL.delete(x.id);draw();alert('تم الدمج في الملف.'+hint)
  }catch(e){alert('تعذر الدمج: '+((e&&e.code==='permission-denied')?'لا توجد صلاحية على هذه الوحدة.':((e&&e.message)||e)))}}
  load()}
 /* ================= ملف الجودة التلقائي ================= */
