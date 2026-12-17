@@ -2185,6 +2185,7 @@ function makeLauncher(){
     const items=[
       ['🗂 أدوات القسم',()=>openTools(),true],['📜 وضع القراءة الورقي (تشغيل/إيقاف)',()=>togglePaper(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['🔔 الإشعارات الفورية',()=>openTools('push'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
       ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['✉ الخطابات والتشكيلات وجدول أعمال المجلس',()=>{if(window.IRSHAD_LETTERS)IRSHAD_LETTERS.open()},can('letters','view')||can('councils','view')],['📤 إرسال سريع إلى واتساب',()=>{if(window.IRSHAD_SEND)IRSHAD_SEND.open()},true],['🎓 الدراسات العليا ومتابعة القيد',()=>{if(window.IRSHAD_RESEARCHERS)IRSHAD_RESEARCHERS.open('trk')},can('research','view')],['📥 الوارد العام (طلبات وشكاوى ومقترحات)',()=>{if(window.IRSHAD_INBOX)IRSHAD_INBOX.open()},isAdmin()],
+      ['📋 البيانات الواردة (استكمال البيانات)',()=>{if(window.IRSHAD_OPS&&window.IRSHAD_OPS.intake)window.IRSHAD_OPS.intake()},isAdmin()],
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
     ].filter(x=>x[2]);
