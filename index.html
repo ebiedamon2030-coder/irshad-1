@@ -46,7 +46,21 @@ Error generating stack: `+a.message+`
 .ia-top-admin{position:fixed;bottom:76px;left:18px;z-index:99999;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:999px;padding:11px 16px;display:none;cursor:pointer;box-shadow:0 8px 24px #0003}
 @media(max-width:760px){.ia-auth-shell{grid-template-columns:1fr}.ia-auth-brand{padding:28px;min-height:210px}.ia-auth-brand .foot{display:none}.ia-auth-form{padding:28px}.ia-auth-brand{padding:26px 24px}.ia-auth-brand h1{font-size:28px}.ia-auth-shell{min-height:0}.ia-user-row{grid-template-columns:1fr}.ia-grants{grid-column:auto}}
 </style>
-
+<style id="irshadPolishCss">
+/* ===== طبقة تنسيق موحّدة: ملاءمة الشاشات الصغيرة + الحواف الآمنة + أهداف لمس مريحة ===== */
+#irshadAccessAdmin,#irshadForcePw,#irshad-addon .ia-panel,#xpOv,#ac .mod,#irshadAccessGate{padding-top:calc(10px + env(safe-area-inset-top,0px))!important;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important}
+#irshadAccessAdmin .ia-admin-card,#irshad-addon .ia-card,#xpOv .xp,#ac .box{max-height:calc(100vh - 20px)!important;max-height:calc(100dvh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;overflow:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ovl header,#lt header,#rs header,#ac header,#mi header,#ncPanel .nc>header,#fnPanel .nc>header{padding-top:calc(10px + env(safe-area-inset-top,0px))!important}
+.ovl main,#lt main,#rs main,#ac main,#mi .bd,#ncPanel .nc>main,#fnPanel .nc>main{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.ia-card button,.ia-admin-card button,.ia-admin-tools button,.ia-user-row button,.ovl button,.ovl .ox,.xp button,#xpOv button,#mi header button,#lt header button,#rs header button{min-height:40px}
+.ia-card input,.ia-card select,.ia-card textarea,.ia-admin-card input,.ia-admin-card select,.ia-admin-card textarea,.ovl input,.ovl select,.ovl textarea,#xpOv input,#xpOv select,#xpOv textarea{min-height:42px;font-size:14px}
+.ia-card table,.ia-admin-card table,.xp table,.ovl table,#mi table,#lt table,#rs table{max-width:100%}
+.ia-card td,.ia-admin-card td,.xp td,.ovl td,#mi td,#lt td,#rs td{overflow-wrap:anywhere}
+.ia-card,.ia-admin-card{padding:18px!important}
+.ia-card h2,.ia-admin-card h2{font-size:18px;line-height:1.5}
+.ia-card h3,.ia-admin-card h3{margin:0 0 8px}
+@media(max-width:420px){.ia-card,.ia-admin-card{padding:14px!important;border-radius:16px!important}.ia-card h2,.ia-admin-card h2{font-size:16.5px}}
+</style>
 </head><body><div id="root"></div><script>(()=>{'use strict';
 const $=s=>document.querySelector(s); const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const css=`#irshad-addon{position:fixed;left:18px;bottom:18px;z-index:99999;font-family:inherit;direction:rtl}#irshad-addon .ia-launch{background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:14px;padding:13px 17px;box-shadow:0 8px 30px #102b5540;cursor:pointer;font-weight:800}#irshad-addon .ia-panel{position:fixed;inset:0;background:#07172bb8;display:none;align-items:center;justify-content:center;padding:16px;z-index:100000;backdrop-filter:blur(4px)}#irshad-addon .ia-panel.open{display:flex}#irshad-addon .ia-card{background:#fff;color:#18263b;width:min(920px,100%);max-height:92vh;overflow:auto;border-radius:18px;box-shadow:0 25px 80px #0005;padding:22px}#irshad-addon h2{margin:0 0 6px;color:#102b55}#irshad-addon .ia-muted{color:#66758a;font-size:13px;line-height:1.7}#irshad-addon .ia-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}#irshad-addon label{display:block;font-size:13px;font-weight:700;margin-bottom:5px}#irshad-addon input,#irshad-addon select,#irshad-addon textarea{width:100%;padding:10px;border:1px solid #d6deea;border-radius:9px;background:#fbfcfe;color:#18263b;font:inherit}#irshad-addon textarea{min-height:74px}#irshad-addon .ia-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}#irshad-addon button{cursor:pointer;border-radius:9px;padding:10px 14px;font-weight:700;border:1px solid #d6deea;background:#f3f6fa;color:#102b55}#irshad-addon button.primary{background:#102b55;color:#fff;border-color:#102b55}#irshad-addon button.gold{background:#c5a15a;color:#102b55;border-color:#c5a15a}#irshad-addon .ia-close{float:left}#irshad-addon .ia-tab{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #e5eaf1;padding:12px 0}#irshad-addon .ia-tab button.active{background:#e9eef6;border-color:#c5a15a}#irshad-addon .ia-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}#irshad-addon .ia-table th,#irshad-addon .ia-table td{padding:9px;border-bottom:1px solid #e9edf3;text-align:right;vertical-align:top}#irshad-addon .ia-status{padding:8px 11px;border-radius:8px;background:#f4f6f8;font-size:13px;margin-top:10px}#irshad-addon .ia-drop{border:2px dashed #c5a15a;border-radius:12px;padding:18px;text-align:center;background:#fffdf8}#irshad-addon .ia-pill{display:inline-block;background:#edf2f8;padding:3px 8px;border-radius:20px;font-size:11px}@media(max-width:650px){#irshad-addon .ia-grid{grid-template-columns:1fr}#irshad-addon .ia-card{padding:15px}#irshad-addon .ia-launch{padding:11px 13px}}`;
@@ -373,10 +387,10 @@ const AUTHERR={
  'auth/network-request-failed':'تعذر الاتصال بخدمة Firebase Authentication — تحقق من الإنترنت ومن النطاقات المصرّح بها (Authorized domains).',
  'auth/too-many-requests':'محاولات كثيرة، انتظر قليلًا ثم أعد المحاولة.'
 };
-function friendly(e){
+function friendly(e,where){
   const c=(e&&e.code)||'', m=(e&&e.message)||String(e);
   if(AUTHERR[c])return AUTHERR[c];
-  if(c==='permission-denied'||/insufficient permissions/i.test(m))return 'رفضت قواعد Firestore العملية (permission-denied). انشر ملف firestore.rules المرفق من Firebase Console ← Firestore Database ← Rules، وتأكد أن مستند حسابك في irshad_users حالته approved.';
+  if(c==='permission-denied'||/insufficient permissions/i.test(m))return 'تعذر قراءة '+(where?'«'+where+'»':'بعض البيانات')+' من Firestore (permission-denied). بقية النظام تعمل، وهذا الجزء فقط لن يظهر حتى تُصلح الصلاحية. الحل: من Firebase ← Firestore ← Rules انشر ملف firestore.rules المحدث، أو امنح الحساب صلاحية «عرض» لهذه الوحدة، ثم أعد تحميل الصفحة.';
   if(c==='failed-precondition'||/requires an index/i.test(m))return 'Firestore يطلب إنشاء فهرس (Index) لهذا الاستعلام: '+m;
   if(c==='unavailable'||/offline/i.test(m))return 'تعذر الوصول إلى Firestore — تحقق من الاتصال بالإنترنت.';
   if(c==='not-found'&&/database/i.test(m)||/database .* does not exist/i.test(m))return 'قاعدة Firestore غير منشأة في المشروع بعد. أنشئها من Firebase Console ← Firestore Database ← Create database.';
@@ -385,7 +399,7 @@ function friendly(e){
 function banner(msg){
   let b=document.getElementById('irshadFsBanner');
   if(!b){b=document.createElement('div');b.id='irshadFsBanner';
-    b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147481000;background:#fff0ef;color:#a22d26;border-bottom:2px solid #a22d26;padding:10px 16px;font-weight:600;font-size:13px;line-height:1.7;direction:rtl;white-space:pre-wrap';
+    b.style.cssText='position:fixed;top:0;left:0;right:0;z-index:2147481000;background:#fff0ef;color:#a22d26;border-bottom:2px solid #a22d26;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;font-weight:600;font-size:13px;line-height:1.7;direction:rtl;white-space:pre-wrap;max-height:45vh;max-height:45dvh;overflow:auto';
     b.innerHTML='<span></span> <button style="margin-inline-start:12px;cursor:pointer">إغلاق</button>';
     document.body.append(b);b.querySelector('button').onclick=()=>b.remove();}
   b.firstChild.textContent=msg;
@@ -435,10 +449,15 @@ async function modRecords(m){
   return s.docs.map(d=>({...d.data(),id:d.id}));
 }
 async function allRecords(){
-  const rs=await Promise.allSettled(RECMODS.map(modRecords));
-  const out=[];let err=null;
-  rs.forEach(r=>{if(r.status==='fulfilled')out.push(...r.value);else err=err||r.reason});
-  if(err)banner(friendly(err));
+  const rs=await Promise.allSettled(RECMODS.map(async m=>{try{return await modRecords(m)}catch(e){if(e&&!e.__mod)e.__mod=m;throw e}}));
+  const out=[];let err=null;const denied=[];
+  rs.forEach(r=>{if(r.status==='fulfilled')out.push(...r.value);else{err=err||r.reason;if(r.reason&&r.reason.__mod)denied.push(r.reason.__mod)}});
+  if(err){
+    const lbl=[...new Set(denied)].map(m=>((MODS[m]&&MODS[m].ar)||m)).join('، ');
+    if(/permission-denied|insufficient permissions/i.test(String(err.code||err.message||''))){
+      if(lbl)banner(friendly(err,lbl)); else console.warn('irshad: قراءة بعض الوحدات مرفوضة',err);
+    } else banner(friendly(err));
+  }
   out._err=err;
   return out;
 }
@@ -474,7 +493,7 @@ async function mutate(id,expectVersion,fn){
 /* ---------- الإعدادات ---------- */
 async function getSettings(){
   try{const s=await db().collection('irshad_settings').doc('main').get();return s.exists?{...((SEED.state||{}).settings||{}),...s.data()}:((SEED.state||{}).settings||{})}
-  catch(e){banner(friendly(e));return (SEED.state||{}).settings||{}}
+  catch(e){console.warn('irshad: تعذر قراءة الإعدادات',e);return (SEED.state||{}).settings||{}}
 }
 
 /* ---------- لوحة القيادة ---------- */
@@ -1011,7 +1030,30 @@ async function lettersPlan(){
 function injectToolsCss(){
   if(document.getElementById('irshadToolsCss'))return;
   const s=document.createElement('style');s.id='irshadToolsCss';
-  s.textContent='#irshadTools{position:fixed;inset:0;z-index:2147481400;background:#07172bcc;display:flex;align-items:center;justify-content:center;padding:12px;direction:rtl;font-family:inherit}#irshadTools .bx{background:#fff;color:#102b55;border-radius:18px;max-width:980px;width:100%;max-height:94vh;overflow:auto;padding:16px 18px}#irshadTools .tb{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0;border-bottom:1px solid #e3e8f0;padding-bottom:8px}#irshadTools .tb button,#irshadTools .bt{border:1px solid #cdd6e3;background:#f6f8fb;color:#102b55;border-radius:10px;padding:8px 13px;cursor:pointer;font-weight:700;font-family:inherit}#irshadTools .tb button.on,#irshadTools .bt.pr{background:#102b55;color:#fff;border-color:#c5a15a}#irshadTools input,#irshadTools select,#irshadTools textarea{border:1px solid #cdd6e3;border-radius:8px;padding:7px;font-family:inherit;max-width:100%}#irshadTools table{width:100%;border-collapse:collapse;font-size:13px}#irshadTools td,#irshadTools th{border-top:1px solid #e3e8f0;padding:6px;text-align:right;vertical-align:top}#irshadTools th{background:#f1f4f8}#irshadTools .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}#irshadTools .cd{background:#f6f8fb;border:1px solid #e3e8f0;border-radius:12px;padding:10px;text-align:center}#irshadTools .cd b{display:block;font-size:22px}#irshadTools .bar{height:14px;background:#e9eef5;border-radius:8px;overflow:hidden}#irshadTools .bar i{display:block;height:100%;background:#c5a15a}#irshadTools .rd{color:#a22d26;font-weight:800}#irshadTools .gn{color:#1b7a3d;font-weight:800}#irshadTools .mu{color:#5b6b82;font-size:12px;line-height:1.8}';
+  s.textContent='#irshadTools{position:fixed;inset:0;z-index:2147481400;background:#07172bcc;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));direction:rtl;font-family:inherit}'
+    +'#irshadTools .bx{background:var(--card,#fff);color:var(--ink,#102b55);border-radius:18px;width:100%;max-width:980px;max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px #0006}'
+    +'#irshadTools .th{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line,#e3e8f0);flex:none;background:var(--card,#fff);border-radius:18px 18px 0 0}'
+    +'#irshadTools .th h3{margin:0;font-size:16px;font-weight:800;color:var(--ink,#102b55)}'
+    +'#irshadTools .sc{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 14px calc(20px + env(safe-area-inset-bottom,0px))}'
+    +'#irshadTools .tb{display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:6px;margin:0 0 12px;border:0;padding:0}'
+    +'#irshadTools .tb button,#irshadTools .bt{border:1px solid var(--line,#cdd6e3);background:var(--soft,#f6f8fb);color:var(--ink,#102b55);border-radius:11px;padding:9px 10px;cursor:pointer;font-weight:700;font-family:inherit;font-size:13px;line-height:1.35;min-height:42px}'
+    +'#irshadTools .tb button{display:flex;align-items:center;justify-content:center;text-align:center;white-space:normal;word-break:break-word}'
+    +'#irshadTools .tg{grid-column:1/-1;margin:8px 2px 0;font-size:11.5px;font-weight:800;color:var(--muted,#5b6b82);letter-spacing:0}'
+    +'#irshadTools .tb button.on,#irshadTools .bt.pr{background:var(--navy,#102b55);color:#fff;border-color:#c5a15a}'
+    +'#irshadTools input,#irshadTools select,#irshadTools textarea{border:1px solid var(--line,#cdd6e3);border-radius:9px;padding:9px;font-family:inherit;font-size:14px;max-width:100%;background:var(--card,#fff);color:var(--ink,#102b55)}'
+    +'#irshadTools textarea{min-height:74px}'
+    +'#irshadTools table{width:100%;border-collapse:collapse;font-size:13px}'
+    +'#irshadTools td,#irshadTools th{border-top:1px solid var(--line,#e3e8f0);padding:7px 6px;text-align:right;vertical-align:top;overflow-wrap:anywhere}'
+    +'#irshadTools th{background:var(--soft,#f1f4f8)}'
+    +'#irshadTools iframe{max-width:100%}'
+    +'#irshadTools .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}'
+    +'#irshadTools .cd{background:var(--soft,#f6f8fb);border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:10px;text-align:center}'
+    +'#irshadTools .cd b{display:block;font-size:22px}'
+    +'#irshadTools .bar{height:14px;background:var(--soft,#e9eef5);border-radius:8px;overflow:hidden}'
+    +'#irshadTools .bar i{display:block;height:100%;background:#c5a15a}'
+    +'#irshadTools .rd{color:#a22d26;font-weight:800}#irshadTools .gn{color:#1b7a3d;font-weight:800}'
+    +'#irshadTools .mu{color:var(--muted,#5b6b82);font-size:12px;line-height:1.8}'
+    +'@media(max-width:400px){#irshadTools .tb{grid-template-columns:repeat(2,minmax(0,1fr))}#irshadTools .sc{padding:10px 11px calc(20px + env(safe-area-inset-bottom,0px))}}';
   document.head.append(s);
 }
 function openTools(start){
@@ -1019,12 +1061,16 @@ function openTools(start){
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
   const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['cal','التقويم الموحّد',()=>true],['remind','التذكيرات',()=>true],['push','الإشعارات الفورية',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['acts','صور وبيانات الأنشطة',()=>can('trips','view')],['actrep','التقرير الفصلي الشامل',()=>can('trips','view')||can('councils','view')],['bylaws','اللوائح الدراسية',()=>can('programs','view')||can('courses','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
-  ov.innerHTML='<div class="bx"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="tb">'+TABS.map(x=>'<button data-t="'+x[0]+'">'+x[1]+'</button>').join('')+'</div><div id="tBody">جارٍ التحميل...</div></div>';
+  const GRP={minutes:'المجلس والمواعيد',cal:'المجلس والمواعيد',remind:'المجلس والمواعيد',push:'المجلس والمواعيد',stats:'القرارات والخطابات',letters:'القرارات والخطابات',requests:'القرارات والخطابات',report:'القرارات والخطابات',acts:'الأنشطة واللوائح',actrep:'الأنشطة واللوائح',bylaws:'الأنشطة واللوائح',profile:'الحساب والإدارة',members:'الحساب والإدارة',backup:'الحساب والإدارة',restore:'الحساب والإدارة',guide:'الحساب والإدارة'};
+  let lastG='';
+  const tabsHtml=TABS.map(x=>{const g=GRP[x[0]]||'';let h='';if(g&&g!==lastG){h='<div class="tg">'+g+'</div>';lastG=g}return h+'<button data-t="'+x[0]+'">'+x[1]+'</button>'}).join('');
+  ov.innerHTML='<div class="bx"><div class="th"><h3>أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="sc"><div class="tb">'+tabsHtml+'</div><div id="tBody">جارٍ التحميل...</div></div></div>';
   document.body.append(ov);
   const body=ov.querySelector('#tBody');
   ov.querySelector('#tX').onclick=()=>ov.remove();
   const show=async t=>{
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+    const sc=ov.querySelector('.sc');if(sc)sc.scrollTop=0;
     body.textContent='جارٍ التحميل...';
     try{await ({minutes:tMinutes,cal:tCal,push:tPush,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,acts:tActs,actrep:tActRep,bylaws:tBylaws,profile:tProfile,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
@@ -2165,7 +2211,16 @@ async function tActRep(body){
 function makeLauncher(){
   if(!document.getElementById('irshadLauncherCss')){
     const css=document.createElement('style');css.id='irshadLauncherCss';
-    css.textContent='#irshad-addon .ia-launch{display:none!important}.ia-top-admin{display:none!important}#irshadMenu{position:fixed;bottom:74px;left:18px;z-index:2147481200;background:#fff;border:1px solid #c5a15a;border-radius:16px;box-shadow:0 12px 36px #0005;padding:8px;min-width:260px;direction:rtl;font-family:inherit}#irshadMenu button{display:block;width:100%;text-align:right;background:#fff;color:#102b55;border:0;border-radius:10px;padding:13px 14px;font-weight:700;font-size:14px;cursor:pointer;font-family:inherit}#irshadMenu button:hover{background:#f1f4f8}#irshadMenu{max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;min-width:270px}#irshadMenu .ig-h{display:flex;justify-content:space-between;align-items:center;background:#f4f6fa;margin-top:4px;padding:11px 14px}#irshadMenu .ig-h i{font-style:normal;transition:transform .15s;color:#c5a15a}#irshadMenu .ig-h.on i{transform:rotate(-90deg)}#irshadMenu .ig-b{display:none;margin:2px 12px 6px 0;padding-right:6px;border-right:3px solid #c5a15a}#irshadMenu .ig-b.on{display:block}#irshadMenu .ig-b button{padding:9px 12px;font-size:13px;font-weight:600}';
+    css.textContent='#irshad-addon .ia-launch{display:none!important}.ia-top-admin{display:none!important}'
+      +'#irshadMenu{position:fixed;bottom:calc(86px + env(safe-area-inset-bottom,0px));left:12px;z-index:2147481200;background:var(--card,#fff);color:var(--ink,#102b55);border:1px solid #c5a15a;border-radius:18px;box-shadow:0 14px 40px #0006;padding:8px;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 180px);max-height:calc(100dvh - 180px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;direction:rtl;font-family:inherit}'
+      +'#irshadMenu button{display:flex;align-items:center;gap:8px;width:100%;text-align:right;background:transparent;color:var(--ink,#102b55);border:0;border-radius:12px;padding:11px 12px;min-height:44px;font-weight:700;font-size:13.5px;line-height:1.45;cursor:pointer;font-family:inherit}'
+      +'#irshadMenu button:hover,#irshadMenu button:active{background:var(--soft,#f1f4f8)}'
+      +'#irshadMenu .ig-h{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--soft,#f4f6fa);margin-top:6px;padding:10px 12px;border-radius:12px;min-height:44px;font-size:13px;font-weight:800}'
+      +'#irshadMenu .ig-h i{font-style:normal;transition:transform .15s;color:#c5a15a;font-size:15px}'
+      +'#irshadMenu .ig-h.on i{transform:rotate(-90deg)}'
+      +'#irshadMenu .ig-b{display:none;margin:2px 10px 4px 0;padding-right:6px;border-right:3px solid #c5a15a}'
+      +'#irshadMenu .ig-b.on{display:block}'
+      +'#irshadMenu .ig-b button{padding:9px 10px;font-size:13px;font-weight:600;min-height:42px}';
     document.head.append(css);
   }
   const b=document.createElement('button');b.id='irshadLauncher';b.textContent='☰ القائمة';window.IRSHAD_COUNCIL_IMPORT=()=>openCouncilImport();
@@ -2181,7 +2236,7 @@ function makeLauncher(){
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
     ].filter(x=>x[2]);
-    const GR=[['🏠 أدوات القسم والتقويم',['أدوات القسم','التقويم','نشاط جديد','الإشعارات','القراءة الورقي','إرسال سريع']],['🎓 الدراسات العليا والخطابات',['الدراسات العليا','الخطابات','اللوائح']],['📸 الأنشطة والتقارير',['الأنشطة','التقرير']],['⚙ الإدارة والأرشيف',['الوارد','المستخدمين','أرشيف','كل أقسام','إعدادات','ملف الجودة','البيانات الواردة']]],used=new Set(),mk=([t,f])=>{const x=document.createElement('button');x.textContent=t;x.onclick=ev=>{ev.stopPropagation();m.remove();f()};return x},hs=[];
+    const GR=[['🏠 أدوات القسم والتقويم',['أدوات القسم','التقويم','نشاط جديد','الإشعارات','القراءة الورقي','إرسال سريع']],['🎓 الدراسات العليا والخطابات',['الدراسات العليا','الخطابات','اللوائح']],['📸 الأنشطة والتقارير',['الأنشطة','التقرير']],['⚙ الإدارة والأرشيف',['الوارد','المستخدمين','أرشيف','كل أقسام','إعدادات','ملف الجودة','البيانات الواردة']]],used=new Set(),mk=([t,f])=>{const x=document.createElement('button');const mm=t.match(/^(\S+)\s+([\s\S]+)$/);if(mm){const ic=document.createElement('i');ic.textContent=mm[1];ic.setAttribute('aria-hidden','true');ic.style.cssText='font-style:normal;font-size:15px;line-height:1;flex:none';const sp=document.createElement('span');sp.textContent=mm[2];sp.style.cssText='flex:1;text-align:right';x.append(ic,sp)}else x.textContent=t;x.onclick=ev=>{ev.stopPropagation();m.remove();f()};return x},hs=[];
     GR.forEach(([gt,ks])=>{const its=items.filter(it=>ks.some(k=>it[0].includes(k)));its.forEach(i=>used.add(i));if(!its.length)return;const hd=document.createElement('button'),bd=document.createElement('div');hd.className='ig-h';hd.innerHTML='<span>'+gt+'</span><i>‹</i>';bd.className='ig-b';its.forEach(it=>bd.append(mk(it)));hd.onclick=ev=>{ev.stopPropagation();const open=!bd.classList.contains('on');hs.forEach(([a,b])=>{a.classList.remove('on');b.classList.remove('on')});if(open){hd.classList.add('on');bd.classList.add('on');setTimeout(()=>hd.scrollIntoView({block:'nearest'}),0)}};hs.push([hd,bd]);m.append(hd,bd)});
     items.filter(i=>!used.has(i)).forEach(i=>m.append(mk(i)));
     document.body.append(m);
