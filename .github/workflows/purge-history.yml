@@ -1,0 +1,59 @@
+name: Purge researcher data from git history
+
+# ⚠️ غير موصى به. استخدم الطريقة المحلية في الكيت (١).
+# التشغيل يدوي فقط، ويكتب PURGE للتأكيد.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "اكتب PURGE (بحروف كبيرة) للمتابعة"
+        required: true
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  purge:
+    if: ${{ github.event.inputs.confirm == 'PURGE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install git-filter-repo
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://raw.githubusercontent.com/newren/git-filter-repo/main/git-filter-repo -o "$HOME/bin/git-filter-repo"
+          chmod +x "$HOME/bin/git-filter-repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Write replacement expressions
+        run: |
+          cat > /tmp/expr.txt <<'EXP'
+          regex:const XL=\[\{"n":1,.*?\}\];==>const XL=[];
+          EXP
+
+      - name: Rewrite history
+        run: |
+          git filter-repo --force --replace-text /tmp/expr.txt \
+            --invert-paths --path 'استمارة_بيانات_الباحثين.xlsx'
+
+      - name: Verify nothing remains (all three must print 0)
+        run: |
+          set -e
+          a=$(git log --all --oneline -S'const XL=[{' | wc -l)
+          b=$(git log --all --oneline -- 'استمارة_بيانات_الباحثين.xlsx' | wc -l)
+          echo "marker=$a xlsx=$b"
+          test "$a" -eq 0
+          test "$b" -eq 0
+
+      - name: Force-push rewritten history
+        run: |
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" || true
+          git push --force origin --all
+          git push --force origin --tags
