@@ -3921,4 +3921,40 @@ window.IRSHAD_OPS={settings:openSettings,intake:openIntake,quality:openQuality};
 })();
 
 </script>
+
+<script id="irshad-minutes-link">
+/* إضافة مستقلة: زر «محاضر المجالس (PDF)» — يظهر لمن يملك صلاحية عرض المجالس فقط.
+   لا يعدّل أي كود قائم في النظام؛ مجرد رابط إلى minutes.html. */
+(function(){
+  var mounted=false;
+  function gateOpen(){
+    var g=document.getElementById('irshadAccessGate');
+    if(!g) return false;
+    if(g.style.display==='none') return false;
+    try{return getComputedStyle(g).display!=='none'}catch(e){return true}
+  }
+  function allowed(){
+    try{
+      return document.body && document.body.dataset && document.body.dataset.irshadApproved==='true'
+        && !gateOpen() && window.IRSHAD_CAN && window.IRSHAD_CAN('councils','view');
+    }catch(e){return false}
+  }
+  function mount(){
+    if(mounted) return;
+    var a=document.createElement('a');
+    a.id='irshadMinutesLink';
+    a.href='minutes.html';
+    a.textContent='📄 محاضر المجالس (PDF)';
+    a.setAttribute('style','position:fixed;right:12px;bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:99997;background:#c5a15a;color:#102b55;border:1px solid #a9853f;border-radius:999px;padding:10px 15px;font:800 13.5px/1 Tahoma,sans-serif;text-decoration:none;box-shadow:0 8px 24px #0003;direction:rtl');
+    document.body.appendChild(a);
+    mounted=true;
+  }
+  function unmount(){
+    var a=document.getElementById('irshadMinutesLink');
+    if(a) a.remove();
+    mounted=false;
+  }
+  setInterval(function(){ if(allowed()) mount(); else if(mounted) unmount(); },1000);
+})();
+</script>
 </body></html>
