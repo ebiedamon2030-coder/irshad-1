@@ -1,0 +1,241 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function profilePath(uid) {
+      return /databases/$(database)/documents/irshad_users/$(uid);
+    }
+    function hasProfile() {
+      return signedIn() && exists(profilePath(request.auth.uid));
+    }
+    function me() {
+      return get(profilePath(request.auth.uid)).data;
+    }
+    function isApproved() {
+      return hasProfile() && me().status == 'approved';
+    }
+    function isAdmin() {
+      return isApproved() && me().role == 'admin';
+    }
+    function can(module, action) {
+      return isAdmin() || (isApproved()
+        && me().grants is map
+        && me().grants.get(module, []) is list
+        && (action in me().grants.get(module, [])));
+    }
+
+    function okS(d, k, n) {
+      return !(k in d) || (d[k] is string && d[k].size() <= n);
+    }
+
+    // users
+    match /irshad_users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, delete: if isAdmin();
+      // تعديل مستند المستخدم لمدير النظام فقط.
+      // كان المستخدم يستطيع تحويل mustChangePassword إلى false بنفسه دون تغيير كلمة المرور،
+      // فتبقى كلمة المرور المؤقتة التي يعرفها المدير صالحة. الآن يؤكد المدير تغيير كلمة المرور بعد أن يفعله المستخدم.
+      allow update: if isAdmin();
+    }
+
+    // profiles
+    match /irshad_profiles/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() || (
+        isApproved()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'photo', 'updatedAt', 'name_ar', 'name_en', 'rank', 'position', 'general_spec', 'specific_spec', 'highest_degree_univ', 'highest_degree_year', 'appointment_date', 'phone', 'whatsapp', 'alt_email', 'office', 'orcid', 'scholar', 'researchgate', 'languages', 'bio', 'theme'])
+        && (!('photo' in request.resource.data) || request.resource.data.photo.size() < 150000)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // records (all modules)
+    function canReadRecord(r) {
+      return r.module == 'requests'
+        ? (can('requests', 'approve') || (isApproved() && r.created_by == request.auth.uid))
+        : can(r.module, 'view');
+    }
+    function requestAccessOk(r) {
+      return r.module != 'requests' || can('requests', 'approve') || r.created_by == request.auth.uid;
+    }
+    match /irshad_records/{rid} {
+      allow read: if canReadRecord(resource.data);
+      allow create: if isAdmin() || (can(request.resource.data.module, 'create')
+        && request.resource.data.created_by == request.auth.uid
+        && (request.resource.data.status in ['مسودة', 'مقترح', 'محال']
+            || can(request.resource.data.module, 'approve')));
+      allow update: if requestAccessOk(resource.data)
+        && request.resource.data.module == resource.data.module && (
+        (request.resource.data.status == resource.data.status
+          && request.resource.data.archived == resource.data.archived
+          && can(resource.data.module, 'edit'))
+        || (request.resource.data.status != resource.data.status
+          && (can(resource.data.module, 'approve')
+            || (can(resource.data.module, 'edit')
+              && !(request.resource.data.status in ['معتمد', 'صادر', 'مؤرشف']))))
+        || (request.resource.data.archived != resource.data.archived
+          && can(resource.data.module, 'archive'))
+      );
+      allow delete: if false;
+
+      match /history/{hid} {
+        allow read: if can(get(/databases/$(database)/documents/irshad_records/$(rid)).data.module, 'view');
+        allow create: if isApproved() && (
+          can(get(/databases/$(database)/documents/irshad_records/$(rid)).data.module, 'edit')
+          || can(get(/databases/$(database)/documents/irshad_records/$(rid)).data.module, 'approve')
+          || can(get(/databases/$(database)/documents/irshad_records/$(rid)).data.module, 'archive'));
+        allow update, delete: if false;
+      }
+    }
+
+    // settings, roles, finals, audit
+    match /irshad_settings/{id} {
+      allow read: if isApproved();
+      allow write: if isAdmin() || can('settings', 'edit');
+    }
+    match /irshad_roles/{id} {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+    }
+    match /irshad_finals/{fid} {
+      allow read: if can(resource.data.module, 'view');
+      allow create: if can(request.resource.data.module, 'approve') && request.resource.data.created_by == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /irshad_notif_state/{uid} {
+      allow read, write: if isApproved() && request.auth.uid == uid;
+    }
+    match /irshad_audit/{id} {
+      allow read: if isAdmin() || can('audit', 'view');
+      allow create: if isApproved() && request.resource.data.actor_id == request.auth.uid
+        && request.resource.data.action is string && request.resource.data.action.size() < 100
+        && request.resource.data.at is string;
+      allow update, delete: if false;
+    }
+
+    // legacy councils archive
+    match /legacy_councils/{docId} {
+      allow read: if can('archive', 'view') || can('councils', 'view');
+      allow create: if can('archive', 'create') || can('councils', 'create');
+      allow update: if can('archive', 'edit') || can('councils', 'edit');
+      allow delete: if can('archive', 'archive') || can('councils', 'archive');
+    }
+
+    // push devices
+    match /irshad_push/{puid} {
+      allow read, write: if isApproved() && request.auth.uid == puid;
+    }
+
+    // media
+    match /irshad_media/{mid} {
+      allow read: if can('trips', 'view');
+      allow create: if can('trips', 'create')
+        && request.resource.data.created_by == request.auth.uid
+        && request.resource.data.img.size() < 950000;
+      allow update, delete: if can('trips', 'edit');
+    }
+
+    // ---- student files (certificates, scans) stored as chunks ----
+    match /irshad_files/{fid} {
+      allow read: if can('research', 'view');
+      allow create: if can('research', 'edit')
+        && request.resource.data.rid is string
+        && request.resource.data.size is number && request.resource.data.size < 8000000;
+      allow update, delete: if can('research', 'edit');
+
+      match /chunks/{cid} {
+        allow read: if can('research', 'view');
+        allow create: if can('research', 'edit')
+          && request.resource.data.d is string && request.resource.data.d.size() < 900000;
+        allow update, delete: if can('research', 'edit');
+      }
+    }
+
+    // ---- PUBLIC PORTAL (no login) ----
+
+    // inbox: anyone can create (strict shape), only admin can read/update/delete
+    match /public_inbox/{id} {
+      allow create: if request.resource.data.keys().hasAll(['ref', 'type', 'subject', 'body', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['ref', 'type', 'subject', 'body', 'name', 'contact', 'status', 'createdAt', 'src'])
+        && request.resource.data.type in ['request', 'complaint', 'idea', 'inquiry']
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.ref is string && request.resource.data.ref.size() <= 20
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 3 && request.resource.data.subject.size() <= 150
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 10 && request.resource.data.body.size() <= 3000
+        && (!('name' in request.resource.data)
+            || (request.resource.data.name is string && request.resource.data.name.size() <= 100))
+        && (!('contact' in request.resource.data)
+            || (request.resource.data.contact is string && request.resource.data.contact.size() <= 100));
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    // request tracking by reference number (doc id = ref). Public can read one doc by id, never list.
+    match /public_status/{ref} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isAdmin() || (ref.matches('R-[A-Z0-9]{6}')
+        && request.resource.data.keys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.updatedAt == request.time);
+      allow update, delete: if isAdmin();
+    }
+
+    // graduate student lookup: doc id = SHA-256 hash of the national id.
+    // المستند يحمل البصمة فقط ولا يحمل الرقم القومي ولا آخر ٤ أرقام منه.
+    match /public_students/{h} {
+      allow get: if h.matches('[a-f0-9]{64}');
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // data completion form (students + staff): anyone can create (strict shape), only admin can read
+    match /public_intake/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['ref', 'kind', 'd', 'status', 'createdAt', 'src'])
+        && request.resource.data.keys().hasAll(['ref', 'kind', 'd', 'status', 'createdAt'])
+        && request.resource.data.kind in ['student', 'faculty', 'assistant']
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.ref is string && request.resource.data.ref.size() <= 20
+        && request.resource.data.d is map
+        && request.resource.data.d.keys().hasOnly(['name', 'name_en', 'degree', 'student_no', 'nid_h', 'phone', 'whatsapp', 'email', 'address', 'work_status', 'workplace', 'spec', 'spec2', 'rank', 'appointment_date', 'ma_title_ar', 'ma_title_en', 'ma_place', 'ma_year', 'phd_title_ar', 'phd_title_en', 'phd_place', 'phd_year'])
+        && request.resource.data.d.keys().hasAll(['name', 'nid_h', 'phone'])
+        // الرقم القومي لا يُخزَّن ولا يُرسل أي جزء منه: بصمة SHA-256 فقط (64 hex صغيرة) للمطابقة.
+        // أُزيل حقل nid_last4 (آخر ٤ أرقام) لأنه كان يُخزَّن بجانب البصمة دون حاجة.
+        && request.resource.data.d.nid_h is string && request.resource.data.d.nid_h.matches('^[a-f0-9]{64}$')
+        && okS(request.resource.data.d, 'name', 200) && okS(request.resource.data.d, 'name_en', 200)
+        && okS(request.resource.data.d, 'degree', 40) && okS(request.resource.data.d, 'student_no', 40)
+        && okS(request.resource.data.d, 'phone', 20) && okS(request.resource.data.d, 'whatsapp', 20)
+        && okS(request.resource.data.d, 'email', 120) && okS(request.resource.data.d, 'address', 300)
+        && okS(request.resource.data.d, 'work_status', 40) && okS(request.resource.data.d, 'workplace', 300)
+        && okS(request.resource.data.d, 'spec', 200) && okS(request.resource.data.d, 'spec2', 200)
+        && okS(request.resource.data.d, 'rank', 40) && okS(request.resource.data.d, 'appointment_date', 20)
+        && okS(request.resource.data.d, 'ma_title_ar', 400) && okS(request.resource.data.d, 'ma_title_en', 400)
+        && okS(request.resource.data.d, 'ma_place', 200) && okS(request.resource.data.d, 'ma_year', 10)
+        && okS(request.resource.data.d, 'phd_title_ar', 400) && okS(request.resource.data.d, 'phd_title_en', 400)
+        && okS(request.resource.data.d, 'phd_place', 200) && okS(request.resource.data.d, 'phd_year', 10);
+      allow get, list: if isAdmin();
+      allow update, delete: if isAdmin() || can('research', 'edit');
+    }
+
+    // editable portal content (documents lists, instructions)
+    match /public_portal/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
