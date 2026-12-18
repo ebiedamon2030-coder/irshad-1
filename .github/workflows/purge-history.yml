@@ -1,6 +1,5 @@
 name: Purge researcher data from git history
 
-# ⚠️ غير موصى به. استخدم الطريقة المحلية في الكيت (١).
 # التشغيل يدوي فقط، ويكتب PURGE للتأكيد.
 
 on:
@@ -43,14 +42,22 @@ jobs:
           git filter-repo --force --replace-text /tmp/expr.txt \
             --invert-paths --path 'استمارة_بيانات_الباحثين.xlsx'
 
-      - name: Verify nothing remains (all three must print 0)
+      - name: Drop stale remote-tracking refs
         run: |
-          set -e
+          git for-each-ref --format='delete %(refname)' refs/remotes | git update-ref --stdin || true
+          git for-each-ref --format='%(refname)' | head -50
+
+      - name: Verify nothing remains
+        run: |
           a=$(git log --all --oneline -S'const XL=[{' | wc -l)
           b=$(git log --all --oneline -- 'استمارة_بيانات_الباحثين.xlsx' | wc -l)
-          echo "marker=$a xlsx=$b"
-          test "$a" -eq 0
-          test "$b" -eq 0
+          echo "marker_commits=$a xlsx_commits=$b"
+          if [ "$a" -ne 0 ] || [ "$b" -ne 0 ]; then
+            echo "STILL PRESENT - first offending commits:"
+            git log --all --oneline -S'const XL=[{' | head -5
+            git log --all --oneline -- 'استمارة_بيانات_الباحثين.xlsx' | head -5
+            exit 1
+          fi
 
       - name: Force-push rewritten history
         run: |
