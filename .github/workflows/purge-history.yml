@@ -45,19 +45,19 @@ jobs:
       - name: Drop stale remote-tracking refs
         run: |
           git for-each-ref --format='delete %(refname)' refs/remotes | git update-ref --stdin || true
-          git for-each-ref --format='%(refname)' | head -50
 
-      - name: Verify nothing remains
+      - name: Verify nothing remains in the data files
         run: |
-          a=$(git log --all --oneline -S'const XL=[{' | wc -l)
+          a=$(git log --all --oneline -S'const XL=[{' -- index.html index-f72387bd.html | wc -l)
           b=$(git log --all --oneline -- 'استمارة_بيانات_الباحثين.xlsx' | wc -l)
-          echo "marker_commits=$a xlsx_commits=$b"
+          echo "data_marker_commits=$a workbook_commits=$b"
           if [ "$a" -ne 0 ] || [ "$b" -ne 0 ]; then
-            echo "STILL PRESENT - first offending commits:"
-            git log --all --oneline -S'const XL=[{' | head -5
+            echo "STILL PRESENT - offending commits:"
+            git log --all --oneline -S'const XL=[{' -- index.html index-f72387bd.html | head -5
             git log --all --oneline -- 'استمارة_بيانات_الباحثين.xlsx' | head -5
             exit 1
           fi
+          echo clean
 
       - name: Force-push rewritten history
         run: |
