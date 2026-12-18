@@ -1101,11 +1101,18 @@ ${await window.IRSHAD_DOCFOOT.html(dcode,[c.id,c.version,c.status,d,items],isFin
 }
 
 /* ---------- 2) التذكيرات ---------- */
+const PEND_DAYS=7; /* بعد كم يوم يبدأ تذكير المحضر غير المعتمد */
 async function collectReminders(){
   const g=m=>modRecords(m).catch(()=>[]);
   const [co,rs,dc,rq,ev]=await Promise.all(['councils','research','decisions','requests','events'].map(g));
   const out=[],add=(date,kind,title,extra)=>{const dt=validDate(date);if(dt)out.push({date:dt,days:daysTo(dt),kind,title,extra:extra||''})};
   co.filter(r=>!r.archived).forEach(r=>{const dt=validDate((r.data||{}).date);if(dt&&daysTo(dt)>=0)add(dt,'مجلس',r.title)});
+  /* المحاضر المعلقة: مجلس لم يُعتمد ولم يُؤرشف وعدّت عليه المدة يظهر تذكيرًا مستقلًا */
+  co.filter(r=>!r.archived&&!['معتمد','مؤرشف'].includes(r.status)&&(isAdmin()||can('councils','approve'))).forEach(r=>{
+    const since=validDate(String(r.updated_at||r.created_at||'').slice(0,10));if(!since)return;
+    const age=-daysTo(since);if(age<PEND_DAYS)return;
+    out.push({date:since,days:age,kind:'محضر معلق',title:r.title,extra:'رقم '+String((r.data||{}).number||'—')+' · '+(r.status||'مسودة')});
+  });
   rs.filter(r=>!r.archived).forEach(r=>{const x=r.data||{};add(x.extension_due,'نهاية مدة تسجيل رسالة',(x.researcher?x.researcher+' — ':'')+r.title,x.degree||'')});
   dc.filter(r=>!r.archived&&['معتمد','قيد التنفيذ','متأخر'].includes(r.status)).forEach(r=>add((r.data||{}).due,'موعد تنفيذ قرار',r.title));
   rq.filter(r=>!r.archived&&!['مقبول','مرفوض','مؤرشف'].includes(r.status)).forEach(r=>add((r.data||{}).due,'موعد طلب إداري',r.title));
@@ -1172,8 +1179,8 @@ function openTools(start){
   injectToolsCss();
   const old=document.getElementById('irshadTools');if(old)old.remove();
   const ov=document.createElement('div');ov.id='irshadTools';
-  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['cal','التقويم الموحّد',()=>true],['remind','التذكيرات',()=>true],['push','الإشعارات الفورية',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['acts','صور وبيانات الأنشطة',()=>can('trips','view')],['actrep','التقرير الفصلي الشامل',()=>can('trips','view')||can('councils','view')],['bylaws','اللوائح الدراسية',()=>can('programs','view')||can('courses','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
-  const GRP={minutes:'المجلس والمواعيد',cal:'المجلس والمواعيد',remind:'المجلس والمواعيد',push:'المجلس والمواعيد',stats:'القرارات والخطابات',letters:'القرارات والخطابات',requests:'القرارات والخطابات',report:'القرارات والخطابات',acts:'الأنشطة واللوائح',actrep:'الأنشطة واللوائح',bylaws:'الأنشطة واللوائح',profile:'الحساب والإدارة',members:'الحساب والإدارة',backup:'الحساب والإدارة',restore:'الحساب والإدارة',guide:'الحساب والإدارة'};
+  const TABS=[['minutes','محضر المجلس الرسمي',()=>can('councils','view')],['cal','التقويم الموحّد',()=>true],['remind','التذكيرات',()=>true],['push','الإشعارات الفورية',()=>true],['stats','إحصائيات القرارات',()=>can('decisions','view')],['letters','توجيه الخطابات',()=>can('decisions','view')&&can('letters','create')],['requests','الطلبات',()=>can('requests','create')||can('requests','approve')],['report','تقرير الفصل',()=>can('councils','view')&&can('decisions','view')],['acts','صور وبيانات الأنشطة',()=>can('trips','view')],['actrep','التقرير الفصلي الشامل',()=>can('trips','view')||can('councils','view')],['bylaws','اللوائح الدراسية',()=>can('programs','view')||can('courses','view')],['profile','ملفي الشخصي',()=>true],['members','بيانات الأعضاء',()=>isAdmin()],['weekly','الملخص الأسبوعي',()=>isAdmin()],['backup','النسخ الاحتياطي',()=>isAdmin()],['restore','استعادة من نسخة',()=>isAdmin()],['guide','دليل الاستخدام',()=>true]].filter(x=>x[2]());
+  const GRP={minutes:'المجلس والمواعيد',cal:'المجلس والمواعيد',remind:'المجلس والمواعيد',push:'المجلس والمواعيد',stats:'القرارات والخطابات',letters:'القرارات والخطابات',requests:'القرارات والخطابات',report:'القرارات والخطابات',acts:'الأنشطة واللوائح',actrep:'الأنشطة واللوائح',bylaws:'الأنشطة واللوائح',profile:'الحساب والإدارة',members:'الحساب والإدارة',weekly:'الحساب والإدارة',backup:'الحساب والإدارة',restore:'الحساب والإدارة',guide:'الحساب والإدارة'};
   let lastG='';
   const tabsHtml=TABS.map(x=>{const g=GRP[x[0]]||'';let h='';if(g&&g!==lastG){h='<div class="tg">'+g+'</div>';lastG=g}return h+'<button data-t="'+x[0]+'">'+x[1]+'</button>'}).join('');
   ov.innerHTML='<div class="bx"><div class="th"><h3>أدوات القسم</h3><button class="bt" id="tX">إغلاق</button></div><div class="sc"><div class="tb">'+tabsHtml+'</div><div id="tBody">جارٍ التحميل...</div></div></div>';
@@ -1184,7 +1191,7 @@ function openTools(start){
     ov.querySelectorAll('.tb button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
     const sc=ov.querySelector('.sc');if(sc)sc.scrollTop=0;
     body.textContent='جارٍ التحميل...';
-    try{await ({minutes:tMinutes,cal:tCal,push:tPush,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,acts:tActs,actrep:tActRep,bylaws:tBylaws,profile:tProfile,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
+    try{await ({minutes:tMinutes,cal:tCal,push:tPush,remind:tRemind,stats:tStats,letters:tLetters,requests:tRequests,report:tReport,acts:tActs,actrep:tActRep,bylaws:tBylaws,profile:tProfile,weekly:tWeekly,members:tMembers,backup:tBackup,restore:tRestore,guide:tGuide})[t](body)}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'}
   };
   ov.querySelectorAll('.tb button').forEach(b=>b.onclick=()=>show(b.dataset.t));
   show(TABS.some(x=>x[0]===start)?start:TABS[0][0]);
@@ -1208,7 +1215,7 @@ async function tRemind(body){
   body.innerHTML=`<div>نطاق العرض: <select id="rW"><option value="7">7 أيام</option><option value="30" selected>30 يومًا</option><option value="90">90 يومًا</option><option value="9999">الكل</option></select></div><div id="rN" style="margin:8px 0"></div><div id="rL"></div>${canAdd?`<hr><b>إضافة تذكير جديد</b><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-top:6px"><input id="rT" placeholder="العنوان"><input id="rD" type="date"><select id="rK"><option>اجتماع</option><option>مجلس</option><option>تسجيل رسالة علمية</option><option>أخرى</option></select><input id="rX" placeholder="تفاصيل (اختياري)"></div><button class="bt pr" id="rA" style="margin-top:8px">إضافة</button> <span id="rM"></span>`:''}<p class="mu">تُجمع التذكيرات تلقائيًا من: تواريخ المجالس، نهاية مدد تسجيل الرسائل، مواعيد القرارات والطلبات، وما تضيفه هنا. الإشعارات الفورية خارج الصفحة تحتاج Firebase Cloud Messaging (مرحلة لاحقة).</p>`;
   const draw=()=>{
     const w=+body.querySelector('#rW').value, l=all.filter(x=>x.days<=w);
-    body.querySelector('#rL').innerHTML=l.length?'<table><tr><th>الموعد</th><th>النوع</th><th>البند</th><th>المتبقي</th></tr>'+l.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.kind)}</td><td>${esc(x.title)}${x.extra?'<div class="mu">'+esc(x.extra)+'</div>':''}</td><td class="${x.days<0?'rd':x.days<=7?'rd':''}">${dayTxt(x.days)}</td></tr>`).join('')+'</table>':'<p class="mu">لا توجد تذكيرات في هذا النطاق.</p>';
+    body.querySelector('#rL').innerHTML=l.length?'<table><tr><th>الموعد</th><th>النوع</th><th>البند</th><th>المتبقي</th></tr>'+l.map(x=>`<tr><td>${esc(x.date)}</td><td>${esc(x.kind)}</td><td>${esc(x.title)}${x.extra?'<div class="mu">'+esc(x.extra)+'</div>':''}</td><td class="${x.days<0?'rd':x.days<=7?'rd':''}">${esc(x.label||dayTxt(x.days))}</td></tr>`).join('')+'</table>':'<p class="mu">لا توجد تذكيرات في هذا النطاق.</p>';
   };
   body.querySelector('#rW').onchange=draw;draw();
   const nbox=body.querySelector('#rN');
@@ -1352,7 +1359,72 @@ async function buildBackup(withHistory){
   return out;
 }
 const daysSince=iso=>iso?Math.floor((Date.now()-Date.parse(iso))/864e5):null;
+/* نسخة بضغطة واحدة من القائمة: تُبنى وتُنزّل فورًا بلا فتح أي نافذة، وتُسجّل تاريخ آخر نسخة */
+async function quickBackup(withHistory){
+  if(!isAdmin())throw Error('النسخة الاحتياطية لمدير النظام فقط.');
+  const b=await buildBackup(withHistory!==false);
+  const txt=JSON.stringify(b,null,1);
+  const name='irshad-backup-'+now().slice(0,19).replace(/[:T]/g,'-')+'.json';
+  save(new Blob([txt],{type:'application/json'}),name);
+  try{await markBackup()}catch(e){}
+  await audit('backup','one-click',{records:(b.collections.irshad_records||[]).length,bytes:txt.length});
+  return {name,records:(b.collections.irshad_records||[]).length,bytes:txt.length};
+}
+function oneClickBackup(){
+  showToast('جارٍ تجهيز النسخة الكاملة…','backup');
+  return quickBackup(true).then(r=>showToast('تم تنزيل النسخة: '+r.records+' سجل — '+Math.round(r.bytes/1024)+' كيلوبايت. احفظها خارج الجهاز.','backup'))
+    .catch(e=>alert(friendly(e)));
+}
 async function markBackup(){await db().collection('irshad_settings').doc('main').set({last_backup_at:now(),last_backup_by:auth().currentUser.email||'',updatedAt:ts()},{merge:true})}
+/* ---------- الملخص الأسبوعي للمدير ----------
+   يُحسب عند فتح اللوحة فقط: الخطة المجانية في Firebase لا تشغّل مهامًا مجدولة ولا ترسل بريدًا آليًا،
+   فالتجميع يجري في المتصفح من البيانات المتاحة للحساب، ويُعرض عند الفتح لا في الخلفية. */
+const WK_KEY=()=>'irshad_weekly_seen_'+uid();
+const wkSpan=off=>{const to=new Date(Date.now()-off*7*864e5),from=new Date(to.getTime()-6*864e5),f=d=>d.toISOString().slice(0,10);return {from:f(from),to:f(to)}};
+const inSpan=(iso,s)=>!!iso&&iso>=s.from&&iso<=s.to;
+const tsMs=v=>{try{const d=v&&v.toDate?v.toDate():new Date(v);const t=d.getTime();return isNaN(t)?0:t}catch(e){return 0}};
+const dsOf=v=>{const t=tsMs(v);return t?new Date(t).toISOString().slice(0,10):''};
+async function weeklyData(){
+  const w=wkSpan(0),p=wkSpan(1),recs=await allRecords().catch(()=>[]),act=recs.filter(r=>!r.archived);
+  const cr=r=>String(r.created_at||'').slice(0,10);
+  const newRecs=act.filter(r=>inSpan(cr(r),w)),prevRecs=act.filter(r=>inSpan(cr(r),p));
+  const pend=act.filter(r=>r.module==='councils'&&!['معتمد','مؤرشف'].includes(r.status))
+    .map(r=>({r,age:-daysTo(validDate(String(r.updated_at||r.created_at||'').slice(0,10))||'')}))
+    .filter(x=>x.age>=0).sort((a,b)=>b.age-a.age);
+  let inbox=[],users=[];
+  try{(await db().collection('public_inbox').orderBy('createdAt','desc').limit(300).get()).forEach(d=>inbox.push({id:d.id,...d.data()}))}catch(e){}
+  try{(await db().collection('irshad_users').get()).forEach(d=>users.push({id:d.id,...d.data()}))}catch(e){}
+  const newInbox=inbox.filter(x=>inSpan(dsOf(x.createdAt),w)),prevInbox=inbox.filter(x=>inSpan(dsOf(x.createdAt),p));
+  const newUsers=users.filter(u=>inSpan(dsOf(u.createdAt),w)),prevUsers=users.filter(u=>inSpan(dsOf(u.createdAt),p));
+  const openDec=['معتمد','قيد التنفيذ'];
+  const due7=act.filter(r=>r.module==='decisions'&&openDec.includes(r.status)&&validDate((r.data||{}).due)&&daysTo(r.data.due)>=0&&daysTo(r.data.due)<=7);
+  const over=act.filter(r=>r.module==='decisions'&&(r.status==='متأخر'||(openDec.includes(r.status)&&validDate((r.data||{}).due)&&daysTo(r.data.due)<0)));
+  const mods={};[...newRecs,...prevRecs].forEach(r=>{const o=mods[r.module]||(mods[r.module]={n:0,p:0});inSpan(cr(r),w)?o.n++:o.p++});
+  let since=0;try{since=+localStorage.getItem(WK_KEY())||0}catch(e){}
+  const fresh=[...newRecs.map(r=>tsMs(r.created_at)),...newInbox.map(x=>tsMs(x.createdAt)),...newUsers.map(u=>tsMs(u.createdAt))].filter(t=>t>since).length;
+  return {w,p,newRecs,prevRecs,pend,newInbox,prevInbox,newUsers,prevUsers,due7,over,mods,fresh};
+}
+function weeklyRows(d){
+  const L=[['الفترة','من '+d.w.from+' إلى '+d.w.to],['طلبات البوابة الجديدة',d.newInbox.length+' (الأسبوع السابق '+d.prevInbox.length+')'],['سجلات جديدة في كل الوحدات',d.newRecs.length+' (السابق '+d.prevRecs.length+')'],['محاضر بانتظار الاعتماد',d.pend.length+(d.pend[0]?' — أقدمها منذ '+d.pend[0].age+' يوم':'')],['أعضاء/حسابات جديدة',d.newUsers.length+' (السابق '+d.prevUsers.length+')'],['قرارات مستحقة خلال 7 أيام',String(d.due7.length)],['قرارات متأخرة',String(d.over.length)]];
+  Object.keys(d.mods).forEach(m=>L.push([((MODS[m]||{}).ar)||m,d.mods[m].n+' (السابق '+d.mods[m].p+')']));
+  return L;
+}
+async function tWeekly(body){
+  body.innerHTML='<p class="mu">جارٍ التجميع من السجلات المتاحة لحسابك…</p>';
+  let d;try{d=await weeklyData()}catch(e){body.innerHTML='<div class="rd">'+esc(friendly(e))+'</div>';return}
+  const L=weeklyRows(d),k=(l,v,c)=>'<div class="cd"><b style="'+(c?'color:'+c:'')+'">'+v+'</b>'+esc(l)+'</div>';
+  body.innerHTML=`<div class="cards">${k('طلبات بوابة جديدة',d.newInbox.length,'#a22d26')}${k('محاضر بانتظار الاعتماد',d.pend.length,'#d19a2a')}${k('أعضاء جدد',d.newUsers.length)}${k('قرارات متأخرة',d.over.length,d.over.length?'#a22d26':'')}</div>
+<p class="mu">الفترة: <b>${esc(d.w.from)}</b> إلى <b>${esc(d.w.to)}</b> — والأرقام بين قوسين تقارن بالأسبوع السابق.${d.fresh?' <b class="gn">'+d.fresh+' عنصرًا جديدًا منذ آخر زيارة لك.</b>':' لا جديد منذ آخر زيارة.'}</p>
+<table><tr><th>البند</th><th>العدد</th></tr>${L.map(([a,b])=>'<tr><td>'+esc(a)+'</td><td>'+esc(b)+'</td></tr>').join('')}</table>
+${d.pend.length?'<p><b>محاضر تنتظر الاعتماد</b></p><table><tr><th>المحضر</th><th>الحالة</th><th>منتظر منذ</th></tr>'+d.pend.slice(0,12).map(x=>'<tr><td>'+esc(x.r.title)+'</td><td>'+esc(x.r.status||'مسودة')+'</td><td class="'+(x.age>=7?'rd':'')+'">'+x.age+' يوم</td></tr>').join('')+'</table>':'<p class="gn">لا محاضر معلقة ✓</p>'}
+${d.newInbox.length?'<p><b>آخر طلبات البوابة هذا الأسبوع</b></p><table><tr><th>الموضوع</th><th>النوع</th><th>التاريخ</th></tr>'+d.newInbox.slice(0,10).map(x=>'<tr><td>'+esc(x.subject||'')+'</td><td>'+esc({'request':'طلب','complaint':'شكوى','idea':'مقترح','inquiry':'استفسار'}[x.type]||x.type||'')+'</td><td>'+esc(dsOf(x.createdAt))+'</td></tr>').join('')+'</table>':''}
+<p class="mu">هذا الملخص يُحسب عند فتحك للوحة، لا في الخلفية: الخطة المجانية في Firebase لا تشغّل وظائف مجدولة. لتقرير مطبوع أو للمشاركة استخدم الأزرار.</p>
+<div class="tb" style="margin-top:6px"><button id="wP">🖨 طباعة / PDF</button><button id="wC">⬇ تنزيل CSV</button><button id="wS">✓ تعليم كمقروء</button></div>`;
+  body.querySelector('#wS').onclick=async()=>{try{localStorage.setItem(WK_KEY(),String(Date.now()))}catch(e){}body.querySelector('#wS').textContent='تم ✓';setTimeout(()=>tWeekly(body),600)};
+  body.querySelector('#wC').onclick=()=>{const q=x=>'"'+String(x==null?'':x).replace(/"/g,'""')+'"';const csv='\uFEFF'+[['البند','القيمة'],...L].map(r=>r.map(q).join(',')).join('\r\n');save(new Blob([csv],{type:'text/csv;charset=utf-8'}),'irshad-weekly-'+now().slice(0,10)+'.csv')};
+  body.querySelector('#wP').onclick=()=>{const h='<html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>الملخص الأسبوعي</title><style>body{font-family:Tahoma,sans-serif;color:#102b55;padding:18px}h2{margin:0 0 4px}table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}th,td{border:1px solid #cdd6e3;padding:6px 8px;text-align:right}th{background:#f1f4f8}p{font-size:12px;color:#5b6b82}</style></head><body><h2>قسم الإرشاد السياحي — الملخص الأسبوعي</h2><p>من '+esc(d.w.from)+' إلى '+esc(d.w.to)+'</p><table>'+L.map(([a,b])=>'<tr><th>'+esc(a)+'</th><td>'+esc(b)+'</td></tr>').join('')+'</table></body></html>';printHtml(h)};
+}
+
 async function tBackup(body){
   const st=await getSettings(), dd=daysSince(st.last_backup_at);
   const state=dd===null?'<span class="rd">لم تؤخذ أي نسخة احتياطية بعد.</span>':dd>30?`<span class="rd">آخر نسخة منذ ${dd} يومًا — يُنصح بنسخة جديدة.</span>`:`<span class="gn">آخر نسخة منذ ${dd} يوم (${esc((st.last_backup_at||'').slice(0,10))})</span>`;
@@ -2342,13 +2414,16 @@ function makeLauncher(){
     const old=document.getElementById('irshadMenu');if(old){old.remove();return}
     const m=document.createElement('div');m.id='irshadMenu';
     const items=[
+      ['🔎 بحث موحّد في كل الوحدات',()=>{if(window.IRSHAD_SEARCH)IRSHAD_SEARCH.open('')},true],
       ['🗂 أدوات القسم',()=>openTools(),true],['📜 وضع القراءة الورقي (تشغيل/إيقاف)',()=>togglePaper(),true],['📅 التقويم الموحّد',()=>openTools('cal'),true],['🔔 الإشعارات الفورية',()=>openTools('push'),true],['⚡ نشاط جديد سريع',()=>openQuick(),can('trips','create')],['📄 التقرير الفصلي الشامل',()=>openTools('actrep'),can('trips','view')||can('councils','view')],['📋 كل أقسام النظام',()=>{const a=document.querySelector('.phone-menu');if(a)a.click()},true],
       ['📸 الأنشطة والرحلات (صور وتقرير)',()=>openTools('acts'),can('trips','view')],['🎓 اللوائح الدراسية',()=>openTools('bylaws'),can('programs','view')||can('courses','view')],['✉ الخطابات والتشكيلات وجدول أعمال المجلس',()=>{if(window.IRSHAD_LETTERS)IRSHAD_LETTERS.open()},can('letters','view')||can('councils','view')],['📤 إرسال سريع إلى واتساب',()=>{if(window.IRSHAD_SEND)IRSHAD_SEND.open()},true],['🎓 الدراسات العليا ومتابعة القيد',()=>{if(window.IRSHAD_RESEARCHERS)IRSHAD_RESEARCHERS.open('trk')},can('research','view')],['📥 الوارد العام (طلبات وشكاوى ومقترحات)',()=>{if(window.IRSHAD_INBOX)IRSHAD_INBOX.open()},isAdmin()],
       ['📋 البيانات الواردة (استكمال البيانات)',()=>{if(window.IRSHAD_OPS&&window.IRSHAD_OPS.intake)window.IRSHAD_OPS.intake()},isAdmin()],
+      ['📊 الملخص الأسبوعي للمدير',()=>openTools('weekly'),isAdmin()],
+      ['💾 نسخة احتياطية الآن (ضغطة واحدة)',()=>oneClickBackup(),isAdmin()],
       ['👥 إدارة المستخدمين والصلاحيات',()=>{const a=document.querySelector('.ia-top-admin');if(a)a.click()},isAdmin()],
       ['📚 أرشيف المجالس + Firebase',()=>{const a=document.querySelector('#irshad-addon .ia-launch');if(a)a.click()},true]
     ].filter(x=>x[2]);
-    const GR=[['🏠 أدوات القسم والتقويم',['أدوات القسم','التقويم','نشاط جديد','الإشعارات','القراءة الورقي','إرسال سريع']],['🎓 الدراسات العليا والخطابات',['الدراسات العليا','الخطابات','اللوائح']],['📸 الأنشطة والتقارير',['الأنشطة','التقرير']],['⚙ الإدارة والأرشيف',['الوارد','المستخدمين','أرشيف','كل أقسام','إعدادات','ملف الجودة','البيانات الواردة']]],used=new Set(),mk=([t,f])=>{const x=document.createElement('button');const mm=t.match(/^(\S+)\s+([\s\S]+)$/);if(mm){const ic=document.createElement('i');ic.textContent=mm[1];ic.setAttribute('aria-hidden','true');ic.style.cssText='font-style:normal;font-size:15px;line-height:1;flex:none';const sp=document.createElement('span');sp.textContent=mm[2];sp.style.cssText='flex:1;text-align:right';x.append(ic,sp)}else x.textContent=t;x.onclick=ev=>{ev.stopPropagation();m.remove();f()};return x},hs=[];
+    const GR=[['🏠 أدوات القسم والتقويم',['بحث موحّد','أدوات القسم','التقويم','نشاط جديد','الإشعارات','القراءة الورقي','إرسال سريع']],['🎓 الدراسات العليا والخطابات',['الدراسات العليا','الخطابات','اللوائح']],['📸 الأنشطة والتقارير',['الأنشطة','التقرير']],['⚙ الإدارة والأرشيف',['الوارد','المستخدمين','أرشيف','كل أقسام','إعدادات','ملف الجودة','البيانات الواردة','الملخص','نسخة']]],used=new Set(),mk=([t,f])=>{const x=document.createElement('button');const mm=t.match(/^(\S+)\s+([\s\S]+)$/);if(mm){const ic=document.createElement('i');ic.textContent=mm[1];ic.setAttribute('aria-hidden','true');ic.style.cssText='font-style:normal;font-size:15px;line-height:1;flex:none';const sp=document.createElement('span');sp.textContent=mm[2];sp.style.cssText='flex:1;text-align:right';x.append(ic,sp)}else x.textContent=t;x.onclick=ev=>{ev.stopPropagation();m.remove();f()};return x},hs=[];
     GR.forEach(([gt,ks])=>{const its=items.filter(it=>ks.some(k=>it[0].includes(k)));its.forEach(i=>used.add(i));if(!its.length)return;const hd=document.createElement('button'),bd=document.createElement('div');hd.className='ig-h';hd.innerHTML='<span>'+gt+'</span><i>‹</i>';bd.className='ig-b';its.forEach(it=>bd.append(mk(it)));hd.onclick=ev=>{ev.stopPropagation();const open=!bd.classList.contains('on');hs.forEach(([a,b])=>{a.classList.remove('on');b.classList.remove('on')});if(open){hd.classList.add('on');bd.classList.add('on');setTimeout(()=>hd.scrollIntoView({block:'nearest'}),0)}};hs.push([hd,bd]);m.append(hd,bd)});
     items.filter(i=>!used.has(i)).forEach(i=>m.append(mk(i)));
     document.body.append(m);
@@ -2483,9 +2558,9 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-05-r19';
+window.IRSHAD_BUILD='2026-12-18-r20';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
-window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
+window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,showToast,quickBackup,oneClickBackup,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
 })();
 
 </script>
@@ -2935,7 +3010,18 @@ function injectNav(){const nv=document.querySelector('.sidebar nav');if(!nv)retu
  document.documentElement.classList.add('ac-nav')}
 new MutationObserver(()=>{clearTimeout(injectNav.t);injectNav.t=setTimeout(injectNav,500)}).observe(document.body,{childList:true,subtree:true});
 setInterval(()=>{fab.style.display=(window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile())?'':'none'},1000);fab.style.display='none';
-window.IRSHAD_ARCHIVE={norm,pd,acad,docDate};
+async function openSearch(q){
+  root.classList.add('on');
+  if(!loaded){
+    $('#acm').innerHTML='<p>جارٍ التحميل…</p>';
+    try{const e=await load();loaded=true;if(e.length)toast('تعذر تحميل: '+e.join('، ')+' (قد تكون الصلاحية غير ممنوحة)')}
+    catch(e){$('#acm').innerHTML='<p>تعذر التحميل: '+esc(e.message||e)+'</p>';return}
+  }
+  ST.tab='search';ST.mod='';ST.ay='';ST.term='';ST.q=String(q||'');ST.page=1;
+  render();
+  const i=$('#q');if(i){i.focus();try{i.setSelectionRange(i.value.length,i.value.length)}catch(_){}}
+}
+window.IRSHAD_ARCHIVE={norm,pd,acad,docDate,openSearch};
 })();
 
 </script>
@@ -4121,5 +4207,135 @@ window.IRSHAD_OPS={settings:openSettings,intake:openIntake,quality:openQuality};
   }
   setInterval(tick,1500);setTimeout(tick,800);
 })();
+</script>
+<script id="irshad-phase8">
+/* IRSHAD r20 — إضافات هذا الإصدار:
+   1) تنبيه فوري للمدير عند وصول طلب جديد من البوابة العامة أو من الأعضاء داخل النظام (والصفحة مفتوحة).
+   2) بحث موحّد من أعلى لوحة القيادة يدور في كل الوحدات مرة واحدة.
+   3) «عرض فقط» بضغطة واحدة لكل وحدة في شاشة المستخدمين والصلاحيات.
+   كل ما يحتاج خادمًا (بريد آلي أو إشعار والتطبيق مغلق) لا يعمل على الخطة المجانية، ولذلك لا يُوعد به هنا. */
+(()=>{
+'use strict';
+const $=(s,r=document)=>r.querySelector(s);
+const prof=()=>{try{return window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile()}catch(e){return null}};
+const isAdmin=()=>{const p=prof();return !!p&&p.role==='admin'};
+const db=()=>window.IRSHADAccess.db();
+const toast=window.IRSHAD_DATA&&IRSHAD_DATA.showToast?IRSHAD_DATA.showToast:()=>{};
+const notify=(t,b,tag)=>{try{window.IRSHAD_NOTIFY&&IRSHAD_NOTIFY(t,b,tag)}catch(e){}};
+const TYPE={request:'طلب',complaint:'شكوى',idea:'مقترح',inquiry:'استفسار'};
+const tsMs=v=>{try{const d=v&&v.toDate?v.toDate():new Date(v);const t=d.getTime();return isNaN(t)?0:t}catch(e){return 0}};
+const seenGet=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
+const seenSet=(k,v)=>{try{localStorage.setItem(k,String(v))}catch(e){}};
+const ALERTS=window.IRSHAD_ALERTS=window.IRSHAD_ALERTS||{inbox:0,requests:0};
+
+/* تنبيه مرئي صغير يفتح الوارد العام عند الضغط عليه */
+function alertBox(title,body,onclick){
+  const b=document.createElement('div');
+  b.setAttribute('role','status');
+  b.style.cssText='position:fixed;bottom:calc(96px + env(safe-area-inset-bottom,0px));left:12px;right:12px;max-width:360px;z-index:2147482000;background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 13px;font-size:13px;line-height:1.7;direction:rtl;box-shadow:0 10px 30px #0006;cursor:pointer';
+  b.innerHTML='<b style="display:block;color:#f1d69a">'+title+'</b><span></span>';
+  b.querySelector('span').textContent=body;
+  b.onclick=()=>{b.remove();try{onclick&&onclick()}catch(e){}};
+  document.body.append(b);setTimeout(()=>b.remove(),15000);
+}
+
+/* ===== 1) تنبيه المدير عند وصول طلب جديد ===== */
+let inboxUnsub=null,reqUnsub=null;
+function startInboxWatch(){
+  if(inboxUnsub||!isAdmin())return;
+  try{
+    inboxUnsub=db().collection('public_inbox').orderBy('createdAt','desc').limit(50).onSnapshot(sn=>{
+      const docs=sn.docs.map(d=>Object.assign({id:d.id},d.data()));
+      const nNew=docs.filter(x=>x.status==='new').length;
+      ALERTS.inbox=nNew;
+      document.querySelectorAll('.ib-nb').forEach(e=>{e.textContent=nNew||'';e.style.display=nNew?'':'none'});
+      const newest=docs.reduce((m,x)=>Math.max(m,tsMs(x.createdAt)),0);
+      const last=seenGet('irshad_seen_inbox');
+      if(!last){seenSet('irshad_seen_inbox',newest);return}
+      if(newest>last){
+        const fresh=docs.filter(x=>tsMs(x.createdAt)>last);
+        const f=fresh[0]||{};
+        const t='طلب جديد من البوابة'+(fresh.length>1?' (+'+(fresh.length-1)+' غيره)':'');
+        notify(t,(f.subject||'')+(f.type?' — '+(TYPE[f.type]||''):''),'irshad-portal');
+        alertBox(t,(f.subject||'')+(f.name?' — '+f.name:'')+(f.type?' ('+(TYPE[f.type]||'')+')':''),()=>{try{window.IRSHAD_INBOX&&IRSHAD_INBOX.open()}catch(e){}});
+        seenSet('irshad_seen_inbox',newest);
+      }
+    },e=>console.warn('irshad: تعذر متابعة الوارد العام',e&&e.code));
+  }catch(e){console.warn('irshad: inbox watch',e)}
+}
+function startReqWatch(){
+  if(reqUnsub||!isAdmin())return;
+  try{
+    reqUnsub=db().collection('irshad_records').where('module','==','requests').onSnapshot(sn=>{
+      const rs=sn.docs.map(d=>Object.assign({id:d.id},d.data())).filter(r=>!r.archived);
+      const pend=rs.filter(r=>['محال','قيد المراجعة','استكمال'].includes(r.status));
+      ALERTS.requests=pend.length;
+      const newest=rs.reduce((m,x)=>Math.max(m,tsMs(x.created_at)),0);
+      const last=seenGet('irshad_seen_requests');
+      if(!last){seenSet('irshad_seen_requests',newest);return}
+      if(newest>last){
+        const fresh=rs.filter(x=>tsMs(x.created_at)>last);
+        const f=fresh[0]||{};
+        const t='طلب إداري جديد من عضو'+(fresh.length>1?' (+'+(fresh.length-1)+')':'');
+        notify(t,f.title||'','irshad-req-new');
+        alertBox(t,f.title||'',()=>{try{IRSHAD_DATA.tools.openTools('requests')}catch(e){}});
+        seenSet('irshad_seen_requests',newest);
+      }
+    },e=>console.warn('irshad: تعذر متابعة الطلبات',e&&e.code));
+  }catch(e){console.warn('irshad: requests watch',e)}
+}
+
+/* ===== 2) بحث موحّد من أعلى لوحة القيادة ===== */
+function openGlobalSearch(q){
+  if(window.IRSHAD_ARCHIVE&&IRSHAD_ARCHIVE.openSearch)return IRSHAD_ARCHIVE.openSearch(q||'');
+  const f=document.getElementById('ac-fab');if(f)f.click();
+}
+function startSearchBar(){
+  if(document.getElementById('irshadGSearch'))return;
+  const h=$('.page-heading h1');if(!h||!/لوحة القيادة|Dashboard/.test(h.textContent||''))return;
+  const grid=$('.stats-grid');if(!grid)return;
+  const bar=document.createElement('form');bar.id='irshadGSearch';bar.setAttribute('role','search');
+  bar.style.cssText='display:flex;align-items:center;gap:8px;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:5px 10px;margin:0 0 12px;min-height:44px;direction:rtl';
+  bar.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a97ab" stroke-width="2" stroke-linecap="round" style="flex:none"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="irshadGQ" type="search" autocomplete="off" placeholder="ابحث في كل الوحدات: مجلس، قرار، خطاب، طلب، عضو…" aria-label="بحث موحّد في كل الوحدات" style="flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:13.5px;color:var(--ink,#102b55);outline:none;min-height:34px"><button type="submit" style="border:0;border-radius:9px;padding:8px 14px;font:700 12.5px inherit;background:#102b55;color:#fff;cursor:pointer;flex:none">بحث</button>';
+  bar.onsubmit=e=>{e.preventDefault();const v=bar.querySelector('#irshadGQ').value.trim();if(v)openGlobalSearch(v)};
+  grid.before(bar);
+}
+
+/* ===== 3) «عرض فقط» بضغطة واحدة في شاشة المستخدمين ===== */
+function grantPresets(){
+  const host=document.getElementById('iaAdminUsers');if(!host)return;
+  host.querySelectorAll('.ia-grants').forEach(g=>{
+    if(g.dataset.presets)return;g.dataset.presets='1';
+    const cells=[...g.children];
+    cells.forEach(cell=>{
+      const box=cell.querySelector('div');if(!box||box.querySelector('.ia-vo'))return;
+      const b=document.createElement('button');b.type='button';b.className='ia-vo';b.textContent='عرض فقط';
+      b.title='إلغاء كل الصلاحيات في هذه الوحدة عدا العرض';
+      b.style.cssText='margin-top:5px;border:1px solid #c5a15a;background:#fff;color:#102b55;border-radius:8px;padding:3px 10px;font:700 11.5px inherit;cursor:pointer';
+      b.onclick=()=>{box.querySelectorAll('input').forEach(i=>{i.checked=i.dataset.action==='view'})};
+      cell.appendChild(b);
+    });
+    const all=document.createElement('button');all.type='button';all.textContent='✓ عرض فقط في كل الوحدات';
+    all.style.cssText='margin:8px 0 2px;border:1px solid #102b55;background:#102b55;color:#fff;border-radius:9px;padding:6px 12px;font:700 12px inherit;cursor:pointer';
+    all.onclick=()=>{g.querySelectorAll('input').forEach(i=>{i.checked=i.dataset.action==='view'})};
+    g.prepend(all);
+  });
+}
+
+/* ===== المراقب ===== */
+let raf=0;
+function tick(){
+  try{startSearchBar()}catch(e){}
+  try{grantPresets()}catch(e){}
+}
+new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;tick()})}).observe(document.body,{childList:true,subtree:true});
+const iv=setInterval(()=>{
+  if(!prof()||!window.IRSHADAccess.db)return;
+  clearInterval(iv);
+  startInboxWatch();startReqWatch();tick();setTimeout(tick,1200);setTimeout(tick,4000);
+},1200);
+window.IRSHAD_SEARCH={open:openGlobalSearch};
+})();
+
 </script>
 </body></html>
