@@ -3431,6 +3431,7 @@ const ROLE_S=['مشرف رئيسي','مشرف مشارك','مشرف'],ROLE_J=['�
 const today=()=>new Date().toISOString().slice(0,10),nowI=()=>new Date().toISOString();
 const uname=()=>{const u=window.IRSHAD_CURRENT_USER||{};return u.name||u.email||'مستخدم'},uid=()=>(window.IRSHAD_CURRENT_USER||{}).uid||'';
 const nm=s=>String(s??'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[\u064B-\u065F\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').toLowerCase().replace(/\s+/g,' ').trim();
+const nidDigits=s=>String(s==null?'':s).replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/\D/g,'');
 const alertE=e=>alert((e&&e.message)||e);
 const opt=(a,v,all)=>(all?`<option value="">${all}</option>`:'')+a.map(x=>{const[val,lab]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}"${val===v?' selected':''}>${esc(lab)}</option>`}).join('');
 const fd=v=>v?String(v).slice(0,10):'—',safeUrl=u=>/^https?:\/\//i.test(String(u||'').trim())?String(u).trim():'';
@@ -3538,7 +3539,7 @@ function bindForm(redo){$$('#rsm [data-k]').forEach(e=>e.oninput=()=>{S[e.datase
  $$('#rsm [data-add]').forEach(b=>b.onclick=()=>{S[b.dataset.add].push({role:(b.dataset.add==='sup'?ROLE_S:ROLE_J)[0]});redo()});
  $$('#rsm [data-del]').forEach(b=>b.onclick=()=>{const[k,i]=b.dataset.del.split('.');S[k].splice(+i,1);redo()})}
 async function saveR(){try{const d=cp(S);d.name=String(d.name||'').trim();if(!d.name)return alert('اسم الباحث مطلوب.');d.kind='r';d.sup=(d.sup||[]).filter(m=>m.name);d.judges=(d.judges||[]).filter(m=>m.name);const old=EDIT&&EDIT.data;
- if(!EDIT){const dup=RS().find(x=>nm(rname(x))===nm(d.name)||(d.student_no&&x.data.student_no===d.student_no));if(dup&&!confirm('يوجد باحث بنفس الاسم أو الرقم الجامعي: '+rname(dup)+'. هل تريد الحفظ كسجل جديد؟'))return;d.timeline=[{date:d.reg||today(),type:'التسجيل',text:'إنشاء الملف الأكاديمي',by:uname(),at:nowI()}]}
+ if(!EDIT){const dn=nidDigits(d.nid),dup=RS().find(x=>(dn.length===14&&nidDigits((x.data||{}).nid)===dn)||nm(rname(x))===nm(d.name)||(d.student_no&&x.data.student_no===d.student_no));if(dup&&!confirm('يوجد باحث بنفس الاسم أو الرقم الجامعي: '+rname(dup)+'. هل تريد الحفظ كسجل جديد؟'))return;d.timeline=[{date:d.reg||today(),type:'التسجيل',text:'إنشاء الملف الأكاديمي',by:uname(),at:nowI()}]}
  else{if((old.title_ar||old.title_en)&&(old.title_ar!==d.title_ar||old.title_en!==d.title_en)){const dec=prompt('رقم وتاريخ القرار الذي استند إليه تعديل العنوان (اختياري):','');if(dec===null)return;d.title_history=[...(old.title_history||[]),{at:today(),by:uname(),old_ar:old.title_ar||'',old_en:old.title_en||'',new_ar:d.title_ar,new_en:d.title_en,decision:dec}];d.timeline=[...(d.timeline||[]),{date:today(),type:'تعديل عنوان الرسالة',text:'من «'+(old.title_ar||'')+'» إلى «'+d.title_ar+'»',decision_no:dec,by:uname(),at:nowI()}]}
   const sig=a=>JSON.stringify((a||[]).map(m=>[m.name,m.role]));if(sig(old.sup)!==sig(d.sup)&&(old.sup||[]).length){const why=prompt('سبب تعديل لجنة الإشراف (اختياري):','');if(why===null)return;const gone=(old.sup||[]).filter(m=>!d.sup.some(n=>n.name===m.name));d.sup_history=[...(old.sup_history||[]),...gone.map(m=>({at:today(),by:uname(),removed:m,reason:why}))];d.timeline=[...(d.timeline||[]),{date:today(),type:'تعديل لجنة الإشراف',text:d.sup.map(m=>m.name+' ('+m.role+')').join('، ')+(why?' — '+why:''),by:uname(),at:nowI()}]}}
  d.researcher=d.name;d.registration=d.reg;d.extension_due=d.reg_end;d.supervisors=d.sup.map(m=>m.name).join('، ');const th=(d.title_history||[]).slice(-1)[0];d.previous_title=th?th.old_ar:(d.previous_title||'');d.keywords=d.keywords||'';
@@ -3781,7 +3782,7 @@ function parseSup(line,i){const p=String(line).split(/\s+[—–]\s+|\s+-\s+/),m
 function overlayFile(g){const f=g.fileData;if(!f)return;g.override=true;if(f.deg)g.degree=f.deg;if(f.title_ar)g.title_ar=f.title_ar;if(f.title_en)g.title_en=f.title_en;if(f.sup.length)g.sup=f.sup.map(parseSup);if(f.reg)g.reg=f.reg;if(f.ext_end)g.ext_end=f.ext_end;if(f.ext_n!=='')g.ext_n=f.ext_n;if(f.enrol)g.enrol=f.enrol;
  g.extra=Object.assign(g.extra||{},f.extra);g.flags=(g.flags||[]).concat(f.warn?[f.warn]:[]);g.xlnote=((g.xlnote?g.xlnote+'؛ ':'')+'مُحدَّث من ملف خارجي');
  if(g.file&&!g.items.length&&f.reg){const it={type:'التسجيل',council_no:'',council_date:f.reg,item:'التسجيل بتاريخ '+fdm(f.reg)+' (من ملف خارجي)',vote:'',note:'',agenda_id:'file:'+nkey(g.name)+':reg',council_id:'',xl:true,uncertain:false,degree:f.deg,title_ar:'',title_en:'',sup:[],judges:[],reg:''};g.items.push(it);g.ev.push({on:true,it})}}
-function applyFile(fs){let up=0,ad=0;fs.forEach(f=>{const k=nkey(f.name),m=ST.ex.groups.find(g=>!g.gone&&(g.key===k||simName(g.key,k)));
+function applyFile(fs){let up=0,ad=0;fs.forEach(f=>{const k=nkey(f.name),fn=dig((f.extra||{}).nid||''),m=ST.ex.groups.find(g=>!g.gone&&((fn&&dig((g.extra||{}).nid||(g.exist&&g.exist.data&&g.exist.data.nid)||'')===fn)||g.key===k||simName(g.key,k)));
   if(m){m.fileData=f;overlayFile(m);up++}else{const g={key:k,name:f.name,items:[],similar:[],file:true,fileData:f};initGroup(g,ST.ER);overlayFile(g);ST.ex.groups.unshift(g);ad++}});
  const all=ST.ex.groups;all.forEach(g=>{g.similar=all.filter(o=>o!==g&&!o.gone&&simName(g.key,o.key)).map(o=>o.key)});post(all,ST.FAC);draw();alert('تم تحميل '+fs.length+' صفًا من الملف: '+up+' تحديث لباحثين موجودين و'+ad+' باحث جديد. راجع البطاقات ثم احفظ.')}
 async function importFile(file){try{await loadXlsx();const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}),sn=wb.SheetNames.find(n=>!/تعليمات|قوائم/.test(n))||wb.SheetNames[0],rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}),fs=parseRows(rows);
@@ -4350,6 +4351,775 @@ const iv=setInterval(()=>{
   startInboxWatch();startReqWatch();tick();setTimeout(tick,1200);setTimeout(tick,4000);
 },1200);
 window.IRSHAD_SEARCH={open:openGlobalSearch};
+})();
+
+</script>
+<style id="irshad-member-css">
+/* ===== ملف العضو الموحّد — طبقة تنسيق مستقلة تُضاف فوق تنسيق المنصة القائم ===== */
+#impOvl{font-family:inherit}
+#impOvl header{position:sticky;top:0;z-index:3}
+#impOvl header .imp-hx{display:flex;align-items:center;gap:10px;min-width:0}
+#impOvl header .imp-hx b{font-size:15px;letter-spacing:.2px}
+#impOvl header .imp-hx small{font-size:11px;opacity:.85;font-weight:400}
+#impOvl main{max-width:1200px;padding:14px}
+#impOvl .imp-wrap{direction:rtl}
+#impOvl .imp-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 10px}
+#impOvl .imp-kpi{background:#fff;border:1px solid var(--bd,#e3e1da);border-radius:12px;padding:8px 10px;min-height:64px}
+#impOvl .imp-kpi b{display:block;font-size:21px;line-height:1.15;color:#102b55;font-variant-numeric:tabular-nums}
+#impOvl .imp-kpi span{font-size:11.5px;color:var(--mu,#667085);line-height:1.5;display:block}
+#impOvl .imp-kpi.warn b{color:#9a5b00}
+#impOvl .imp-kpi.good b{color:#1a7f4b}
+#impOvl .imp-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px}
+#impOvl .imp-bar input[type=search]{flex:1;min-width:190px;margin:0;padding:9px 12px;border-radius:11px;border:1px solid var(--bd,#e3e1da);font:inherit;font-size:13.5px;box-sizing:border-box;background:#fff}
+#impOvl .imp-bar .imp-note{font-size:11px;color:var(--mu,#667085)}
+#impOvl .imp-chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;align-items:center}
+#impOvl .imp-chips .imp-lbl{font-size:11px;color:var(--mu,#667085);margin-inline-end:2px}
+#impOvl .imp-chips button{border:1px solid var(--bd,#e3e1da);background:#fff;border-radius:99px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer;color:#344054;white-space:nowrap}
+#impOvl .imp-chips button.on{background:#102b55;color:#fff;border-color:#102b55}
+#impOvl .imp-chips button small{opacity:.7;font-size:10.5px;margin-inline-start:4px}
+#impOvl .imp-grid{display:grid;grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);gap:12px;align-items:start}
+#impOvl .imp-list{background:#fff;border:1px solid var(--bd,#e3e1da);border-radius:14px;overflow:hidden}
+#impOvl .imp-list .imp-lh{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--bd,#e3e1da);background:#f7f9fc;font-size:12px;color:var(--mu,#667085)}
+#impOvl .imp-rows{max-height:calc(100vh - 330px);max-height:calc(100dvh - 330px);overflow:auto}
+#impOvl .imp-row{display:flex;gap:10px;align-items:center;width:100%;text-align:right;border:0;border-bottom:1px solid #eef1f5;background:#fff;padding:9px 12px;cursor:pointer;font:inherit}
+#impOvl .imp-row:hover{background:#f7f9fc}
+#impOvl .imp-row.on{background:#eef4fb;box-shadow:inset 3px 0 0 #c5a15a}
+#impOvl .imp-av{flex:none;width:36px;height:36px;border-radius:50%;background:#102b55;color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;overflow:hidden}
+#impOvl .imp-av img{width:100%;height:100%;object-fit:cover}
+#impOvl .imp-av.alt{background:#8a97ab}
+#impOvl .imp-rmain{flex:1;min-width:0}
+#impOvl .imp-rname{font-size:13.5px;font-weight:700;color:#102b55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#impOvl .imp-rsub{font-size:11px;color:var(--mu,#667085);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#impOvl .imp-rcount{flex:none;font-size:11px;color:#102b55;background:#eef2f7;border-radius:99px;padding:3px 8px;font-weight:700;min-width:26px;text-align:center}
+#impOvl .imp-bdg{display:inline-block;font-size:10.5px;border-radius:99px;padding:1px 7px;margin-inline-start:6px;vertical-align:middle;white-space:nowrap}
+#impOvl .imp-bdg.w{background:#fff3dc;color:#9a5b00}
+#impOvl .imp-bdg.g{background:#e6f4ec;color:#1a7f4b}
+#impOvl .imp-bdg.n{background:#eef2f7;color:#475467}
+#impOvl .imp-bdg.r{background:#fdecea;color:#b42318}
+#impOvl .imp-detail{background:#fff;border:1px solid var(--bd,#e3e1da);border-radius:14px;padding:14px;min-height:220px}
+#impOvl .imp-dhead{display:flex;gap:12px;align-items:flex-start}
+#impOvl .imp-dav{flex:none;width:56px;height:56px;border-radius:50%;background:#102b55;color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px;overflow:hidden}
+#impOvl .imp-dav img{width:100%;height:100%;object-fit:cover}
+#impOvl .imp-dname{font-size:18px;font-weight:800;color:#102b55;line-height:1.35;margin:0}
+#impOvl .imp-den{font-size:12px;color:var(--mu,#667085);direction:ltr;text-align:right;margin-top:1px}
+#impOvl .imp-dmeta{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+#impOvl .imp-pill{font-size:11.5px;background:#eef2f7;color:#344054;border-radius:99px;padding:2px 9px}
+#impOvl .imp-pill.gold{background:#f7efdc;color:#8a6a24}
+#impOvl .imp-sec{margin-top:14px;border-top:1px solid #eef1f5;padding-top:11px}
+#impOvl .imp-sec>h4{margin:0 0 8px;font-size:13px;color:#102b55;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#impOvl .imp-sec>h4 .imp-cnt{font-size:11px;background:#102b55;color:#fff;border-radius:99px;padding:1px 8px;font-weight:700}
+#impOvl .imp-sec>h4 .imp-sp{flex:1}
+#impOvl .imp-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px 12px;font-size:12.5px}
+#impOvl .imp-kv>div{background:#f7f9fc;border:1px solid #eef1f5;border-radius:10px;padding:6px 9px;min-width:0}
+#impOvl .imp-kv b{display:block;font-size:10.5px;color:var(--mu,#667085);font-weight:600;margin-bottom:1px}
+#impOvl .imp-kv span{color:#1d2733;word-break:break-word;overflow-wrap:anywhere}
+#impOvl .imp-kv a{color:#1d4ed8;text-decoration:none}
+#impOvl .imp-rec{border:1px solid #eef1f5;border-radius:10px;margin-bottom:6px;background:#fdfefe}
+#impOvl .imp-rec>summary{cursor:pointer;padding:8px 10px;font-size:12.5px;list-style:none;display:flex;gap:8px;align-items:flex-start}
+#impOvl .imp-rec>summary::-webkit-details-marker{display:none}
+#impOvl .imp-rec>summary::before{content:'▾';color:#8a97ab;font-size:11px;line-height:1.6}
+#impOvl .imp-rec[open]>summary::before{content:'▴'}
+#impOvl .imp-rec .imp-rt{flex:1;min-width:0}
+#impOvl .imp-rec .imp-rt b{color:#1d2733;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#impOvl .imp-rec .imp-rt small{color:var(--mu,#667085);font-size:11px}
+#impOvl .imp-rec .imp-rbody{padding:0 12px 10px;border-top:1px dashed #e7ebf1;margin-top:2px}
+#impOvl .imp-rec .imp-rbody .imp-kv{margin-top:8px}
+#impOvl .imp-long{white-space:pre-wrap;max-height:190px;overflow:auto;background:#fff;border:1px solid #eef1f5;border-radius:8px;padding:7px 9px;margin-top:6px;font-size:12px;line-height:1.7}
+#impOvl .imp-empty{text-align:center;color:var(--mu,#667085);padding:34px 10px;font-size:13px}
+#impOvl .imp-al{background:#fff3dc;color:#9a5b00;border-radius:10px;padding:8px 11px;font-size:12.5px;line-height:1.7;margin:0 0 10px}
+#impOvl .imp-al.r{background:#fdecea;color:#b42318}
+#impOvl .imp-al.g{background:#e6f4ec;color:#1a7f4b}
+#impOvl .imp-act{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+#impOvl .imp-act button{border:1px solid var(--bd,#e3e1da);background:#fff;border-radius:9px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer;color:#344054}
+#impOvl .imp-act button.pri{background:#102b55;color:#fff;border-color:#102b55}
+#impOvl .imp-back{display:none;border:1px solid var(--bd,#e3e1da);background:#fff;border-radius:9px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;margin-bottom:8px}
+#impOvl .imp-dups{background:#fff;border:1px solid #f3d9a8;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:12.5px;color:#7a4c00}
+#impOvl .imp-dups b{color:#7a4c00}
+#impOvl .imp-dups ul{margin:6px 0 0;padding-inline-start:18px}
+#impOvl .imp-dups li{margin:2px 0;line-height:1.8}
+#impOvl .imp-dups button{border:0;background:none;color:#1d4ed8;cursor:pointer;font:inherit;font-size:12px;text-decoration:underline;padding:0 2px}
+#impOvl .imp-legend{font-size:11px;color:var(--mu,#667085);line-height:1.9;margin-top:10px;border-top:1px dashed #e7ebf1;padding-top:8px}
+#impOvl .imp-legend b{color:#344054}
+@media(max-width:900px){
+  #impOvl .imp-kpis{grid-template-columns:repeat(2,1fr)}
+  #impOvl .imp-kpi:last-child{grid-column:1/-1}
+  #impOvl .imp-grid{grid-template-columns:1fr}
+  #impOvl .imp-grid.imp-sel .imp-list{display:none}
+  #impOvl .imp-grid:not(.imp-sel) .imp-detail{display:none}
+  #impOvl .imp-rows{max-height:none}
+  #impOvl .imp-back{display:inline-block}
+}
+@media(max-width:420px){
+  #impOvl .imp-dname{font-size:16px}
+  #impOvl .imp-detail{padding:11px}
+}
+
+</style>
+<script id="irshad-member-profile">
+/* =====================================================================
+   IRSHAD — «ملف العضو» الموحّد
+   صفحة واحدة لكل شخص: الملف الشخصي الذي يكتبه العضو بنفسه + كل سجل
+   يظهر فيه في كل الوحدات، مجمّعة بالوحدة، مع عدّاد لكل وحدة.
+   المطابقة: الرقم القومي أولًا، ثم الاسم بعد تطبيعه. كل تجميع تم بالاسم
+   وحده يُعلَّم بشارة ظاهرة. لا تُعدَّل أي بيانات ولا تُدمج سجلات.
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.IRSHAD_MEMBERS) return;
+
+  var AR = '٠١٢٣٤٥٦٧٨٩', FA = '۰۱۲۳۴۵۶۷۸۹';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function enDigits(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return AR.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return FA.indexOf(d); }); }
+  function dig(s) { return enDigits(s).replace(/\D/g, ''); }
+  function nm(s) {
+    return enDigits(s).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  var TITLES = ['أ.د', 'ا.د', 'أ.د.', 'ا.د.', 'أ.م.د', 'ا.م.د', 'م.م', 'م.م.', 'د.', 'د', 'أ.', 'ا.', 'م.', 'م', 'السيد', 'السيدة', 'الدكتور', 'الدكتورة', 'الأستاذ', 'الاستاذ', 'أستاذ', 'استاذ', 'المهندس', 'المهندسة', 'دكتور', 'دكتورة', 'prof.', 'prof', 'dr.', 'dr'];
+  function stripTitles(name) {
+    var s = String(name == null ? '' : name).replace(/[()\[\]{}«»"]/g, ' ').replace(/\s+/g, ' ').trim();
+    var guard = 0;
+    while (guard++ < 6) {
+      var hit = false;
+      for (var i = 0; i < TITLES.length; i++) {
+        var t = TITLES[i].replace(/\./g, '\\.');
+        var re = new RegExp('^' + t + '(?:\\s+|$)');
+        if (re.test(s) && s.replace(re, '').trim()) { s = s.replace(re, '').trim(); hit = true; break; }
+      }
+      if (!hit) break;
+    }
+    return s;
+  }
+  function nameKey(name) {
+    return nm(stripTitles(name)).replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/[^\u0600-\u06FFa-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function toks(k) { return String(k || '').split(' ').filter(Boolean); }
+  function simName(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var A = toks(a), B = toks(b);
+    if (!A.length || !B.length) return false;
+    var setB = {}; B.forEach(function (t) { setB[t] = 1; });
+    var shared = A.filter(function (t) { return setB[t]; }).length;
+    if (shared >= 3 && shared / Math.min(A.length, B.length) >= 0.75) return true;
+    return A.length >= 3 && B.length >= 3 && A.slice(-2).join(' ') === B.slice(-2).join(' ') && A[0].slice(0, 3) === B[0].slice(0, 3);
+  }
+  var RANKS = ['أستاذ', 'أستاذ مساعد', 'مدرس', 'مدرس مساعد', 'معيد', 'باحث متعاون', 'إداري'];
+  function rankOf(v) {
+    var r = nm(v).replace(/\s+/g, ' ');
+    if (!r) return '';
+    if (/^(استاذ|ا\.?د)\s*(مساعد|م\.?د)?/.test(r) && /مساعد|م\.?د/.test(r)) return 'أستاذ مساعد';
+    if (/^(استاذ|ا\.?د|prof)/.test(r)) return 'أستاذ';
+    if (/^(مدرس|م\.)\s*(مساعد|م)/.test(r) && /مساعد/.test(r)) return 'مدرس مساعد';
+    if (/^م\.?م\.?$/.test(r)) return 'مدرس مساعد';
+    if (/^(مدرس|د\.?|دكتور|dr|lecturer)/.test(r)) return 'مدرس';
+    if (/^معيد/.test(r) || /^م\.?$/.test(r)) return 'معيد';
+    if (/باحث\s*متعاون/.test(r)) return 'باحث متعاون';
+    if (/ادار/.test(r)) return 'إداري';
+    return '';
+  }
+  var KIND_OF_RANK = { 'أستاذ': 'تدريس', 'أستاذ مساعد': 'تدريس', 'مدرس': 'تدريس', 'مدرس مساعد': 'معاونة', 'معيد': 'معاونة', 'باحث متعاون': 'متعاون', 'إداري': 'إداري' };
+  var KIND_LABEL = { 'تدريس': 'هيئة تدريس', 'معاونة': 'هيئة معاونة', 'متعاون': 'باحث متعاون', 'إداري': 'إداري', 'دراسات': 'باحث دراسات عليا', 'عضو': 'عضو قسم', 'غير محدد': 'غير محدد' };
+  var PROF_CORE = ['name_ar', 'name_en', 'rank', 'general_spec', 'specific_spec', 'phone', 'highest_degree_univ', 'highest_degree_year', 'bio', 'photo'];
+  function profPct(p) { if (!p) return 0; return Math.round(PROF_CORE.filter(function (k) { return String(p[k] || '').trim(); }).length * 100 / PROF_CORE.length); }
+  function fmtDate(v) {
+    if (!v) return '';
+    var s = String(v);
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    if (typeof v === 'object' && v.toDate) { try { return v.toDate().toISOString().slice(0, 10); } catch (e) { } }
+    return s.slice(0, 24);
+  }
+
+  var META = (window.IRSHAD_PREVIEW && window.IRSHAD_PREVIEW.meta && window.IRSHAD_PREVIEW.meta.modules) || {};
+  function modLabel(m) { return (META[m] && META[m].ar) || m; }
+  function fieldLabel(m, k) {
+    var f = (META[m] && META[m].fields) || {};
+    return f[k] || EXTRA_LABELS[k] || k;
+  }
+  var EXTRA_LABELS = {
+    nid: 'الرقم القومي', national_id: 'الرقم القومي', name: 'الاسم', name_ar: 'الاسم بالعربية', name_en: 'الاسم بالإنجليزية',
+    user_uid: 'حساب العضو', profile_synced_at: 'آخر مزامنة للملف', created_by: 'أنشأه', created_at: 'تاريخ الإنشاء', updated_at: 'آخر تحديث',
+    status: 'الحالة', version: 'النسخة', archived: 'مؤرشف', parent_id: 'السجل الأب', source: 'المصدر', source_file: 'ملف المصدر', imported: 'مستورد'
+  };
+
+  /* -------- أين يظهر الأشخاص داخل بيانات كل وحدة -------- */
+  var PMAP = {
+    councils: [{ k: 'chair', l: 'رئيس المجلس' }, { k: 'attendees', l: 'حاضر', list: 1 }, { k: 'apologies', l: 'معتذر', list: 1 }],
+    committees: [{ k: 'chair', l: 'رئيس اللجنة' }, { k: 'members', l: 'عضو', list: 1 }],
+    research: [{ k: 'researcher', l: 'باحث' }, { k: 'supervisors', l: 'مشرف', list: 1 }, { k: 'sup', l: 'مشرف', arr: 1 }],
+    trips: [{ k: 'supervisors', l: 'مشرف', list: 1 }],
+    decisions: [{ k: 'assignee_id', l: 'مكلّف بالتنفيذ', ref: 1 }, { k: 'assignee', l: 'مكلّف بالتنفيذ' }],
+    letters: [{ k: 'signatory', l: 'موقّع الخطاب' }],
+    courses: [{ k: 'faculty_id', l: 'عضو هيئة التدريس', ref: 1 }, { k: 'faculty', l: 'عضو هيئة التدريس' }],
+    timetables: [{ k: 'faculty_id', l: 'عضو هيئة التدريس', ref: 1 }],
+    requests: [{ k: 'applicant', l: 'مقدّم الطلب' }, { k: 'assignee_id', l: 'محال إليه', ref: 1 }],
+    events: [{ k: 'recipient_id', l: 'المستلم', ref: 1 }]
+  };
+  var MODS_LOAD = ['faculty'].concat(Object.keys(PMAP));
+
+  /* -------- قراءة البيانات -------- */
+  function api() { return window.IRSHADAccess && window.IRSHADAccess.db ? window.IRSHADAccess.db() : null; }
+  function isAdmin() { try { var p = window.IRSHADAccess && window.IRSHADAccess.getProfile && window.IRSHADAccess.getProfile(); return !!p && p.role === 'admin'; } catch (e) { return false; } }
+
+  function loadAll() {
+    var out = { recs: [], profiles: [], errs: [], perr: '' };
+    var db = api();
+    var recJobs = MODS_LOAD.map(function (m) {
+      return window.IRSHAD_DATA.api('/records/' + m + '?limit=1000').then(function (r) { return (r && r.items) || []; }, function (e) { out.errs.push(m); return []; });
+    });
+    var profJob = (db && isAdmin())
+      ? db.collection('irshad_profiles').get().then(function (s) { return s.docs.map(function (d) { return Object.assign({ uid: d.id }, d.data()); }); }, function (e) { out.perr = (e && e.code) || 'error'; return []; })
+      : Promise.resolve([]);
+    return Promise.all(recJobs.concat([profJob])).then(function (all) {
+      var profiles = all.pop();
+      all.forEach(function (list) { list.forEach(function (r) { if (!r.archived) out.recs.push(r); }); });
+      out.profiles = profiles;
+      return out;
+    });
+  }
+
+  /* -------- بناء فهرس الأشخاص -------- */
+  function buildIndex(data) {
+    var P = [], byFacId = {}, byUid = {}, byName = {}, byNid = {};
+
+    function newPerson() { var p = { key: 'p' + P.length, name: '', nameEn: '', names: [], nid: '', rank: '', kind: '', profile: null, fac: [], links: [], uid: '', fuzzy: false, dead: false }; P.push(p); return p; }
+    function setName(p, n) { n = String(n || '').trim(); if (!n) return; if (p.names.indexOf(n) < 0) p.names.push(n); if (!p.name) p.name = n; }
+    function register(p) {
+      if (p.nid && !byNid[p.nid]) byNid[p.nid] = p;
+      var k = nameKey(p.name); if (k && !byName[k]) byName[k] = p;
+      p.names.forEach(function (n) { var kk = nameKey(n); if (kk && !byName[kk]) byName[kk] = p; });
+      p.fac.forEach(function (r) { byFacId[r.id] = p; });
+      if (p.uid) byUid[p.uid] = p;
+    }
+    function mergeInto(a, b) {
+      if (!a || !b || a === b) return a;
+      b.names.forEach(function (n) { setName(a, n); });
+      a.fac = a.fac.concat(b.fac); a.links = a.links.concat(b.links);
+      if (!a.profile && b.profile) a.profile = b.profile;
+      if (!a.uid && b.uid) a.uid = b.uid;
+      if (!a.nid && b.nid) a.nid = b.nid;
+      if (!a.rank && b.rank) a.rank = b.rank;
+      if (!a.nameEn && b.nameEn) a.nameEn = b.nameEn;
+      b.dead = true; register(a); return a;
+    }
+    function fuzzyFind(k) {
+      var best = null;
+      for (var i = 0; i < P.length; i++) {
+        var p = P[i]; if (p.dead) continue;
+        for (var j = 0; j < p.names.length; j++) { if (simName(k, nameKey(p.names[j]))) { best = p; break; } }
+        if (best) break;
+      }
+      return best;
+    }
+    function addLink(p, r, role, how) {
+      if (!p || !r) return;
+      for (var i = 0; i < p.links.length; i++) {
+        var l = p.links[i];
+        if (l.rec.id !== r.id) continue;
+        if (l.roles.indexOf(role) < 0) l.roles.push(role);
+        if (how === 'fuzzy') { l.how = 'fuzzy'; p.fuzzy = true; }
+        return;
+      }
+      p.links.push({ module: r.module, rec: r, roles: [role], how: how || 'name' });
+      if (how === 'fuzzy') p.fuzzy = true;
+    }
+    function valsOf(v, f) {
+      if (v == null || v === '') return [];
+      if (f.arr && Array.isArray(v)) return v.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title)) || ''; }).filter(Boolean);
+      if (Array.isArray(v)) return v.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title)) || ''; }).filter(Boolean);
+      var s = String(v);
+      return s.split(/[،,;؛\n\r\/|]+|\s+و\s+(?=[\u0621-\u064A])/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    }
+
+    /* 1) سجلات «أعضاء القسم» = أصل الشخص */
+    data.recs.forEach(function (r) {
+      if (r.module !== 'faculty') return;
+      var d = r.data || {}, p = newPerson();
+      p.name = String(r.title || d.name_ar || d.name || '').trim();
+      setName(p, p.name); setName(p, d.name_ar);
+      p.nameEn = d.name_en || '';
+      p.rank = d.rank || '';
+      p.kind = 'fac';
+      var nid = dig(d.nid); if (nid.length === 14) p.nid = nid;
+      p.uid = d.user_uid || '';
+      p.fac.push(r);
+      register(p);
+    });
+
+    /* 2) الملفات الشخصية */
+    data.profiles.forEach(function (pr) {
+      var uid = pr.uid || '', p = (uid && byUid[uid]) || null;
+      if (!p) { var k = nameKey(pr.name_ar); p = k ? (byName[k] || null) : null; if (p && p.profile && p.profile.uid !== uid) p = null; }
+      if (!p) p = newPerson();
+      p.profile = pr;
+      if (uid) { p.uid = uid; byUid[uid] = p; }
+      setName(p, pr.name_ar);
+      if (!p.nameEn && pr.name_en) p.nameEn = pr.name_en;
+      if (!p.rank && pr.rank) p.rank = pr.rank;
+      if (!p.kind) p.kind = 'profile';
+      register(p);
+    });
+
+    /* 3) دمج من حملوا نفس الرقم القومي */
+    var seenNid = {};
+    P.forEach(function (p) {
+      if (p.dead || !p.nid) return;
+      var q = seenNid[p.nid];
+      if (!q) { seenNid[p.nid] = p; return; }
+      mergeInto(q, p);
+    });
+
+    /* 4) دمج من تطابق اسمهم المطبَّع (بشرط ألا يتعارض رقم قومي) */
+    var seenName = {};
+    P.forEach(function (p) {
+      if (p.dead) return;
+      var k = nameKey(p.name); if (!k) return;
+      var q = seenName[k];
+      if (!q) { seenName[k] = p; return; }
+      if (q.nid && p.nid && q.nid !== p.nid) return;      /* رقمان مختلفان = شخصان */
+      mergeInto(q, p);
+      q.nameOnly = !(q.nid && q.nid === p.nid);
+    });
+
+    /* 5) مرور كل السجلات وربط الأشخاص */
+    data.recs.forEach(function (r) {
+      if (r.module === 'faculty') return;
+      var map = PMAP[r.module]; if (!map || !r.data) return;
+      var d = r.data, rnid = dig(d.nid || d.national_id || '');
+      map.forEach(function (f) {
+        if (f.ref) {
+          var v = String(d[f.k] == null ? '' : d[f.k]).trim(); if (!v) return;
+          var p = byFacId[v] || byUid[v] || byName[nameKey(v)] || null;
+          if (p) addLink(p, r, f.l, 'ref');
+          return;
+        }
+        valsOf(d[f.k], f).forEach(function (raw) {
+          var name = stripTitles(raw);
+          if (!name || name.length < 5 || /^[\d\s.\-]+$/.test(name)) return;
+          var k = nameKey(name);
+          var p = (rnid.length === 14 && byNid[rnid]) || byName[k] || null;
+          var how = p ? (rnid.length === 14 && p.nid === rnid ? 'nid' : 'name') : null;
+          if (!p) { p = fuzzyFind(k); if (p) how = 'fuzzy'; }
+          if (!p) {
+            p = newPerson(); p.kind = 'name'; p.name = name; setName(p, name); p.nameOnly = true;
+            byName[k] = p;
+            how = 'name';
+          }
+          addLink(p, r, f.l, how);
+        });
+      });
+    });
+
+    /* 6) تصنيف كل شخص */
+    var live = P.filter(function (p) { return !p.dead; });
+    live.forEach(function (p) {
+      p.rankN = rankOf(p.rank) || (p.profile ? rankOf(p.profile.rank) : '') || '';
+      if (!p.rankN && p.fac.length) p.rankN = rankOf(p.fac[0].data && p.fac[0].data.rank) || '';
+      var hasResearch = p.links.some(function (l) { return l.module === 'research' && l.roles.indexOf('باحث') >= 0; });
+      p.kindN = KIND_OF_RANK[p.rankN] || (hasResearch ? 'دراسات' : (p.fac.length || p.profile ? 'عضو' : 'غير محدد'));
+      p.pct = profPct(p.profile);
+      p.nrec = p.links.length + p.fac.length;
+      p.mods = {};
+      p.links.forEach(function (l) { p.mods[l.module] = (p.mods[l.module] || 0) + 1; });
+      p.nameOnly = !!p.nameOnly;
+      p.badgeNameOnly = !p.fac.length && !p.profile;   /* لا سجل ولا ملف: وُجد كاسم داخل السجلات فقط */
+    });
+    live.forEach(function (p) { p.key = 'p' + live.indexOf(p); });
+
+    function pairSim(a, b) {
+      if (simName(a, b)) return true;
+      var A = toks(a), B = toks(b);
+      if (A.length < 2 || B.length < 2) return false;
+      var short = A.length <= B.length ? A : B, long = A.length <= B.length ? B : A;
+      if (short.length < 2) return false;
+      return short.every(function (t) { return long.indexOf(t) >= 0; });
+    }
+
+    /* 7) أزواج متشابهة لم تُدمج — للمراجعة فقط */
+    var dup = [], cap = 0;
+    for (var i = 0; i < live.length && dup.length < 25; i++) {
+      for (var j = i + 1; j < live.length && dup.length < 25; j++) {
+        if (++cap > 60000) break;
+        var a = live[i], b = live[j];
+        if (a.nid && b.nid && a.nid === b.nid) continue;
+        if (!a.name || !b.name) continue;
+        if (nameKey(a.name) === nameKey(b.name)) continue;
+        if (pairSim(nameKey(a.name), nameKey(b.name))) dup.push([a, b]);
+      }
+    }
+
+    var stats = {
+      people: live.length,
+      withProfile: live.filter(function (p) { return !!p.profile; }).length,
+      noProfile: live.filter(function (p) { return !p.profile; }).length,
+      nameOnly: live.filter(function (p) { return p.badgeNameOnly; }).length,
+      links: live.reduce(function (n, p) { return n + p.nrec; }, 0),
+      fuzzy: live.reduce(function (n, p) { return n + p.links.filter(function (l) { return l.how === 'fuzzy'; }).length; }, 0),
+      nid: live.filter(function (p) { return !!p.nid; }).length,
+      dup: dup.length
+    };
+    return { people: live, stats: stats, dup: dup, errs: data.errs, perr: data.perr };
+  }
+
+  var PROF_LABELS = {
+    name_ar: 'الاسم بالعربية', name_en: 'الاسم بالإنجليزية', rank: 'الدرجة العلمية / الوظيفة', position: 'المنصب في القسم',
+    general_spec: 'التخصص العام', specific_spec: 'التخصص الدقيق', highest_degree_univ: 'جهة أعلى مؤهل علمي',
+    highest_degree_year: 'سنة الحصول عليه', appointment_date: 'تاريخ التعيين', phone: 'الهاتف المحمول', whatsapp: 'واتساب',
+    alt_email: 'بريد إلكتروني بديل', office: 'مكان المكتب / القاعة', orcid: 'ORCID', scholar: 'Google Scholar',
+    researchgate: 'ResearchGate', languages: 'اللغات', bio: 'نبذة مختصرة', email: 'البريد الإلكتروني'
+  };
+
+  var S = { q: '', kind: '', rank: '', only: '', sel: null, limit: 200 };
+  var DATA = null, IDX = null, root = null;
+
+  function initials(name) {
+    var t = stripTitles(name).split(/\s+/).filter(Boolean);
+    return (t[0] || '؟').slice(0, 1) + (t[1] ? t[1].slice(0, 1) : '');
+  }
+  function avatar(p, cls) {
+    var ph = p.profile && p.profile.photo;
+    if (ph) return '<div class="' + cls + '"><img alt="" src="' + esc(ph) + '"></div>';
+    return '<div class="' + cls + (p.profile || p.fac.length ? '' : ' alt') + '">' + esc(initials(p.name)) + '</div>';
+  }
+  function kindLabel(p) { return KIND_LABEL[p.kindN] || 'غير محدد'; }
+
+  function matches(p) {
+    if (S.kind && p.kindN !== S.kind) return false;
+    if (S.rank && p.rankN !== S.rank) return false;
+    if (S.only === 'noprofile' && p.profile) return false;
+    if (S.only === 'nameonly' && !p.badgeNameOnly) return false;
+    if (S.only === 'nid' && !p.nid) return false;
+    if (!S.q) return true;
+    var q = S.q.trim(), qd = dig(q);
+    if (qd.length >= 4) {
+      if (p.nid && p.nid.indexOf(qd) >= 0) return true;
+      if (qd.length >= 5 && dig(p.profile && p.profile.phone).indexOf(qd) >= 0) return true;
+    }
+    var k = nm(q);
+    if (!k) return true;
+    var hay = [p.name, p.nameEn].concat(p.names).join(' ');
+    if (p.profile) hay += ' ' + [p.profile.name_ar, p.profile.name_en, p.profile.general_spec, p.profile.specific_spec, p.profile.email, p.profile.phone].join(' ');
+    if (p.fac.length) hay += ' ' + p.fac.map(function (r) { var d = r.data || {}; return [d.email, d.specialty, d.phone, d.role].join(' '); }).join(' ');
+    return nm(hay).indexOf(k) >= 0;
+  }
+
+  function kpi(v, l, cls) { return '<div class="imp-kpi ' + (cls || '') + '"><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>'; }
+
+  function toolbar() {
+    var cnt = function (f) { return IDX.people.filter(f).length; };
+    var kinds = ['تدريس', 'معاونة', 'دراسات', 'متعاون', 'إداري', 'عضو', 'غير محدد'];
+    var kindChips = kinds.map(function (k) {
+      var n = cnt(function (p) { return p.kindN === k; });
+      if (!n) return '';
+      return '<button type="button" data-kind="' + k + '" class="' + (S.kind === k ? 'on' : '') + '">' + esc(KIND_LABEL[k]) + '<small>' + n + '</small></button>';
+    }).join('');
+    var ranks = {};
+    IDX.people.forEach(function (p) { if (p.rankN) ranks[p.rankN] = (ranks[p.rankN] || 0) + 1; });
+    var rankChips = RANKS.filter(function (r) { return ranks[r]; }).map(function (r) {
+      return '<button type="button" data-rank="' + esc(r) + '" class="' + (S.rank === r ? 'on' : '') + '">' + esc(r) + '<small>' + ranks[r] + '</small></button>';
+    }).join('');
+    var onlyChips = [['', 'الكل', IDX.people.length],
+      ['noprofile', 'بلا ملف شخصي', cnt(function (p) { return !p.profile; })],
+      ['nameonly', 'بالاسم فقط', cnt(function (p) { return p.badgeNameOnly; })],
+      ['nid', 'له رقم قومي', cnt(function (p) { return !!p.nid; })]].map(function (x) {
+        return '<button type="button" data-only="' + x[0] + '" class="' + (S.only === x[0] ? 'on' : '') + '">' + esc(x[1]) + '<small>' + x[2] + '</small></button>';
+      }).join('');
+    return '<div class="imp-bar"><input type="search" id="impQ" placeholder="ابحث بالاسم أو الرقم القومي أو التخصص أو البريد…" value="' + esc(S.q) + '" autocomplete="off" aria-label="بحث في الأعضاء">' +
+      '<span class="imp-note">' + IDX.people.length + ' شخصًا في الفهرس</span></div>' +
+      '<div class="imp-chips"><span class="imp-lbl">النوع</span>' + kindChips + '</div>' +
+      '<div class="imp-chips"><span class="imp-lbl">الدرجة</span>' + rankChips + '</div>' +
+      '<div class="imp-chips"><span class="imp-lbl">عرض</span>' + onlyChips + '</div>';
+  }
+
+  function dupBox() {
+    if (!IDX.dup.length) return '';
+    return '<div class="imp-dups"><b>⚠ ' + IDX.dup.length + ' زوجًا بأسماء متقاربة قد يكون لنفس الشخص.</b> لم يُدمج أي شيء تلقائيًا — افتح كل اسم وتأكد؛ الدمج يحتاج تعديلًا يدويًا في سجلات «أعضاء القسم».<ul>' +
+      IDX.dup.slice(0, 8).map(function (a) {
+        return '<li>' + esc(a[0].name) + ' <button type="button" data-open="' + a[0].key + '">فتح</button> ↔ ' + esc(a[1].name) + ' <button type="button" data-open="' + a[1].key + '">فتح</button></li>';
+      }).join('') + '</ul></div>';
+  }
+
+  function row(p) {
+    var sub = [p.rankN, kindLabel(p)].filter(Boolean).join(' · ');
+    var badges = '';
+    if (!p.profile && !p.badgeNameOnly) badges += '<span class="imp-bdg w">بلا ملف</span>';
+    if (p.badgeNameOnly) badges += '<span class="imp-bdg n">بالاسم فقط</span>';
+    if (p.nameOnly && !p.badgeNameOnly) badges += '<span class="imp-bdg w">دُمج بالاسم</span>';
+    if (p.fuzzy) badges += '<span class="imp-bdg w">ربط تقريبي</span>';
+    return '<button type="button" class="imp-row ' + (S.sel === p.key ? 'on' : '') + '" data-p="' + p.key + '">' +
+      avatar(p, 'imp-av') +
+      '<span class="imp-rmain"><span class="imp-rname">' + esc(p.name || 'بلا اسم') + badges + '</span>' +
+      '<span class="imp-rsub">' + esc(sub || 'لا توجد بيانات مصنّفة') + '</span></span>' +
+      '<span class="imp-rcount" title="عدد السجلات">' + p.nrec + '</span></button>';
+  }
+
+  function paintList() {
+    var host = root.querySelector('#impList'); if (!host) return;
+    var list = IDX.people.filter(matches);
+    list.sort(function (a, b) { return (b.links.length - a.links.length) || String(a.name).localeCompare(String(b.name), 'ar'); });
+    var shown = list.slice(0, S.limit);
+    host.innerHTML = '<div class="imp-lh"><span>' + list.length + ' نتيجة</span><span>' + (list.length > shown.length ? 'يُعرض ' + shown.length + ' — استخدم البحث للتضييق' : '') + '</span></div>' +
+      '<div class="imp-rows">' + (shown.length ? shown.map(row).join('') : '<div class="imp-empty">لا يوجد شخص مطابق. جرّب جزءًا من الاسم أو الرقم القومي.</div>') + '</div>';
+    host.querySelectorAll('[data-p]').forEach(function (b) {
+      b.onclick = function () {
+        S.sel = b.getAttribute('data-p');
+        paintList(); paintDetail();
+        var g = root.querySelector('#impGrid'); if (g) g.classList.add('imp-sel');
+      };
+    });
+  }
+
+  function kv(label, val) { if (val == null || val === '') return ''; return '<div><b>' + esc(label) + '</b><span>' + val + '</span></div>'; }
+  function linkify(v) {
+    var s = String(v == null ? '' : v);
+    if (!s) return '';
+    if (/^https?:\/\//i.test(s)) return '<a href="' + esc(s) + '" target="_blank" rel="noopener">' + esc(s) + '</a>';
+    if (/^[\w.+-]+@[\w.-]+\.\w+$/.test(s)) return '<a href="mailto:' + esc(s) + '">' + esc(s) + '</a>';
+    return esc(s);
+  }
+  function recValue(k, v) {
+    if (v == null || v === '') return '';
+    if (k === 'nid' || k === 'national_id' || k === 'nid_h' || k === 'nid_last4') return '<span class="imp-bdg g">مسجّل — لا يُعرض</span>';
+    if (Array.isArray(v)) {
+      var parts = v.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title)) || ''; }).filter(Boolean);
+      if (parts.length) return esc(parts.join('، '));
+      return esc(JSON.stringify(v).slice(0, 300));
+    }
+    if (typeof v === 'object') {
+      if (v.toDate) return esc(fmtDate(v));
+      var t = JSON.stringify(v);
+      return esc(t.length > 300 ? t.slice(0, 300) + '…' : t);
+    }
+    var s = String(v);
+    if (/^https?:\/\//i.test(s) || /^[\w.+-]+@[\w.-]+\.\w+$/.test(s)) return linkify(s);
+    if (s.length > 260) return '<div class="imp-long">' + esc(s) + '</div>';
+    return esc(s).replace(/\n/g, '<br>');
+  }
+
+  function recBody(r) {
+    var d = r.data || {}, out = [];
+    Object.keys(d).forEach(function (k) {
+      if (k === 'photo' || k === 'uid') return;
+      var html = recValue(k, d[k]);
+      if (html) out.push(kv(fieldLabel(r.module, k), html));
+    });
+    return '<div class="imp-kv">' + out.join('') + '</div>' +
+      '<div class="imp-act"><button type="button" data-mod="' + esc(r.module) + '">فتح وحدة «' + esc(modLabel(r.module)) + '»</button></div>';
+  }
+
+  function recRow(r, role, how) {
+    var d = r.data || {};
+    var date = fmtDate(d.date || d.doc_date || d.issue_date || d.meeting_date || d.created_at || '');
+    var bits = [r.status, date, role].filter(Boolean).join(' · ');
+    var howB = how === 'fuzzy' ? '<span class="imp-bdg w">اسم متقارب</span>' : (how === 'nid' ? '<span class="imp-bdg g">بالرقم القومي</span>' : '');
+    return '<details class="imp-rec"><summary><span class="imp-rt"><b>' + esc(r.title || '(بلا عنوان)') + '</b><small>' + esc(bits) + '</small></span>' + howB + '</summary>' +
+      '<div class="imp-rbody">' + recBody(r) + '</div></details>';
+  }
+
+  function section(title, count, body) {
+    return '<div class="imp-sec"><h4>' + esc(title) + (count != null ? ' <span class="imp-cnt">' + count + '</span>' : '') + '</h4>' + body + '</div>';
+  }
+
+  function paintDetail() {
+    var host = root.querySelector('#impDetail'); if (!host) return;
+    var p = S.sel ? IDX.people.filter(function (x) { return x.key === S.sel; })[0] : null;
+    if (!p) { host.innerHTML = '<div class="imp-empty">اختر اسمًا من القائمة لعرض ملفه الكامل: بياناته الشخصية وكل سجلاته في كل الوحدات.</div>'; return; }
+    var pr = p.profile || {}, fd = (p.fac[0] && p.fac[0].data) || {};
+    var h = '<button type="button" class="imp-back" id="impBack">→ رجوع للقائمة</button>';
+    h += '<div class="imp-dhead">' + avatar(p, 'imp-dav') + '<div style="min-width:0;flex:1">' +
+      '<h3 class="imp-dname">' + esc(p.name || 'بلا اسم') + '</h3>' +
+      (p.nameEn ? '<div class="imp-den">' + esc(p.nameEn) + '</div>' : '') +
+      '<div class="imp-dmeta">' +
+      (p.rankN ? '<span class="imp-pill gold">' + esc(p.rankN) + '</span>' : '') +
+      '<span class="imp-pill">' + esc(kindLabel(p)) + '</span>' +
+      (p.nid ? '<span class="imp-pill">رقم قومي ✓</span>' : '<span class="imp-pill">بلا رقم قومي</span>') +
+      (p.profile ? '<span class="imp-pill">ملف شخصي ' + p.pct + '%</span>' : '<span class="imp-pill">بلا ملف شخصي</span>') +
+      '</div></div></div>';
+
+    if (p.badgeNameOnly) h += '<div class="imp-al" style="margin-top:10px">هذا الاسم <b>لم يأتِ من سجل عضو ولا من ملف شخصي</b>؛ ظهر داخل سجلات الوحدات كنص حر فقط. لا رقم قومي ولا حساب يثبت أنه الشخص نفسه — راجع الاسم قبل الاعتماد عليه.</div>';
+    if (p.fuzzy) h += '<div class="imp-al" style="margin-top:10px">بعض سجلاته ارتبطت بمطابقة اسم <b>تقريبية</b> لا تامة. تظهر بشارة «اسم متقارب» أدناه.</div>';
+    if (!p.profile && !p.badgeNameOnly) h += '<div class="imp-al" style="margin-top:10px">لا يوجد ملف شخصي مكتوب بيد العضو في <b>irshad_profiles</b>؛ المعروض هنا من سجلات النظام فقط.</div>';
+
+    var contact = [
+      kv('الهاتف', linkify(pr.phone || fd.phone || '')),
+      kv('واتساب', linkify(pr.whatsapp || '')),
+      kv('البريد', linkify(pr.email || pr.alt_email || fd.email || '')),
+      kv('المكتب / القاعة', esc(pr.office || '')),
+      kv('تاريخ التعيين', esc(pr.appointment_date || '')),
+      kv('أعلى مؤهل', esc([pr.highest_degree_univ, pr.highest_degree_year].filter(Boolean).join(' — ') || fd.qualifications || '')),
+      kv('ORCID', linkify(pr.orcid || '')),
+      kv('Google Scholar', linkify(pr.scholar || '')),
+      kv('ResearchGate', linkify(pr.researchgate || '')),
+      kv('حساب الدخول', p.profile ? esc(p.profile.uid) : '')
+    ].join('');
+    h += section('بيانات العضو', null, contact ? '<div class="imp-kv">' + contact + '</div>' : '<div class="imp-empty" style="padding:12px 0">لا توجد بيانات اتصال مسجّلة لهذا الاسم.</div>');
+
+    if (p.profile) {
+      var pv = Object.keys(PROF_LABELS).map(function (k) { return kv(PROF_LABELS[k], recValue(k, pr[k])); }).join('');
+      h += section('الملف الشخصي (يكتبه العضو)', null, '<div class="imp-kv">' + pv + '</div>');
+    } else {
+      var fb = [
+        kv('الدرجة العلمية', esc(fd.rank || '')),
+        kv('الدور بالقسم', esc(fd.role || '')),
+        kv('التخصص العام', esc(fd.specialty || '')),
+        kv('التخصص الدقيق', esc(fd.specialty_detail || '')),
+        kv('المؤهلات', esc(fd.qualifications || '')),
+        kv('البريد المؤسسي', linkify(fd.email || '')),
+        kv('الهاتف', linkify(fd.phone || ''))
+      ].join('');
+      h += section('الملف الشخصي (يكتبه العضو)', null,
+        '<div class="imp-empty" style="padding:10px 0">لا يوجد ملف شخصي مكتوب بيد العضو في <b>irshad_profiles</b>؛ هذا ما هو مسجّل في «أعضاء القسم» فقط.</div>' +
+        (fb ? '<div class="imp-kv">' + fb + '</div>' : ''));
+    }
+
+    if (p.fac.length) {
+      h += section('سجل «أعضاء القسم»', p.fac.length, p.fac.map(function (r) { return recRow(r, 'سجل أعضاء القسم', 'ref'); }).join(''));
+    }
+
+    var byMod = {};
+    p.links.forEach(function (l) { (byMod[l.module] = byMod[l.module] || []).push(l); });
+    var mods = Object.keys(byMod).sort(function (a, b) { return byMod[b].length - byMod[a].length; });
+    if (!mods.length) {
+      h += section('السجلات في الوحدات', 0, '<div class="imp-empty" style="padding:16px">لا يظهر هذا الاسم في أي سجل داخل الوحدات (مجالس، لجان، قرارات، أبحاث، خطابات…).</div>');
+    } else {
+      var chips = '<div class="imp-chips" style="margin:0 0 4px">' + mods.map(function (m) {
+        return '<button type="button" disabled style="cursor:default">' + esc(modLabel(m)) + '<small>' + byMod[m].length + '</small></button>';
+      }).join('') + '</div>';
+      var body = mods.map(function (m) {
+        return '<div class="imp-sec" style="border-top:1px dashed #e7ebf1;padding-top:9px;margin-top:9px"><h4>' + esc(modLabel(m)) + ' <span class="imp-cnt">' + byMod[m].length + '</span></h4>' +
+          byMod[m].map(function (l) { return recRow(l.rec, l.roles.join('، '), l.how); }).join('') + '</div>';
+      }).join('');
+      h += '<div class="imp-sec"><h4>السجلات في الوحدات <span class="imp-cnt">' + p.links.length + '</span><span class="imp-sp"></span><span style="font-size:11px;color:#667085">' + mods.length + ' وحدة</span></h4>' + chips + body + '</div>';
+    }
+
+    var notes = [];
+    if (p.nid) notes.push('المطابقة الأساسية: <b>الرقم القومي</b> — الرقم مخفي ولا يُعرض.');
+    if (p.profile) notes.push('الملف الشخصي مرتبط بحساب العضو <b>' + esc(p.profile.uid) + '</b>.');
+    if (p.fac.length > 1) notes.push('له <b>' + p.fac.length + ' سجلات</b> في «أعضاء القسم» — قد تكون تكرارًا يحتاج مراجعة.');
+    if (p.names.length > 1) notes.push('صيغ الاسم المرتبطة: ' + p.names.slice(0, 8).map(function (n) { return esc(n); }).join(' · '));
+    if (!p.nid && !p.profile) notes.push('لا رقم قومي ولا ملف شخصي: التجميع <b>بالاسم فقط</b>.');
+    if (notes.length) h += '<div class="imp-legend"><b>كيف جُمّع هذا الملف:</b><br>' + notes.join('<br>') + '</div>';
+
+    h += '<div class="imp-act"><button type="button" class="pri" id="impCopy">نسخ ملخص العضو</button>' +
+      (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') + '</div>';
+
+    host.innerHTML = h;
+    var bk = host.querySelector('#impBack'); if (bk) bk.onclick = function () { var g = root.querySelector('#impGrid'); if (g) g.classList.remove('imp-sel'); };
+    var cp = host.querySelector('#impCopy');
+    if (cp) cp.onclick = function () {
+      var lines = [p.name, p.rankN ? 'الدرجة: ' + p.rankN : '', 'النوع: ' + kindLabel(p), 'عدد السجلات: ' + p.nrec];
+      mods.forEach(function (m) { lines.push('— ' + modLabel(m) + ' (' + byMod[m].length + '): ' + byMod[m].map(function (l) { return l.rec.title; }).join(' | ')); });
+      var txt = lines.filter(Boolean).join('\n');
+      var done = function () { cp.textContent = 'تم النسخ ✓'; setTimeout(function () { cp.textContent = 'نسخ ملخص العضو'; }, 1800); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { window.prompt('انسخ الملخص:', txt); });
+      else window.prompt('انسخ الملخص:', txt);
+    };
+    host.querySelectorAll('[data-mod]').forEach(function (b) { b.onclick = function () { openModule(b.getAttribute('data-mod')); }; });
+    var ml = host.querySelector('[data-mail]');
+    if (ml) ml.onclick = function () { location.href = 'mailto:' + ml.getAttribute('data-mail'); };
+  }
+
+  function openModule(m) {
+    var lbl = modLabel(m);
+    close();
+    setTimeout(function () {
+      var sc = document.querySelector('.nav-scrim'); if (sc) sc.click();
+      var b = [].slice.call(document.querySelectorAll('.nav-item')).filter(function (x) { return (x.textContent || '').indexOf(lbl) >= 0; })[0];
+      if (b) b.click();
+      else if (window.IRSHAD_DATA && window.IRSHAD_DATA.showToast) window.IRSHAD_DATA.showToast('افتح وحدة «' + lbl + '» من القائمة.', 'members');
+    }, 80);
+  }
+
+  function paint() {
+    var main = root.querySelector('#impMain'), st = IDX.stats;
+    main.innerHTML = '<div class="imp-wrap">' +
+      '<div class="imp-kpis">' +
+      kpi(st.people, 'شخصًا في الفهرس') +
+      kpi(st.withProfile, 'لهم ملف شخصي', 'good') +
+      kpi(st.noProfile, 'بلا ملف شخصي', 'warn') +
+      kpi(st.nameOnly, 'تجميع بالاسم فقط', 'warn') +
+      kpi(st.links, 'سجل مرتبط بشخص') +
+      '</div>' +
+      (IDX.perr ? '<div class="imp-al r">تعذّر قراءة الملفات الشخصية (' + esc(IDX.perr) + '). القواعد تسمح للمدير بقراءتها — تأكد من الصلاحيات ثم أعد تحميل الصفحة.</div>' : '') +
+      (IDX.errs.length ? '<div class="imp-al">تعذّر تحميل وحدات: ' + esc(IDX.errs.map(modLabel).join('، ')) + ' — بقية الوحدات معروضة.</div>' : '') +
+      dupBox() + toolbar() +
+      '<div class="imp-grid" id="impGrid"><div class="imp-list" id="impList"></div><div class="imp-detail" id="impDetail"></div></div>' +
+      '<div class="imp-legend"><b>كيف تُجمع البيانات:</b> مفتاح ملف العضو هو الرقم القومي أولًا، ثم الاسم بعد تطبيع الحروف والألقاب. الأسماء داخل المجالس واللجان والأبحاث والخطابات نصّ حر، فتُطابق بالاسم عند غياب الرقم القومي، ويُعلَّم كل تجميع بالاسم وحده بشارة «بالاسم فقط». ' +
+      'الصفحة للعرض فقط: لا تعدّل أي سجل ولا تدمج أشخاصًا تلقائيًا. ' +
+      '<b>الخصوصية:</b> الرقم القومي يُستخدم للمطابقة ولا يُعرض أي جزء منه.</div></div>';
+    var q = root.querySelector('#impQ');
+    q.oninput = function () { S.q = q.value; S.limit = 200; paintList(); };
+    root.querySelectorAll('[data-kind]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-kind'); S.kind = S.kind === v ? '' : v; refreshChips(); paintList(); }; });
+    root.querySelectorAll('[data-rank]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-rank'); S.rank = S.rank === v ? '' : v; refreshChips(); paintList(); }; });
+    root.querySelectorAll('[data-only]').forEach(function (b) { b.onclick = function () { S.only = b.getAttribute('data-only'); refreshChips(); paintList(); }; });
+    root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-open'); paintList(); paintDetail(); var g = root.querySelector('#impGrid'); if (g) g.classList.add('imp-sel'); }; });
+    paintList(); paintDetail();
+  }
+
+  function refreshChips() {
+    root.querySelectorAll('[data-kind]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-kind') === S.kind); });
+    root.querySelectorAll('[data-rank]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-rank') === S.rank); });
+    root.querySelectorAll('[data-only]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-only') === S.only); });
+  }
+
+  function close() {
+    if (root) { root.remove(); root = null; }
+    try { if (location.hash === '#members') history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+  }
+
+  function denied(main) { main.innerHTML = '<div class="imp-al r">صفحة «ملف العضو» لمدير النظام فقط، لأنها تجمع الملفات الشخصية للأعضاء مع سجلاتهم.</div>'; }
+
+  function start(main) {
+    if (!isAdmin()) { denied(main); return; }
+    if (IDX) { paint(); return; }
+    main.innerHTML = '<div class="imp-empty">جارٍ تحميل الأعضاء وسجلاتهم…</div>';
+    loadAll().then(function (d) {
+      DATA = d; IDX = buildIndex(d);
+      if (root) paint();
+    }, function (e) {
+      if (root) root.querySelector('#impMain').innerHTML = '<div class="imp-al r">تعذّر تحميل البيانات: ' + esc((e && e.message) || e) + '</div>';
+    });
+  }
+
+  function open() {
+    if (root) { root.style.display = 'flex'; return; }
+    root = document.createElement('div');
+    root.className = 'ovl'; root.id = 'impOvl';
+    root.innerHTML = '<header><div class="imp-hx"><b>ملف العضو</b><small>كل بيانات الشخص في مكان واحد</small></div>' +
+      '<button type="button" class="ox" id="impClose">إغلاق ✕</button></header>' +
+      '<main class="tk" id="impMain"><div class="imp-empty">جارٍ التحقق من حسابك…</div></main>';
+    document.body.append(root);
+    root.querySelector('#impClose').onclick = close;
+    var main = root.querySelector('#impMain');
+    var prof = null;
+    try { prof = window.IRSHADAccess && IRSHADAccess.getProfile ? IRSHADAccess.getProfile() : null; } catch (e) { }
+    if (!prof && window.IRSHADAccess && IRSHADAccess.waitProfile) {
+      IRSHADAccess.waitProfile().then(function () { if (root) start(main); }, function () { if (root) denied(main); });
+      return;
+    }
+    start(main);
+  }
+
+  var ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+  function nav() {
+    if (!isAdmin()) return;
+    var navs = document.querySelectorAll('.sidebar nav');
+    for (var i = 0; i < navs.length; i++) {
+      var nv = navs[i];
+      if (nv.querySelector('#impNavG')) continue;
+      var g = document.createElement('div'); g.className = 'nav-group'; g.id = 'impNavG';
+      g.innerHTML = '<div class="nav-caption">الأعضاء</div>';
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'nav-item'; b.title = 'ملف العضو — كل بيانات الشخص في مكان واحد';
+      b.innerHTML = ICON + '<span>ملف العضو</span>';
+      b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); var sc = document.querySelector('.nav-scrim'); if (sc) sc.click(); open(); };
+      g.appendChild(b); nv.appendChild(g);
+    }
+  }
+
+  window.IRSHAD_MEMBERS = { open: open, close: close, refresh: function () { IDX = null; DATA = null; if (root) { root.remove(); root = null; } open(); } };
+  document.documentElement.setAttribute('data-imp-layer', '1');
+  setInterval(nav, 1500); setTimeout(nav, 900);
+  if (location.hash === '#members') setTimeout(open, 600);
 })();
 
 </script>
