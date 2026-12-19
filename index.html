@@ -4084,37 +4084,52 @@ function openSettings(){if(!need())return;const k=K(),{root,main}=ovl('⚙ إع�
   const sg=main.querySelector('#stg');if(sg)sg.onclick=()=>k.openGradEditor?k.openGradEditor():alert('غير متاح')};draw()}
 /* ================= البيانات الواردة (استكمال البيانات) ================= */
 const RANKP={'أستاذ':'أ.د','أستاذ مساعد':'أ.م.د','مدرس':'د','مدرس مساعد':'م.م','معيد':'م'};
-async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 البيانات الواردة (استكمال البيانات)');let L=[],F={s:'new',kd:''},busy=true,err='',RS=null,FC=null,SEL=new Set();
+async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 البيانات الواردة (استكمال البيانات)');let F={s:'new',kd:''},busy=true,err='',RS=null,FC=null,MT={},SEL=new Set(),ST={},PAGE=50,loading=false;
  const col=()=>k.idb().collection('public_intake'),link=linkOf('intake.html');
+ /* قراءة موفّرة: كل تبويب يقرأ حالته فقط، صفحة واحدة (٥٠) في كل مرة. تبويب «جديد» الافتراضي
+    لا يقرأ الصفوف المدمجة أو المرفوضة، فلم يبقَ الفتح يعيد قراءة السجل كله. */
+ const cache=st=>ST[st]||(ST[st]={list:[],last:null,more:false,loaded:false});
+ const tsOf=x=>{try{const t=x&&x.createdAt;return t&&t.toDate?t.toDate().getTime():(t?new Date(t).getTime():0)}catch(e){return 0}};
+ const drop=(id,keepAll)=>{['new','done','rejected'].forEach(st=>{if(ST[st])ST[st].list=ST[st].list.filter(x=>x.id!==id)});if(!keepAll&&ST[''])ST[''].list=ST[''].list.filter(x=>x.id!==id);SEL.delete(id)};
+ const putInto=(st,x)=>{const c=ST[st];if(c&&c.loaded&&!c.list.some(y=>y.id===x.id))c.list.unshift(x)};
+ /* قائمة ملفات الدمج (الباحثون/هيئة التدريس) تُقرأ مرة كل عشر دقائق بدل قراءتها كاملة مع كل دمج. */
+ const modList=async m=>{const cur=m==='research'?RS:FC;if(cur&&Date.now()-(MT[m]||0)<600000)return cur;const v=await k.list(m);if(m==='research')RS=v;else FC=v;MT[m]=Date.now();return v};
  /* الرقم القومي لا يُعرض ولا يُرسل أي جزء منه: الصفوف الجديدة تحمل nid_h (بصمة SHA-256) فقط، والقديمة قد تحمل nid الخام. */
  const nidInfo=d=>{d=d||{};const raw=k.dig(d.nid),hash=String(d.nid_h||'').toLowerCase();
   return{raw:raw.length===14?raw:'',hash:/^[a-f0-9]{64}$/.test(hash)?hash:'',legacy:raw.length===14}};
- async function load(){busy=true;err='';draw();try{const s=await col().orderBy('createdAt','desc').limit(150).get();L=s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){err=(e&&e.code==='permission-denied')?'لا تملك الصلاحية، أو لم تُضف قواعد public_intake في Firestore.':((e&&e.message)||String(e))}busy=false;draw()}
+ async function load(st,more){if(loading)return;st=st===undefined?F.s:st;const c=cache(st);if(!more){busy=true;err='';SEL.clear();draw()}loading=true;
+  try{let q=st===''?col().orderBy('createdAt','desc'):col().where('status','==',st);q=q.limit(PAGE);if(more&&c.last)q=q.startAfter(c.last);
+   const s=await q.get();if(s.size)c.last=s.docs[s.size-1];c.more=s.size===PAGE;
+   const rows=s.docs.map(d=>({id:d.id,...d.data()}));c.list=more?c.list.concat(rows.filter(r=>!c.list.some(x=>x.id===r.id))):rows;
+   if(st!=='')c.list.sort((x,y)=>tsOf(y)-tsOf(x));c.loaded=true
+  }catch(e){err=(e&&e.code==='permission-denied')?'لا تملك الصلاحية، أو لم تُضف قواعد public_intake في Firestore.':((e&&e.message)||String(e))}
+  loading=false;busy=false;draw()}
  const fdt=t=>{try{return (t&&t.toDate?t.toDate():new Date(t)).toLocaleString('ar-EG',{dateStyle:'medium',timeStyle:'short'})}catch(e){return ''}};
- function draw(){const sh=L.filter(x=>(!F.s||x.status===F.s)&&(!F.kd||x.kind===F.kd)),n=s=>L.filter(x=>x.status===s).length,vis=sh.map(x=>x.id);
+ function draw(){const c=cache(F.s),sh=c.list.filter(x=>!F.kd||x.kind===F.kd),vis=sh.map(x=>x.id),cnt=st=>{const q=ST[st];return q?(q.more?q.list.length+'+':q.list.length):''};
   main.innerHTML=`<p class="sub">بيانات يرسلها الطلاب وأعضاء هيئة التدريس من الرابط العام؛ تُراجَع ثم تُدمج في ملفاتهم بزر واحد.</p>
   <div class="c"><small class="dg">رابط الاستكمال:</small><div dir="ltr" style="word-break:break-all;font-size:13px;margin:4px 0">${k.esc(link)}</div><div class="ac"><button data-cl="1">نسخ الرابط</button><button data-sl="1">📤 إرسال الرابط (واتساب/بريد)</button><button data-rf="1">تحديث</button></div></div>
-  <div class="sum">${[['r','new','جديد',n('new')],['g','done','تم الدمج',n('done')],['a','rejected','مرفوض',n('rejected')],['n','','الكل',L.length]].map(x=>`<button class="${x[0]}${F.s===x[1]?' on':''}" data-st="${x[1]}"><b>${x[3]}</b><span>${x[2]}</span></button>`).join('')}</div>
+  <div class="sum">${[['r','new','جديد',cnt('new')],['g','done','تم الدمج',cnt('done')],['a','rejected','مرفوض',cnt('rejected')],['n','','الكل',cnt('')]].map(x=>`<button class="${x[0]}${F.s===x[1]?' on':''}" data-st="${x[1]}">${x[3]===''?'':'<b>'+x[3]+'</b>'}<span>${x[2]}</span></button>`).join('')}</div>
   <div class="ch">${[['','الكل'],['student','طلاب'],['faculty','أعضاء هيئة التدريس'],['assistant','هيئة معاونة']].map(([a,b])=>`<button class="${F.kd===a?'on':''}" data-kd="${a}">${b}</button>`).join('')}</div>
   ${sh.length?`<div class="ch"><label class="dg" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-all="1" ${vis.every(i=>SEL.has(i))?'checked':''}> تحديد الكل</label><button data-bulk="1" ${SEL.size?'':'disabled'} style="color:#b42318">حذف المحدد (${SEL.size})</button></div>`:''}
   ${busy?'<div class="em">جارٍ التحميل…</div>':err?`<div class="al">${k.esc(err)}</div>`:sh.length?sh.map(x=>{const ni=nidInfo(x.d);
    return `<div class="c ${x.status==='new'?'soon':x.status==='done'?'ok':''}"><div class="t"><div class="tm"><b>${k.esc((x.d||{}).name||'—')}</b><div class="dg">${KIND[x.kind]||x.kind} · ${fdt(x.createdAt)} · <span dir="ltr">${k.esc(x.ref||'')}</span></div></div><span class="bdg">${x.status==='new'?'جديد':x.status==='done'?'تم الدمج':'مرفوض'}</span><label class="dg" style="display:flex;gap:4px;align-items:center"><input type="checkbox" data-sel="${x.id}" ${SEL.has(x.id)?'checked':''} title="تحديد للحذف الجماعي"></label></div>
    <details class="dd" ${x.status==='new'?'open':''}><summary>البيانات المرسلة</summary><div class="m" style="grid-template-columns:1fr">${Object.keys(LBL).filter(q=>q!=='nid'&&q!=='nid_h'&&q!=='nid_last4'&&(x.d||{})[q]).map(q=>`<span>${LBL[q]}: <b style="color:var(--tx)">${k.esc(x.d[q])}</b></span>`).join('')}${(ni.raw||ni.hash)?`<span>الرقم القومي: <b style="color:var(--tx)">${ni.hash?'مُطابَق ببصمة رقمية محفوظة (SHA-256)':'—'}</b> <small class="dg">لا يُعرض الرقم ولا أي جزء منه — التحقق من المستند الورقي</small></span>`:''}</div>${ni.legacy?'<div class="al" style="margin-top:6px">صف قديم يحمل الرقم القومي كاملًا في قاعدة البيانات — احذفه بعد الدمج.</div>':''}</details>
-   <div class="ac">${x.status!=='done'?`<button class="pri" data-ap="${x.id}">اعتماد ودمج</button>`:''}${x.status==='new'?`<button data-rj="${x.id}">رفض</button>`:''}<button data-dl="${x.id}" style="color:#b42318">حذف</button></div></div>`}).join(''):'<div class="em">لا توجد بيانات واردة</div>'}`;
+   <div class="ac">${x.status!=='done'?`<button class="pri" data-ap="${x.id}">اعتماد ودمج</button>`:''}${x.status==='new'?`<button data-rj="${x.id}">رفض</button>`:''}<button data-dl="${x.id}" style="color:#b42318">حذف</button></div></div>`}).join(''):'<div class="em">لا توجد بيانات واردة</div>'}${!busy&&!err&&c.more?'<div class="ac" style="justify-content:center"><button data-more="1">عرض المزيد</button></div>':''}`;
   const q=s=>main.querySelectorAll(s),one=s=>main.querySelector(s);
   const updBulk=()=>{const b=one('[data-bulk]');if(b){b.textContent='حذف المحدد ('+SEL.size+')';b.disabled=!SEL.size}const a=one('[data-all]');if(a)a.checked=vis.length>0&&vis.every(i=>SEL.has(i))};
-  one('[data-cl]').onclick=()=>k.copyTxt(link);one('[data-rf]').onclick=load;
+  one('[data-cl]').onclick=()=>k.copyTxt(link);one('[data-rf]').onclick=()=>load(F.s);
+  const mo=one('[data-more]');if(mo)mo.onclick=()=>load(F.s,true);
   one('[data-sl]').onclick=()=>k.openSend({type:'gen',subject:'استكمال البيانات — '+k.cfg.dept.name,text:'برجاء استكمال بياناتكم الشخصية والعلمية عبر الرابط التالي (دقيقتان):\n'+link});
-  q('[data-st]').forEach(b=>b.onclick=()=>{F.s=b.dataset.st;SEL.clear();draw()});q('[data-kd]').forEach(b=>b.onclick=()=>{F.kd=b.dataset.kd;SEL.clear();draw()});
+  q('[data-st]').forEach(b=>b.onclick=()=>{F.s=b.dataset.st;SEL.clear();if(cache(F.s).loaded)draw();else load(F.s)});q('[data-kd]').forEach(b=>b.onclick=()=>{F.kd=b.dataset.kd;SEL.clear();draw()});
   q('[data-sel]').forEach(c=>c.onchange=()=>{c.checked?SEL.add(c.dataset.sel):SEL.delete(c.dataset.sel);updBulk()});
   const al=one('[data-all]');if(al)al.onchange=()=>{vis.forEach(i=>al.checked?SEL.add(i):SEL.delete(i));draw()};
   const bl=one('[data-bulk]');if(bl)bl.onclick=bulkDelete;
-  q('[data-rj]').forEach(b=>b.onclick=async()=>{try{await col().doc(b.dataset.rj).update({status:'rejected'});const x=L.find(y=>y.id===b.dataset.rj);if(x)x.status='rejected';draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
-  q('[data-dl]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذه البيانات الواردة نهائيًا؟'))return;try{await col().doc(b.dataset.dl).delete();L=L.filter(y=>y.id!==b.dataset.dl);SEL.delete(b.dataset.dl);draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
-  q('[data-ap]').forEach(b=>b.onclick=()=>approve(L.find(y=>y.id===b.dataset.ap)))}
+  q('[data-rj]').forEach(b=>b.onclick=async()=>{try{await col().doc(b.dataset.rj).update({status:'rejected'});const x=sh.find(y=>y.id===b.dataset.rj);if(x){x.status='rejected';drop(x.id,true);putInto('rejected',x)}draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
+  q('[data-dl]').forEach(b=>b.onclick=async()=>{if(!confirm('حذف هذه البيانات الواردة نهائيًا؟'))return;try{await col().doc(b.dataset.dl).delete();drop(b.dataset.dl,false);draw()}catch(e){alert('تعذر: '+((e&&e.message)||e))}});
+  q('[data-ap]').forEach(b=>b.onclick=()=>approve(sh.find(y=>y.id===b.dataset.ap)))}
  async function bulkDelete(){const ids=[...SEL];if(!ids.length)return;if(!confirm('حذف '+ids.length+' طلب استكمال بيانات نهائيًا؟ لا يمكن التراجع عن الحذف.'))return;
   busy=true;draw();let ok=0,bad=0;
-  for(const id of ids){try{await col().doc(id).delete();L=L.filter(y=>y.id!==id);ok++}catch(e){bad++}}
+  for(const id of ids){try{await col().doc(id).delete();drop(id,false);ok++}catch(e){bad++}}
   SEL.clear();busy=false;draw();alert('تم حذف '+ok+' طلبًا.'+(bad?'\nتعذر حذف '+bad+' (تحقق من الصلاحيات).':''))}
  async function pickTarget(list_,name,key,lab){const nk=k.nkey(name),c=[];
   for(const r of list_){const dd=r.data||{},rn=k.dig(dd.nid);let hit=false;
@@ -4126,15 +4141,15 @@ async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 
   if(c.length===1)return confirm('دمج البيانات في الملف القائم: «'+((c[0].data||{}).name||c[0].title)+'»؟\n(إلغاء = اختيار آخر)')?{rec:c[0]}:(confirm('إنشاء ملف جديد بدلًا من ذلك؟')?{create:true}:null);
   const t=prompt('عدة ملفات متشابهة، اكتب رقم الملف:\n'+c.map((r,i)=>(i+1)+') '+((r.data||{}).name||r.title)).join('\n')+'\n0) إنشاء ملف جديد');if(t===null)return null;const i=+t;return i===0?{create:true}:(c[i-1]?{rec:c[i-1]}:null)}
  async function approve(x){const d=x.d||{},ni=nidInfo(d),key={raw:ni.raw,hash:ni.hash},hint=ni.raw?'':'\n(الرقم القومي غير محفوظ في النموذج الجديد — أدخله في الملف من المستند الورقي عند الحاجة.)';try{
-  if(x.kind==='student'){RS=RS||await k.list('research');const t=await pickTarget(RS,d.name,key,'الباحثين');if(!t)return;const f={nid:ni.raw,phone:d.phone,whatsapp:d.whatsapp,email:d.email,address:d.address,work_status:d.work_status,workplace:d.workplace,student_no:d.student_no};
-   if(t.rec){const r=t.rec,nd=JSON.parse(JSON.stringify(r.data||{}));Object.keys(f).forEach(q=>{if(f[q])nd[q]=f[q]});if(!nd.degree&&d.degree)nd.degree=d.degree;nd.notes=((nd.notes||'')+' استُكملت البيانات من نموذج الاستكمال.').trim();await k.api('/record/'+r.id,'PUT',{title:r.title,data:nd,version:r.version,parent_id:r.parent_id||null})}
-   else{const nd={kind:'r',name:d.name,researcher:d.name,degree:d.degree||'ماجستير',dept:k.cfg.dept.name,spec:'',spec2:'',reg:'',registration:'',year:'',enrol:'مقيد',title_ar:'',title_en:'',topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',extension_due:'',defense_date:'',sup:[],judges:[],timeline:[],title_history:[],sup_history:[],notes:'أُضيف من نموذج استكمال البيانات — يلزم استكمال التسجيل والإشراف.',src_kind:'intake'};Object.keys(f).forEach(q=>{nd[q]=f[q]||''});await k.api('/records/research','POST',{title:d.name,status:'مسودة',data:nd})}}
-  else{FC=FC||await k.list('faculty');const t=await pickTarget(FC,d.name,key,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:ni.raw,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
-   if(t.rec){const r=t.rec,nd=JSON.parse(JSON.stringify(r.data||{}));Object.keys(nd0).forEach(q=>{if(nd0[q])nd[q]=nd0[q]});await k.api('/record/'+r.id,'PUT',{title:r.title,data:nd,version:r.version,parent_id:r.parent_id||null})}
-   else{Object.keys(nd0).forEach(q=>{if(nd0[q]===undefined)delete nd0[q]});const pre=RANKP[d.rank]||'';await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0})}}
-  await col().doc(x.id).update({status:'done',doneAt:new Date().toISOString()});x.status='done';RS=null;FC=null;SEL.delete(x.id);draw();alert('تم الدمج في الملف.'+hint)
+  if(x.kind==='student'){RS=await modList('research');const t=await pickTarget(RS,d.name,key,'الباحثين');if(!t)return;const f={nid:ni.raw,phone:d.phone,whatsapp:d.whatsapp,email:d.email,address:d.address,work_status:d.work_status,workplace:d.workplace,student_no:d.student_no};
+   if(t.rec){const r=t.rec,fr=await k.api('/record/'+r.id).catch(()=>r),nd=JSON.parse(JSON.stringify(fr.data||{}));Object.keys(f).forEach(q=>{if(f[q])nd[q]=f[q]});if(!nd.degree&&d.degree)nd.degree=d.degree;nd.notes=((nd.notes||'')+' استُكملت البيانات من نموذج الاستكمال.').trim();const o2=await k.api('/record/'+r.id,'PUT',{title:fr.title||r.title,data:nd,version:fr.version,parent_id:fr.parent_id||null});if(o2&&o2.id)Object.assign(r,o2)}
+   else{const nd={kind:'r',name:d.name,researcher:d.name,degree:d.degree||'ماجستير',dept:k.cfg.dept.name,spec:'',spec2:'',reg:'',registration:'',year:'',enrol:'مقيد',title_ar:'',title_en:'',topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',extension_due:'',defense_date:'',sup:[],judges:[],timeline:[],title_history:[],sup_history:[],notes:'أُضيف من نموذج استكمال البيانات — يلزم استكمال التسجيل والإشراف.',src_kind:'intake'};Object.keys(f).forEach(q=>{nd[q]=f[q]||''});const o=await k.api('/records/research','POST',{title:d.name,status:'مسودة',data:nd});if(RS)RS.unshift(o)}}
+  else{FC=await modList('faculty');const t=await pickTarget(FC,d.name,key,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:ni.raw,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
+   if(t.rec){const r=t.rec,fr=await k.api('/record/'+r.id).catch(()=>r),nd=JSON.parse(JSON.stringify(fr.data||{}));Object.keys(nd0).forEach(q=>{if(nd0[q])nd[q]=nd0[q]});const o2=await k.api('/record/'+r.id,'PUT',{title:fr.title||r.title,data:nd,version:fr.version,parent_id:fr.parent_id||null});if(o2&&o2.id)Object.assign(r,o2)}
+   else{Object.keys(nd0).forEach(q=>{if(nd0[q]===undefined)delete nd0[q]});const pre=RANKP[d.rank]||'';const o=await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0});if(FC)FC.unshift(o)}}
+  await col().doc(x.id).update({status:'done',doneAt:new Date().toISOString()});x.status='done';drop(x.id,true);putInto('done',x);draw();alert('تم الدمج في الملف.'+hint)
  }catch(e){alert('تعذر الدمج: '+((e&&e.code==='permission-denied')?'لا توجد صلاحية على هذه الوحدة.':((e&&e.message)||e)))}}
- load()}
+ load(F.s)}
 /* ================= ملف الجودة التلقائي ================= */
 async function openQuality(){if(!need())return;const k=K(),{root,main}=ovl('🗂 ملف الجودة التلقائي');let html='',busy='';const SEC=[['fac','هيئة التدريس والهيئة المعاونة'],['grad','الدراسات العليا'],['coun','مجالس القسم والقرارات'],['act','الأنشطة والرحلات'],['inb','الشكاوى والمقترحات'],['fil','الملفات المرفوعة']],on=new Set(SEC.map(x=>x[0]));
  const E=k.esc,pct=(a,b)=>b?Math.round(100*a/b):0,fv=(d,key)=>{const al={spec:['spec','specialty'],spec2:['spec2','specialty_detail'],name:['name','name_ar']}[key]||[key];for(const a of al)if(d[a])return d[a];return ''};
