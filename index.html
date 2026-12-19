@@ -4999,8 +4999,13 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     if (!p.nid && !p.profile) notes.push('لا رقم قومي ولا ملف شخصي: التجميع <b>بالاسم فقط</b>.');
     if (notes.length) h += '<div class="imp-legend"><b>كيف جُمّع هذا الملف:</b><br>' + notes.join('<br>') + '</div>';
 
-    h += '<div class="imp-act"><button type="button" class="pri" id="impCopy">نسخ ملخص العضو</button>' +
-      (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') + '</div>';
+    h += '<div class="imp-act">' +
+      '<button type="button" class="pri" data-rpt="cv">سيرة ذاتية</button>' +
+      '<button type="button" data-rpt="ach">ملف إنجاز</button>' +
+      '<button type="button" data-rpt="prom">نموذج ترقية</button>' +
+      '<button type="button" id="impCopy">نسخ ملخص العضو</button>' +
+      (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') + '</div>' +
+      '<div class="imp-legend" style="margin-top:8px">التقارير الثلاثة تُبنى من نفس البيانات المعروضة أعلاه — بلا إضافة أو تخمين — وتُطبع A4. كل خانة بلا بيانات تظهر مكتوبًا عليها «ناقص».</div>';
 
     host.innerHTML = h;
     var bk = host.querySelector('#impBack'); if (bk) bk.onclick = function () { var g = root.querySelector('#impGrid'); if (g) g.classList.remove('imp-sel'); };
@@ -5014,6 +5019,13 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       else window.prompt('انسخ الملخص:', txt);
     };
     host.querySelectorAll('[data-mod]').forEach(function (b) { b.onclick = function () { openModule(b.getAttribute('data-mod')); }; });
+    host.querySelectorAll('[data-rpt]').forEach(function (b) {
+      b.onclick = function () {
+        var kind = b.getAttribute('data-rpt');
+        if (window.IRSHAD_REPORTS) window.IRSHAD_REPORTS.open(p, kind);
+        else alert('وحدة التقارير لم تُحمّل بعد؛ أعد تحميل الصفحة.');
+      };
+    });
     var ml = host.querySelector('[data-mail]');
     if (ml) ml.onclick = function () { location.href = 'mailto:' + ml.getAttribute('data-mail'); };
   }
@@ -5123,4 +5135,551 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
 })();
 
 </script>
+
+<style id="irshad-reports-css">
+/* ===== تقارير العضو (سيرة / إنجاز / ترقية) — طبقة تنسيق مستقلة ===== */
+#rptOvl .rpt-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#rptOvl .rpt-bar .rpt-h{flex:1;min-width:0}
+#rptOvl .rpt-bar .rpt-h b{display:block;font-size:15px;letter-spacing:.2px}
+#rptOvl .rpt-bar .rpt-h small{font-size:11px;opacity:.85;font-weight:400}
+#rptOvl .rpt-b{flex:none;border:1px solid #cdd8e8;background:#fff;color:#102b55;border-radius:9px;padding:6px 13px;font:700 12.5px inherit;cursor:pointer;white-space:nowrap}
+#rptOvl .rpt-b.pri{background:#c5a15a;border-color:#c5a15a;color:#102b55}
+#rptOvl .rpt-b:hover{filter:brightness(.96)}
+#rptOvl .rpt-main{max-width:none;width:100%;padding:10px;background:#e9edf3;overflow:auto;box-sizing:border-box}
+#rptOvl .rd-doc{max-width:100%}
+#rptOvl .rpt-tip{max-width:210mm;margin:0 auto 8px;font-size:11.5px;color:#475467;background:#fff;border:1px solid #dbe2ec;border-radius:9px;padding:6px 10px;line-height:1.7}
+@media screen and (max-width:760px){
+  #rptOvl .rd-doc{width:auto!important;padding:12px!important}
+  #rptOvl .rpt-b{font-size:11.5px;padding:5px 10px}
+}
+/* عند الطباعة والتقرير مفتوح (body.rpt-open): يبقى التقرير وحده بلا أي واجهة.
+   الشرط rpt-open مقصود: طباعة أي شاشة أخرى في المنصة تظل كما هي. */
+@media print{
+  body.rpt-open{background:#fff!important;height:auto!important;overflow:visible!important}
+  body.rpt-open>*:not(#rptOvl){display:none!important}
+  body.rpt-open #rptOvl{position:static!important;inset:auto!important;z-index:auto!important;display:block!important;background:#fff!important;overflow:visible!important;height:auto!important;width:auto!important}
+  body.rpt-open #rptOvl>header{display:none!important}
+  body.rpt-open #rptOvl .rpt-main{padding:0!important;margin:0!important;background:#fff!important;overflow:visible!important;max-width:none!important;display:block!important}
+  body.rpt-open #rptOvl .rpt-tip{display:none!important}
+  body.rpt-open #rptOvl .rd-doc{width:auto!important;max-width:none!important;margin:0!important;padding:0!important;box-shadow:none!important;border:0!important;background:#fff!important}
+}
+</style>
+
+<script id="irshad-member-reports">
+/* =====================================================================
+   IRSHAD — تقارير العضو: «سيرة ذاتية» و«ملف إنجاز» و«نموذج ترقية»
+   ---------------------------------------------------------------------
+   كل تقرير يُبنى من بيانات الشخص نفسه كما هي في المنصة:
+   • ملفه الشخصي (irshad_profiles) الذي يكتبه بنفسه
+   • سجله في «أعضاء القسم» (irshad_records / faculty)
+   • كل سجل يظهر فيه في الوحدات (مجالس، لجان، أبحاث، رحلات، مقررات…)
+   لا يُضاف أي بيان غير موجود في البيانات، وكل خانة بلا بيانات تظهر
+   فارغة ومعلَّمة «ناقص» — الفراغات نفسها هي ما يدفع العضو لاستكمال ملفه.
+
+   ** لتعديل المقاطع أو ترتيبها أو عناوينها ** (مثلًا عند وصول النموذج
+   الرسمي للترقية من الكلية): عدّل المصفوفتين ACH_SECTIONS و CV_SECTIONS
+   أدناه. كل عنصر {t:'العنوان', b:دالة بناء المقطع}. عناوين الحقول تأتي
+   من IRSHAD_PREVIEW.meta.modules تلقائيًا، وما ليس له حقل معروف يُضاف
+   في EXTRA_LABEL. للرقم القومي: SHOW_NID.
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.IRSHAD_REPORTS) return;
+
+  /* ------------------------- إعدادات ------------------------- */
+  var SHOW_NID = false;            /* الرقم القومي لا يُطبع افتراضيًا (خصوصية) — اجعلها true لطباعته */
+  var DOC_FOOT = 'أُنشئ آليًا من منصة «إرشاد»';
+  var AR_D = '٠١٢٣٤٥٦٧٨٩', FA_D = '۰۱۲۳۴۵۶۷۸۹';
+
+  var META = (window.IRSHAD_PREVIEW && window.IRSHAD_PREVIEW.meta && window.IRSHAD_PREVIEW.meta.modules) || {};
+  var KIND_LABEL = { 'تدريس': 'هيئة تدريس', 'معاونة': 'هيئة معاونة', 'متعاون': 'باحث متعاون', 'إداري': 'إداري', 'دراسات': 'باحث دراسات عليا', 'عضو': 'عضو قسم', 'غير محدد': 'غير محدد' };
+  var EXTRA_LABEL = {
+    name: 'الاسم', name_ar: 'الاسم بالعربية', name_en: 'الاسم بالإنجليزية', nid: 'الرقم القومي', national_id: 'الرقم القومي',
+    degree: 'الدرجة', registration: 'تاريخ التسجيل', extension_due: 'نهاية المدة', supervisors: 'المشرفون', keywords: 'الكلمات المفتاحية',
+    title_ar: 'عنوان الرسالة', researcher: 'الباحث', remit: 'الاختصاصات', members: 'الأعضاء', chair: 'الرئيس',
+    destination: 'الوجهة', type: 'نوع النشاط', recipients: 'الجهة المستقبلة', recipient: 'الجهة المستقبلة',
+    signatory: 'الموقّع', body: 'النص', text: 'النص', details: 'التفاصيل', notes: 'ملاحظات', progress: 'الإنجاز',
+    hours: 'الساعات', code: 'الرمز', year: 'الفرقة', semester: 'الفصل', group: 'المجموعة', day: 'اليوم', start: 'من', end: 'إلى',
+    place: 'المكان', number: 'الرقم', date: 'التاريخ', kind: 'النوع', goals: 'الأهداف', outcomes: 'النتائج', report: 'التقرير',
+    status: 'الحالة', due: 'الموعد', work_status: 'العمل', workplace: 'محل العمل'
+  };
+
+  /* ------------------------- أدوات نصية ------------------------- */
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function en(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return AR_D.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return FA_D.indexOf(d); }); }
+  function str(v) { return v == null ? '' : String(v).trim(); }
+  function empty(v) { return v == null || String(v).trim() === '' || (Object.prototype.toString.call(v) === '[object Array]' && !v.length); }
+  function modAr(m) { return (META[m] && META[m].ar) || m; }
+  function labelOf(m, k) { return ((META[m] && META[m].fields) || {})[k] || EXTRA_LABEL[k] || k; }
+  function isoOf(v) {
+    if (!v) return '';
+    if (typeof v === 'object' && v.toDate) { try { return v.toDate().toISOString().slice(0, 10); } catch (e) { return ''; } }
+    var s = en(v).trim(), m;
+    if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    return '';
+  }
+  function dm(v) { var s = isoOf(v); return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
+  function dmOr(v) { var s = dm(v); return s || (str(v) ? esc(str(v).slice(0, 24)) : ''); }
+  function today() { var d = new Date(); return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); }
+  function arNum(n) { return String(n).replace(/[0-9]/g, function (d) { return AR_D[+d]; }); }
+  function lines(v) { return str(v).split(/\r?\n/).map(function (x) { return x.replace(/^[-•*\u2022]\s*/, '').trim(); }).filter(Boolean); }
+  function org() {
+    var d = {};
+    try { d = (window.IRSHAD_KIT && IRSHAD_KIT.cfg && IRSHAD_KIT.cfg.dept) || {}; } catch (e) { }
+    return { dept: d.name || 'قسم الإرشاد السياحي', fac: d.faculty || 'كلية السياحة والفنادق', univ: d.univ || 'جامعة الأقصر', head: d.head || '' };
+  }
+  function can(p) {
+    try {
+      var pr = window.IRSHADAccess && IRSHADAccess.getProfile && IRSHADAccess.getProfile();
+      if (!pr) return false;
+      if (pr.role === 'admin') return true;
+      var uid = '';
+      try { uid = (IRSHADAccess.auth().currentUser || {}).uid || ''; } catch (e) { }
+      uid = uid || pr.uid || '';
+      return !!(p && p.profile && p.profile.uid && uid && p.profile.uid === uid);
+    } catch (e) { return false; }
+  }
+
+  /* ------------------------- قراءة سجلات الشخص ------------------------- */
+  var DATE_KEYS = ['date', 'meeting_date', 'issue_date', 'doc_date', 'registration', 'due', 'start', 'extension_due'];
+  function dateOf(d) { for (var i = 0; i < DATE_KEYS.length; i++) { var s = isoOf(d[DATE_KEYS[i]]); if (s) return s; } return isoOf(d.created_at); }
+
+  function buildModel(p) {
+    var pr = p.profile || {}, fac = p.fac || [], fd = {};
+    fac.forEach(function (r) {
+      var d = r.data || {};
+      Object.keys(d).forEach(function (k) { if (empty(fd[k]) && !empty(d[k])) fd[k] = d[k]; });
+    });
+    var m = {
+      p: p, pr: pr, fd: fd, fac: fac,
+      name: str(pr.name_ar) || str(p.name) || str(fd.name_ar) || str(fd.name),
+      nameEn: str(p.nameEn) || str(pr.name_en) || str(fd.name_en),
+      rank: str(pr.rank) || str(fd.rank) || str(p.rankN),
+      rankN: str(p.rankN),
+      kind: KIND_LABEL[p.kindN] || '',
+      nid: str(p.nid),
+      hasProfile: !!p.profile,
+      pct: p.pct || 0,
+      byMod: {}
+    };
+    (p.links || []).forEach(function (l) { (m.byMod[l.module] = m.byMod[l.module] || []).push(l); });
+    return m;
+  }
+  function items(m, mod) {
+    var arr = (m.byMod[mod] || []).slice();
+    arr.forEach(function (l) { l._d = dateOf(l.rec.data || {}); });
+    arr.sort(function (a, b) { if (a._d && b._d) return a._d < b._d ? 1 : -1; if (a._d) return -1; if (b._d) return 1; return 0; });
+    return arr;
+  }
+  function hasRole(l, r) { return (l.roles || []).indexOf(r) >= 0; }
+  function titleOf(mod, d, rec) {
+    if (mod === 'research') return str(d.title_ar) || str(d.title) || str(rec.title);
+    if (mod === 'letters') return str(d.subject) || str(rec.title);
+    return str(rec.title) || str(d.title) || '';
+  }
+  function metaParts(mod, d, l) {
+    var out = [], put = function (k, v) { if (!empty(v)) out.push(labelOf(mod, k) + ': ' + v); };
+    if (mod === 'research') { put('researcher', d.researcher); put('degree', d.degree); put('registration', dm(d.registration)); put('supervisors', arrText(d.supervisors)); }
+    else if (mod === 'councils') { put('number', d.number); put('date', dm(d.date)); put('place', d.place); }
+    else if (mod === 'committees') { put('due', dm(d.due)); put('progress', d.progress); }
+    else if (mod === 'courses') { put('code', d.code); put('year', d.year); put('semester', d.semester); put('hours', d.hours); }
+    else if (mod === 'trips') { put('type', d.type); put('destination', d.destination); put('date', dm(d.date)); }
+    else if (mod === 'letters') { put('number', d.number); put('date', dm(d.date)); put('recipient', d.recipient); }
+    else if (mod === 'decisions') { put('due', dm(d.due)); put('progress', d.progress); }
+    else if (mod === 'timetables') { put('day', d.day); put('start', d.start); put('end', d.end); put('group', d.group); }
+    else if (mod === 'events') { put('date', dm(d.date)); put('kind', d.kind); }
+    else if (mod === 'faculty') { put('rank', d.rank); put('role', d.role); put('specialty', d.specialty); put('email', d.email); put('phone', d.phone); }
+    if (!out.length) { var dt = dm(d.date || d.meeting_date || d.issue_date || d.doc_date); if (dt) out.push('التاريخ: ' + dt); }
+    return out;
+  }
+  function arrText(v) {
+    if (empty(v)) return '';
+    if (Object.prototype.toString.call(v) === '[object Array]') return v.map(function (x) { return typeof x === 'string' ? x : ((x && (x.name || x.title)) || ''); }).filter(Boolean).join('، ');
+    return str(v);
+  }
+
+  /* ------------------------- مقاطع التقارير ------------------------- */
+  var WHERE = {
+    prof: 'الملف الشخصي ← بيانات العضو',
+    fac: 'سجل «أعضاء القسم» ← تعديل السجل',
+    research: 'وحدة «الدراسات العليا والبحث»',
+    comm: 'وحدة «اللجان والتكليفات»',
+    coun: 'وحدة «مجالس القسم»',
+    trips: 'وحدة «الرحلات والزيارات» ← نوع النشاط: مؤتمر أو دورة تدريبية',
+    courses: 'وحدة «المقررات والأعباء» ← ربط المقرر بعضو هيئة التدريس'
+  };
+
+  function kvTable(rows, ctx, cls) {
+    var out = [];
+    rows.forEach(function (r) {
+      var has = !empty(r[1]) && String(r[1]).replace(/<[^>]*>/g, '').trim() !== '';
+      if (!has && r[2]) ctx.miss.push([r[0], r[2]]);
+      out.push('<tr' + (has ? '' : ' class="rd-empty"') + '><th>' + esc(r[0]) + '</th><td>' + (has ? r[1] : '<span class="rd-miss">ناقص</span>') + '</td></tr>');
+    });
+    return '<table class="rd-kv' + (cls ? ' ' + cls : '') + '"><tbody>' + out.join('') + '</tbody></table>';
+  }
+  function listOrNone(title, arr, render, ctx, where) {
+    if (!arr.length) { ctx.miss.push([title, where]); return '<div class="rd-none">لا توجد بيانات مسجّلة في هذه الخانة — <b>ناقص</b></div>'; }
+    return '<ul class="rd-list">' + arr.map(render).join('') + '</ul>';
+  }
+  function liLine(l, mod) {
+    var d = l.rec.data || {}, t = titleOf(mod, d, l.rec), mt = metaParts(mod, d, l);
+    return '<li dir="auto"><span class="rd-it">' + esc(t || '(بلا عنوان)') + '</span>' +
+      mt.map(function (x) { return '<span class="rd-mp">' + esc(x) + '</span>'; }).join('') +
+      ((l.roles && l.roles.length) ? '<span class="rd-ir">' + esc(l.roles.join('، ')) + '</span>' : '') + '</li>';
+  }
+
+  /* --- البيانات الشخصية --- */
+  function secPersonal(m, ctx) {
+    var pr = m.pr, fd = m.fd;
+    var nid = m.nid ? (SHOW_NID ? esc(m.nid) : '<span class="rd-hid">مسجّل — لا يُطبع (خصوصية)</span>') : '';
+    return kvTable([
+      ['الاسم بالعربية', esc(m.name), WHERE.prof],
+      ['الاسم بالإنجليزية', esc(m.nameEn), WHERE.prof],
+      ['الرقم القومي', nid, m.nid ? '' : WHERE.fac],
+      ['الدرجة العلمية / الوظيفة', esc(m.rank), WHERE.prof],
+      ['النوع', esc(m.kind), ''],
+      ['تاريخ الميلاد', esc(dmOr(fd.birth)), WHERE.fac],
+      ['الهاتف', esc(pr.phone || fd.phone), WHERE.prof],
+      ['واتساب', esc(pr.whatsapp), WHERE.prof],
+      ['البريد الإلكتروني', esc(pr.email || pr.alt_email || fd.email), WHERE.prof],
+      ['مكان المكتب / القاعة', esc(pr.office), WHERE.prof],
+      ['اللغات', esc(pr.languages), WHERE.prof]
+    ], ctx);
+  }
+  /* --- بيانات الاتصال (للسيرة) --- */
+  function secContact(m, ctx) {
+    var pr = m.pr, fd = m.fd, rows = [
+      ['الهاتف', esc(pr.phone || fd.phone), WHERE.prof],
+      ['واتساب', esc(pr.whatsapp), WHERE.prof],
+      ['البريد الإلكتروني', esc(pr.email || pr.alt_email || fd.email), WHERE.prof],
+      ['مكان المكتب', esc(pr.office), WHERE.prof],
+      ['ORCID', pr.orcid ? '<a href="' + esc(pr.orcid) + '">' + esc(pr.orcid) + '</a>' : '', WHERE.prof],
+      ['Google Scholar', pr.scholar ? '<a href="' + esc(pr.scholar) + '">' + esc(pr.scholar) + '</a>' : '', WHERE.prof],
+      ['ResearchGate', pr.researchgate ? '<a href="' + esc(pr.researchgate) + '">' + esc(pr.researchgate) + '</a>' : '', WHERE.prof]
+    ];
+    return kvTable(rows, ctx);
+  }
+  function secBio(m, ctx) {
+    var b = str(m.pr.bio) || str(m.fd.cv);
+    if (!b) { ctx.miss.push(['نبذة مهنية', WHERE.prof]); return '<div class="rd-none">لا توجد نبذة مسجّلة — <b>ناقص</b></div>'; }
+    return '<p class="rd-p">' + esc(b).replace(/\n/g, '<br>') + '</p>';
+  }
+  function secSpec(m, ctx) {
+    return kvTable([
+      ['التخصص العام', esc(m.pr.general_spec || m.fd.specialty), WHERE.prof],
+      ['التخصص الدقيق', esc(m.pr.specific_spec || m.fd.specialty_detail), WHERE.prof]
+    ], ctx);
+  }
+  /* --- المؤهلات --- */
+  function secQuals(m, ctx) {
+    var pr = m.pr, fd = m.fd, rows = [];
+    var deg = [pr.highest_degree_univ, pr.highest_degree_year].filter(Boolean).join(' — ');
+    rows.push(['أعلى مؤهل علمي', esc(deg || fd.qualifications), WHERE.prof]);
+    var quals = lines(fd.qualifications).filter(function (x) { return x !== deg; });
+    var body = kvTable(rows, ctx);
+    if (quals.length) body += '<div class="rd-sub">تفاصيل المؤهلات كما هي في السجل</div><ul class="rd-list">' + quals.map(function (x) { return '<li><span class="rd-it">' + esc(x) + '</span></li>'; }).join('') + '</ul>';
+    else if (empty(fd.qualifications)) ctx.miss.push(['تفاصيل المؤهلات (الجهة وسنة الحصول)', WHERE.fac]);
+    var own = items(m, 'research').filter(function (l) { return hasRole(l, 'باحث'); });
+    if (own.length) body += '<div class="rd-sub">الرسائل العلمية المسجّلة باسمه</div><ul class="rd-list">' + own.map(function (l) { return liLine(l, 'research'); }).join('') + '</ul>';
+    return body;
+  }
+  /* --- الوظائف والدرجات --- */
+  function secPosts(m, ctx) {
+    var pr = m.pr, fd = m.fd;
+    return kvTable([
+      ['الدرجة العلمية الحالية', esc(m.rank), WHERE.prof],
+      ['المنصب / الدور بالقسم', esc(pr.position || fd.role), WHERE.prof],
+      ['تاريخ التعيين', esc(dmOr(pr.appointment_date)), WHERE.prof],
+      ['سجل التدرج الوظيفي (الدرجات السابقة وتواريخها)', '', WHERE.fac],
+      ['الإجازات والانتدابات', esc(fd.leave), WHERE.fac]
+    ], ctx);
+  }
+  /* --- الإنتاج العلمي --- */
+  function secPub(m, ctx) {
+    var pr = m.pr, fd = m.fd;
+    var pub = lines(fd.publications).filter(function (x) { return !/^(ORCID|Google Scholar|ResearchGate)\s*:/i.test(x); });
+    var links = [pr.orcid && 'ORCID: ' + pr.orcid, pr.scholar && 'Google Scholar: ' + pr.scholar, pr.researchgate && 'ResearchGate: ' + pr.researchgate].filter(Boolean);
+    var body = '';
+    if (pub.length) body += '<ol class="rd-ol">' + pub.map(function (x) { return '<li dir="auto">' + esc(x) + '</li>'; }).join('') + '</ol>';
+    else { ctx.miss.push(['الإنتاج العلمي المنشور', WHERE.fac]); body += '<div class="rd-none">لا توجد قائمة منشورات مسجّلة — <b>ناقص</b></div>'; }
+    if (links.length) body += '<div class="rd-sub">المعرّفات البحثية</div>' + links.map(function (x) { return '<div class="rd-idl" dir="ltr">' + esc(x) + '</div>'; }).join('');
+    return body;
+  }
+  /* --- المؤتمرات والدورات: تُستخرج من الأنشطة المسجّلة بنوعها --- */
+  function actItems(m) {
+    var out = [];
+    ['trips', 'events'].forEach(function (mod) {
+      items(m, mod).forEach(function (l) {
+        var d = l.rec.data || {};
+        /* نوع النشاط من العنوان والنوع فقط — لا من الأهداف، حتى لا تُصنَّف زيارة ميدانية كدورة تدريب */
+        out.push({ mod: mod, l: l, d: d, text: [l.rec.title, d.type, d.kind].filter(Boolean).join(' ') });
+      });
+    });
+    return out;
+  }
+  var RE_CONF = /مؤتمر|مؤتمرات|ندوة|ندوات|ملتقى|ملتقيات|conference|symposium/i;
+  var RE_TRAIN = /دور[ةه]\s*(تدريب|تنشيط)|دورات\s*تدريب|ورش[ةه]|تدريب|workshop|training/i;
+  function secConf(m, ctx) {
+    var conf = actItems(m).filter(function (x) { return RE_CONF.test(x.text); });
+    return listOrNone('المؤتمرات', conf, function (x) { return liLine(x.l, x.mod); }, ctx, WHERE.trips);
+  }
+  function secTrain(m, ctx) {
+    var tr = actItems(m).filter(function (x) { return !RE_CONF.test(x.text) && RE_TRAIN.test(x.text); });
+    return listOrNone('الدورات التدريبية', tr, function (x) { return liLine(x.l, x.mod); }, ctx, WHERE.trips);
+  }
+  /* --- الإشراف على الرسائل --- */
+  function secSup(m, ctx) {
+    var sup = items(m, 'research').filter(function (l) { return hasRole(l, 'مشرف'); });
+    return listOrNone('الإشراف على الرسائل', sup, function (l) { return liLine(l, 'research'); }, ctx, WHERE.research);
+  }
+  /* --- اللجان --- */
+  function secComm(m, ctx) {
+    var arr = items(m, 'committees');
+    return listOrNone('اللجان', arr, function (l) { return liLine(l, 'committees'); }, ctx, WHERE.comm);
+  }
+  /* --- مجالس القسم --- */
+  function secCoun(m, ctx) {
+    var arr = items(m, 'councils');
+    return listOrNone('مجالس القسم', arr, function (l) { return liLine(l, 'councils'); }, ctx, WHERE.coun);
+  }
+  /* --- الأنشطة --- */
+  function secAct(m, ctx) {
+    var all = actItems(m).filter(function (x) { return !RE_CONF.test(x.text) && !RE_TRAIN.test(x.text); });
+    var extra = [];
+    items(m, 'letters').forEach(function (l) { extra.push({ mod: 'letters', l: l }); });
+    items(m, 'decisions').forEach(function (l) { extra.push({ mod: 'decisions', l: l }); });
+    var body = listOrNone('الأنشطة', all, function (x) { return liLine(x.l, x.mod); }, ctx, WHERE.trips);
+    if (extra.length) body += '<div class="rd-sub">مهام رسمية (خطابات وتكليفات)</div><ul class="rd-list">' + extra.map(function (x) { return liLine(x.l, x.mod); }).join('') + '</ul>';
+    return body;
+  }
+  /* --- المقررات والتدريس --- */
+  function secTeach(m, ctx) {
+    var arr = items(m, 'courses');
+    return listOrNone('المقررات والتدريس', arr, function (l) { return liLine(l, 'courses'); }, ctx, WHERE.courses);
+  }
+
+  /* =====================================================================
+     تعريف التقارير الثلاثة — عدّل هنا عند وصول النموذج الرسمي
+     ===================================================================== */
+  var CV_SECTIONS = [
+    { t: 'بيانات الاتصال', b: secContact },
+    { t: 'نبذة مهنية', b: secBio },
+    { t: 'المؤهلات العلمية', b: secQuals },
+    { t: 'الوظائف والدرجات', b: secPosts },
+    { t: 'التخصصات', b: secSpec },
+    { t: 'الإنتاج العلمي المنشور', b: secPub },
+    { t: 'الإشراف على الرسائل', b: secSup },
+    { t: 'اللجان', b: secComm },
+    { t: 'مجالس القسم', b: secCoun },
+    { t: 'الأنشطة', b: secAct },
+    { t: 'المقررات والتدريس', b: secTeach }
+  ];
+  var ACH_SECTIONS = [
+    { t: 'البيانات الشخصية', b: secPersonal },
+    { t: 'المؤهلات', b: secQuals },
+    { t: 'الوظائف والدرجات', b: secPosts },
+    { t: 'الإنتاج العلمي المنشور', b: secPub },
+    { t: 'المؤتمرات', b: secConf },
+    { t: 'الدورات التدريبية', b: secTrain },
+    { t: 'الإشراف على الرسائل', b: secSup },
+    { t: 'اللجان', b: secComm },
+    { t: 'مجالس القسم', b: secCoun },
+    { t: 'الأنشطة', b: secAct }
+  ];
+  var REPORTS = {
+    cv: { title: 'سيرة ذاتية', sub: 'Curriculum Vitae', file: 'سيرة-ذاتية', secs: CV_SECTIONS, form: false, numbered: false },
+    ach: { title: 'ملف إنجاز', sub: 'ملف الإنجاز العلمي والأكاديمي', file: 'ملف-إنجاز', secs: ACH_SECTIONS, form: false, numbered: true },
+    prom: { title: 'نموذج ترقية', sub: 'استمارة الترقية إلى درجة أعلى', file: 'نموذج-ترقية', secs: ACH_SECTIONS, form: true, numbered: true }
+  };
+
+  /* ------------------------- بناء المستند ------------------------- */
+  function head(m, R, o) {
+    var L = (window.IRSHAD_LOGOS || {});
+    var img = function (src, alt) { return src ? '<img class="rd-logo" src="' + src + '" alt="' + esc(alt) + '">' : ''; };
+    var h = '<div class="rd-hd">' +
+      '<div class="rd-hd-side">' + img(L.fac, 'شعار الكلية') + '</div>' +
+      '<div class="rd-hd-mid"><div class="rd-univ">' + esc(o.univ) + '</div><div class="rd-fac">' + esc(o.fac) + '</div><div class="rd-dept">' + esc(o.dept) + '</div></div>' +
+      '<div class="rd-hd-side">' + img(L.dept, 'شعار القسم') + '</div>' +
+      '</div>';
+    h += '<div class="rd-title"><h1>' + esc(R.title) + '</h1>' + (R.sub ? '<div class="rd-sub-t">' + esc(R.sub) + '</div>' : '') + '</div>';
+    var photo = (R.form === false && m.pr.photo) ? '<img class="rd-photo" src="' + esc(m.pr.photo) + '" alt="">' : '';
+    h += '<div class="rd-who"><div class="rd-who-t">' +
+      '<div class="rd-name">' + esc(m.name || '(بلا اسم)') + '</div>' +
+      (m.nameEn ? '<div class="rd-name-en">' + esc(m.nameEn) + '</div>' : '') +
+      '<div class="rd-who-m">' + [m.rank, m.kind].filter(Boolean).map(esc).join(' — ') + '</div>' +
+      '</div><div class="rd-who-d"><span>تاريخ الإصدار</span><b>' + today() + '</b></div>' + photo + '</div>';
+    return h;
+  }
+
+  function buildDoc(kind, m) {
+    var R = REPORTS[kind] || REPORTS.cv, o = org(), ctx = { miss: [] };
+    var body = '';
+    R.secs.forEach(function (s, i) {
+      var inner = s.b(m, ctx);
+      var num = R.numbered ? '<span class="rd-num">' + arNum(i + 1) + '.</span> ' : '';
+      var none = /^<div class="rd-none">/.test(inner) ? ' rd-isempty' : '';
+      body += '<section class="rd-sec' + none + '"><h2>' + num + esc(s.t) + '</h2><div class="rd-sec-b">' + inner + '</div></section>';
+    });
+
+    var extra = '';
+    if (R.form) {
+      extra += '<section class="rd-sec rd-keep"><h2><span class="rd-num">' + arNum(R.secs.length + 1) + '.</span> إقرار المتقدم</h2>' +
+        '<div class="rd-sec-b"><p class="rd-p">أقر بأن جميع البيانات الواردة في هذا النموذج صحيحة، وأتحمل مسؤولية صحتها، وأرفق المستندات المؤيدة لها.</p>' +
+        '<table class="rd-sign"><tr><td>توقيع المتقدم<br><span class="rd-sign-line"></span></td><td>رئيس القسم<br><span class="rd-sign-line"></span></td><td>لجنة الترقيات<br><span class="rd-sign-line"></span></td></tr></table></div></section>';
+      extra += '<section class="rd-sec rd-keep rd-missbox"><h2><span class="rd-num">' + arNum(R.secs.length + 2) + '.</span> نواقص البيانات</h2><div class="rd-sec-b">' + missBox(ctx, m, R) + '</div></section>';
+    } else if (ctx.miss.length) {
+      extra += '<section class="rd-sec rd-keep rd-missbox"><h2>نواقص البيانات</h2><div class="rd-sec-b">' + missBox(ctx, m, R) + '</div></section>';
+    }
+
+    return '<div class="rd-doc' + (R.form ? ' rd-form' : '') + '">' + head(m, R, o) + body + extra +
+      '<div class="rd-foot">' + esc(DOC_FOOT) + (o.dept ? ' — ' + esc(o.dept) : '') + ' · ' + today() + '</div></div>';
+  }
+
+  function missBox(ctx, m, R) {
+    /* سطر يعرّف بصاحب المستند: قد تُطبع هذه الصفحة وحدها أو تُصوَّر منفصلة */
+    var idline = '<div class="rd-missid">' + esc((R && R.title) || '') + ' — ' + esc((m && m.name) || '(بلا اسم)') + ' — ' + today() + '</div>';
+    if (!ctx.miss.length) return idline + '<div class="rd-ok">لا توجد نواقص: كل الخانات المطلوبة في هذا النموذج مكتملة.</div>';
+    var seen = {}, rows = [];
+    ctx.miss.forEach(function (x) {
+      var k = x[0] + '|' + x[1];
+      if (seen[k]) return; seen[k] = 1;
+      rows.push('<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>');
+    });
+    return idline + '<p class="rd-p">الخانات التالية ظهرت فارغة لأن بياناتها غير مسجّلة في المنصة. استكمالها من المكان المذكور يجعل النموذج مكتملًا في المرة القادمة:</p>' +
+      '<table class="rd-miss-t"><thead><tr><th>البيان الناقص</th><th>مكان استكماله</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+  }
+
+  /* ------------------------- تنسيق المستند ------------------------- */
+  var DOC_CSS = [
+    '@page{size:A4;margin:15mm 13mm 14mm}',
+    '.rd-doc{width:210mm;max-width:100%;margin:0 auto;background:#fff;padding:14mm 12mm;box-shadow:0 4px 18px #0002;color:#14213a;font-family:IRSHADArabic,Tahoma,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.75;direction:rtl;box-sizing:border-box}',
+    '.rd-doc *{box-sizing:border-box}',
+    '.rd-hd{display:flex;align-items:center;gap:10px;border-bottom:2.5px solid #102b55;padding-bottom:8px}',
+    '.rd-hd-side{flex:0 0 62px;text-align:center}.rd-logo{max-height:62px;max-width:62px}',
+    '.rd-hd-mid{flex:1;text-align:center;line-height:1.5}.rd-univ{font-size:10.5pt;font-weight:700;color:#102b55}.rd-fac{font-size:11.5pt;font-weight:700}.rd-dept{font-size:10.5pt;color:#3b4a63}',
+    '.rd-title{text-align:center;margin:10px 0 4px}.rd-title h1{margin:0;font-size:17pt;color:#102b55;letter-spacing:.2px}.rd-sub-t{font-size:10pt;color:#5a6a82;margin-top:2px}',
+    '.rd-who{display:flex;align-items:center;gap:12px;border:1px solid #c9d3e0;border-inline-start:4px solid #c5a15a;background:#f7f9fc;border-radius:6px;padding:8px 12px;margin:8px 0 14px}',
+    '.rd-photo{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #c9d3e0;flex:none}',
+    '.rd-who-t{flex:1;min-width:0}.rd-name{font-size:14.5pt;font-weight:700;color:#102b55;line-height:1.35}.rd-name-en{font-size:9.5pt;color:#5a6a82;direction:ltr;text-align:right}.rd-who-m{font-size:10pt;color:#3b4a63;margin-top:2px}',
+    '.rd-who-d{flex:none;min-width:76px;text-align:center;font-size:8.5pt;color:#5a6a82;border-inline-start:1px solid #d6dee9;padding-inline-start:12px;line-height:1.7;white-space:nowrap}.rd-who-d b{display:block;font-size:10pt;color:#14213a}',
+    '.rd-sec{margin:0 0 12px}',
+    '.rd-sec h2{font-size:12pt;color:#102b55;margin:0 0 5px;padding-bottom:3px;border-bottom:1.4px solid #102b55;break-after:avoid;page-break-after:avoid}',
+    '.rd-sec-b{break-before:avoid;page-break-before:avoid}',
+    '.rd-sec.rd-isempty h2{border-bottom-color:#d9c08a}',
+    '.rd-num{color:#a8843c}',
+    '.rd-kv{width:100%;border-collapse:collapse;margin:0 0 4px;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-kv th{width:34%;text-align:right;vertical-align:top;font-weight:700;font-size:10pt;color:#26364f;background:#f2f5f9;border:1px solid #c9d3e0;padding:3px 8px}',
+    '.rd-kv td{border:1px solid #c9d3e0;padding:3px 8px;vertical-align:top;word-break:break-word}',
+    '.rd-kv tr{break-inside:avoid;page-break-inside:avoid}',
+    '.rd-kv a{color:#1d4ed8;text-decoration:none;word-break:break-all}',
+    '.rd-kv tr.rd-empty td{background:#fffdf7}',
+    '.rd-miss{display:inline-block;font-size:8.5pt;font-weight:700;color:#9a5b00;background:#fff3dc;border:1px dashed #e0b978;border-radius:4px;padding:0 6px;line-height:1.6}',
+    '.rd-none{font-size:10pt;color:#8a6a24;background:#fffdf7;border:1px dashed #e3cd9d;border-radius:5px;padding:5px 10px}',
+    '.rd-ok{font-size:10pt;color:#1a7f4b;background:#eefaf2;border:1px solid #b7e3c9;border-radius:5px;padding:5px 10px}',
+    '.rd-list{margin:0;padding-inline-start:18px}.rd-list li{margin:3px 0;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-list .rd-it{font-weight:700;color:#1d2733}',
+    '.rd-mp{display:inline-block;max-width:100%;margin-inline-start:14px;color:#5a6a82;font-size:9.5pt;unicode-bidi:isolate}',
+    '.rd-idl{font-size:9pt;color:#3b4a63;word-break:break-all;text-align:left}',
+    '.rd-hid{color:#667085;font-size:9.5pt}',
+    '.rd-list .rd-ir{display:inline-block;font-size:8.5pt;background:#eef2f7;color:#344054;border-radius:99px;padding:0 7px;margin-inline-start:5px}',
+    '.rd-ol{margin:0;padding-inline-start:20px}.rd-ol li{margin:3px 0;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-p{margin:0 0 5px;line-height:1.85}',
+    '.rd-sub{font-size:9.5pt;font-weight:700;color:#5a6a82;margin:7px 0 3px}',
+    '.rd-inline{font-size:9.5pt;color:#3b4a63;word-break:break-all}',
+    '.rd-sign{width:100%;border-collapse:collapse;margin-top:16px}.rd-sign td{border:1px solid #c9d3e0;padding:8px;text-align:center;font-size:9.5pt;color:#3b4a63;height:74px;vertical-align:top;width:33.33%}',
+    '.rd-sign-line{display:block;margin-top:34px;border-top:1px dotted #8a97ab}',
+    '.rd-miss-t{width:100%;border-collapse:collapse}.rd-miss-t th{background:#102b55;color:#fff;font-size:9.5pt;padding:3px 8px;text-align:right;border:1px solid #102b55}.rd-miss-t td{border:1px solid #c9d3e0;padding:3px 8px;font-size:9.5pt}.rd-miss-t tr{break-inside:avoid}',
+    '.rd-missbox h2{border-bottom-color:#c5a15a}',
+    '.rd-missid{font-size:9pt;color:#5a6a82;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:6px}',
+    '.rd-foot{margin-top:14px;border-top:1px solid #d6dee9;padding-top:5px;font-size:8pt;color:#8a97ab;text-align:center}',
+    '.rd-form .rd-sec{margin-bottom:11px}',
+    '.rd-keep{break-inside:avoid;page-break-inside:avoid}',
+    '@media print{.rd-doc{box-shadow:none;width:auto;padding:0;margin:0}}',
+    '@media screen and (max-width:760px){.rd-doc{font-size:10.5pt}.rd-who{flex-wrap:wrap}.rd-who-d{display:none}}'
+  ].join('\n');
+
+  /* ------------------------- الواجهة ------------------------- */
+  var S = { person: null, kind: 'cv', root: null };
+
+  function styleOnce() {
+    if (document.getElementById('irshad-reports-doc-css')) return;
+    var st = document.createElement('style');
+    st.id = 'irshad-reports-doc-css';
+    st.textContent = DOC_CSS;
+    document.head.appendChild(st);
+  }
+
+  function wrapDoc(inner, title) {
+    return '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+      '<style>body{margin:0;background:#fff;font-family:Tahoma,"Segoe UI",Arial,sans-serif}' + DOC_CSS + '</style></head><body>' + inner + '</body></html>';
+  }
+
+  function build() {
+    styleOnce();
+    var root = document.createElement('div');
+    root.className = 'ovl'; root.id = 'rptOvl';
+    root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true');
+    root.innerHTML = '<header><div class="rpt-bar">' +
+      '<div class="rpt-h"><b class="rpt-title">تقرير</b><small class="rpt-sub"></small></div>' +
+      '<button type="button" class="rpt-b pri" id="rptPrint">طباعة / حفظ PDF</button>' +
+      '<button type="button" class="rpt-b" id="rptWord">تنزيل Word</button>' +
+      '<button type="button" class="rpt-b" id="rptClose">إغلاق ✕</button>' +
+      '</div></header>' +
+      '<main class="tk rpt-main"><div class="rpt-tip">للحصول على PDF: اضغط «طباعة / حفظ PDF» ثم اختر «حفظ كـ PDF» في نافذة الطباعة. المقاس A4 وفواصل الصفحات مضبوطة.</div><div class="rpt-body"></div></main>';
+    document.body.append(root);
+    S.root = root;
+    root.querySelector('#rptClose').onclick = close;
+    root.querySelector('#rptPrint').onclick = function () {
+      try { window.print(); } catch (e) { }
+    };
+    root.querySelector('#rptWord').onclick = function () {
+      var R = REPORTS[S.kind] || REPORTS.cv;
+      var inner = root.querySelector('.rpt-body').innerHTML;
+      var blob = new Blob(['\ufeff' + wrapDoc(inner, R.title + ' — ' + (S.person && S.person.name || ''))], { type: 'application/msword' });
+      var url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = R.file + ' - ' + String(S.person && S.person.name || '').replace(/[\\\/:*?"<>|]/g, '-') + '.doc';
+      document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    };
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.root && S.root.style.display !== 'none') close(); });
+  }
+
+  function render() {
+    if (!S.root || !S.person) return;
+    var R = REPORTS[S.kind] || REPORTS.cv;
+    var m = buildModel(S.person);
+    S.root.querySelector('.rpt-title').textContent = R.title;
+    S.root.querySelector('.rpt-sub').textContent = (m.name || '') + (R.sub ? ' — ' + R.sub : '');
+    S.root.querySelector('.rpt-body').innerHTML = buildDoc(S.kind, m);
+    try { document.title = R.title + (m.name ? ' — ' + m.name : ''); } catch (e) { }
+    var main = S.root.querySelector('.rpt-main');
+    if (main) main.scrollTop = 0;
+  }
+
+  function open(p, kind) {
+    if (!p) return;
+    if (!can(p)) { alert('التقارير متاحة لمدير النظام، وللعضو لملفه الشخصي فقط.'); return; }
+    S.person = p; S.kind = REPORTS[kind] ? kind : 'cv';
+    if (!S.root) build();
+    S.root.style.display = 'flex';
+    document.body.classList.add('rpt-open');
+    try { if (S.prevTitle == null) S.prevTitle = document.title; } catch (e) { }
+    render();
+  }
+  function close() {
+    if (!S.root) return;
+    S.root.style.display = 'none';
+    document.body.classList.remove('rpt-open');
+    try { if (S.prevTitle != null) { document.title = S.prevTitle; S.prevTitle = null; } } catch (e) { }
+    S.root.querySelector('.rpt-body').innerHTML = '';
+  }
+
+  window.IRSHAD_REPORTS = {
+    open: open, close: close, can: can, buildDoc: buildDoc, buildModel: buildModel, css: DOC_CSS,
+    reports: REPORTS, setSections: function (k, arr) { if (REPORTS[k]) REPORTS[k].secs = arr; }
+  };
+})();
+</script>
+
 </body></html>
