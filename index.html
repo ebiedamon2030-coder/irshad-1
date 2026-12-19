@@ -4453,6 +4453,48 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
   #impOvl .imp-dname{font-size:16px}
   #impOvl .imp-detail{padding:11px}
 }
+/* ===== دمج الأشخاص يدويًا — إضافات على طبقة ملف العضو ===== */
+#impOvl .imp-bdg.mg{background:#efe7fb;color:#5b2ea6}
+#impOvl .imp-dups li{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0;border-top:1px solid #f6e6c8;list-style:none}
+#impOvl .imp-dups ul{padding:0;margin:6px 0 0}
+#impOvl .imp-dups li:first-child{border-top:0}
+#impOvl .imp-pairn{display:flex;flex-direction:column;min-width:0;flex:1 1 120px}
+#impOvl .imp-pairn b{font-size:12.5px;color:#5b3a00;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#impOvl .imp-pairn small{font-size:10.5px;color:#8a6a24}
+#impOvl .imp-pairact{display:flex;gap:5px;flex-wrap:wrap;flex:none;align-items:center}
+#impOvl .imp-dups .imp-pairact button{border:1px solid #e3cfa4;background:#fff;color:#5b3a00;border-radius:8px;padding:3px 9px;font:inherit;font-size:11.5px;text-decoration:none;cursor:pointer}
+#impOvl .imp-dups .imp-pairact button.pri{background:#102b55;border-color:#102b55;color:#fff;font-weight:700}
+#impOvl .imp-dups .imp-pairact button.swap{padding:3px 7px;color:#8a6a24}
+#impOvl .imp-dups .imp-pairact button.rej:hover{background:#fdecea;border-color:#f0b4ac;color:#b42318}
+#impOvl .imp-dups .imp-pairact button[disabled]{opacity:.55;cursor:progress}
+#impOvl .imp-dups .imp-rej{margin-top:8px;border-top:1px dashed #f0dcb4;padding-top:6px}
+#impOvl .imp-dups .imp-rej summary{cursor:pointer;font-size:11.5px;color:#8a6a24}
+#impOvl .imp-dups .imp-rej li{font-size:11.5px;color:#8a6a24;border:0;padding:2px 0;display:flex;gap:6px;justify-content:space-between}
+#impOvl .imp-mgb{background:#f7f3ff;border:1px solid #e3d8f7;border-radius:10px;padding:9px 11px;font-size:12.5px;color:#4a2d80;margin:0 0 10px;line-height:1.8}
+#impOvl .imp-mgb ul{margin:4px 0;padding-inline-start:18px}
+#impOvl .imp-mgb li{margin:2px 0}
+#impOvl .imp-mgb small{font-size:10.5px;opacity:.85}
+#impOvl .imp-mgb button{border:1px solid #cbb6ea;background:#fff;color:#4a2d80;border-radius:8px;padding:1px 8px;font:inherit;font-size:11px;cursor:pointer;margin-inline-start:6px}
+#impOvl .imp-pick{position:fixed;inset:0;z-index:8;background:rgba(16,43,85,.38);display:flex;align-items:center;justify-content:center;padding:14px}
+#impOvl .imp-pick-box{background:#fff;border-radius:14px;width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(16,43,85,.3)}
+#impOvl .imp-pick-h{display:flex;align-items:center;gap:8px;padding:11px 13px;border-bottom:1px solid #eef1f5}
+#impOvl .imp-pick-h b{flex:1;min-width:0;font-size:13.5px;color:#102b55}
+#impOvl .imp-pick-h button{border:0;background:none;font:inherit;font-size:17px;line-height:1;cursor:pointer;color:#667085}
+#impOvl .imp-pick-s{padding:9px 13px;border-bottom:1px solid #eef1f5}
+#impOvl .imp-pick-s input{width:100%;margin:0;padding:8px 11px;border:1px solid #e3e1da;border-radius:10px;font:inherit;font-size:13px;box-sizing:border-box}
+#impOvl .imp-pick-l{overflow:auto;padding:2px 0}
+#impOvl .imp-pick-l button{display:flex;gap:9px;align-items:center;width:100%;text-align:right;border:0;border-bottom:1px solid #f4f6fa;background:#fff;padding:8px 13px;font:inherit;cursor:pointer}
+#impOvl .imp-pick-l button:hover{background:#f7f9fc}
+#impOvl .imp-pk-n{flex:1;min-width:0;font-size:13px;color:#1d2733;font-weight:700}
+#impOvl .imp-pk-s{display:block;font-size:10.5px;color:#667085;font-weight:400;margin-top:1px}
+#impOvl .imp-pick-f{padding:9px 13px;border-top:1px solid #eef1f5;font-size:11.5px;color:#667085;line-height:1.7}
+@media(max-width:560px){
+  #impOvl .imp-dups li{gap:2px 8px}
+  #impOvl .imp-pairn{flex:1 1 45%}
+  #impOvl .imp-dups li>.imp-pairn:first-child{order:1}
+  #impOvl .imp-dups li>.imp-pairn:last-child{order:2}
+  #impOvl .imp-pairact{order:3;flex:1 1 100%;justify-content:flex-start;margin-top:3px}
+}
 
 </style>
 <script id="irshad-member-profile">
@@ -4559,6 +4601,69 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
   /* -------- قراءة البيانات -------- */
   function api() { return window.IRSHADAccess && window.IRSHADAccess.db ? window.IRSHADAccess.db() : null; }
   function isAdmin() { try { var p = window.IRSHADAccess && window.IRSHADAccess.getProfile && window.IRSHADAccess.getProfile(); return !!p && p.role === 'admin'; } catch (e) { return false; } }
+
+  /* ============ الدمج اليدوي للأشخاص — يُحفظ في irshad_settings/person_merges ============
+     لا يحتاج قواعد Firestore جديدة: المسار irshad_settings/{id} مفتوح للكتابة للمدير
+     (allow write: if isAdmin() || can('settings','edit')) في القواعد داخل هذا الملف.
+     البنية: { v:1, merges:[{id,a,b,an,bn,at,by}], rejects:[{id,a,b,an,bn,at,by}] }
+     a و b نصوص بصيغة "f:<معرّف السجل>|u:<uid>|n:<الاسم المطبّع>" — أي رمز يخصّ الشخص،
+     فيصمد الدمج مهما تغيّر ترتيب الفهرس أو أُضيف سجل جديد. */
+  var MERGE_DOC = 'person_merges';
+  var MERGE = { merges: [], rejects: [], loaded: false, err: '', saving: false };
+  function mergeCol() { var db = api(); return db ? db.collection('irshad_settings') : null; }
+  function myEmail() { try { var a = window.IRSHADAccess && IRSHADAccess.auth && IRSHADAccess.auth(); return (a && a.currentUser && a.currentUser.email) || ''; } catch (e) { return ''; } }
+  function tokensOf(p) {
+    if (!p) return [];
+    var t = [];
+    (p.fac || []).forEach(function (r) { if (r && r.id) t.push('f:' + r.id); });
+    if (p.uid) t.push('u:' + p.uid);
+    if (p.profile && p.profile.uid) t.push('u:' + p.profile.uid);
+    (p.names || []).forEach(function (n) { var k = nameKey(n); if (k) t.push('n:' + k); });
+    var out = [];
+    t.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+    return out;
+  }
+  function tkStr(p) { return tokensOf(p).join('|'); }
+  function tkList(v) { return String(v == null ? '' : v).split('|').map(function (x) { return x.trim(); }).filter(Boolean); }
+
+  function isRejectedPair(a, b) {
+    var ta = tokensOf(a), tb = tokensOf(b), rj = MERGE.rejects || [];
+    for (var i = 0; i < rj.length; i++) {
+      var ra = tkList(rj[i].a), rb = tkList(rj[i].b);
+      var x = ra.some(function (t) { return ta.indexOf(t) >= 0; }), y = rb.some(function (t) { return tb.indexOf(t) >= 0; });
+      var x2 = ra.some(function (t) { return tb.indexOf(t) >= 0; }), y2 = rb.some(function (t) { return ta.indexOf(t) >= 0; });
+      if ((x && y) || (x2 && y2)) return true;
+    }
+    return false;
+  }
+
+  function loadMerges() {
+    var col = mergeCol();
+    MERGE.loaded = true;
+    if (!col) return Promise.resolve(MERGE);
+    return col.doc(MERGE_DOC).get().then(function (sn) {
+      var d = (sn && sn.exists && sn.data()) || {};
+      MERGE.merges = Array.isArray(d.merges) ? d.merges.filter(function (e) { return e && e.id && e.a && e.b; }) : [];
+      MERGE.rejects = Array.isArray(d.rejects) ? d.rejects.filter(function (e) { return e && e.a && e.b; }) : [];
+      MERGE.err = '';
+      return MERGE;
+    }, function (e) { MERGE.err = (e && e.code) || 'read-error'; return MERGE; });
+  }
+
+  function saveMerges() {
+    var col = mergeCol();
+    if (!col) return Promise.reject(new Error('no-db'));
+    MERGE.saving = true;
+    var FV = (window.firebase && firebase.firestore && firebase.firestore.FieldValue) || null;
+    var body = {
+      v: 1,
+      merges: MERGE.merges.slice(),
+      rejects: MERGE.rejects.slice(),
+      updatedAt: FV ? FV.serverTimestamp() : new Date().toISOString(),
+      updatedBy: myEmail()
+    };
+    return col.doc(MERGE_DOC).set(body).then(function () { MERGE.saving = false; MERGE.err = ''; }, function (e) { MERGE.saving = false; MERGE.err = (e && e.code) || 'write-error'; throw e; });
+  }
 
   function loadAll() {
     var out = { recs: [], profiles: [], errs: [], perr: '' };
@@ -4709,6 +4814,28 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       });
     });
 
+    /* 5ب) تطبيق الدمج اليدوي المحفوظ */
+    var tmap = {}, orphan = 0;
+    function retoken() {
+      tmap = {};
+      P.forEach(function (q) { if (!q.dead) tokensOf(q).forEach(function (t) { if (!tmap[t]) tmap[t] = q; }); });
+    }
+    function byTokens(list) {
+      for (var i = 0; i < list.length; i++) { var q = tmap[list[i]]; if (q && !q.dead) return q; }
+      return null;
+    }
+    retoken();
+    (MERGE.merges || []).forEach(function (e) {
+      var pa = byTokens(tkList(e.a)), pb = byTokens(tkList(e.b));
+      if (!pa || !pb) { orphan++; return; }
+      if (pa === pb) return;
+      var dropNames = pb.names.slice();
+      mergeInto(pa, pb);
+      pa.merged = true;
+      pa.mergedEntries = (pa.mergedEntries || []).concat([{ id: e.id, names: dropNames, at: e.at || '', by: e.by || '' }]);
+      retoken();
+    });
+
     /* 6) تصنيف كل شخص */
     var live = P.filter(function (p) { return !p.dead; });
     live.forEach(function (p) {
@@ -4743,6 +4870,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
         if (a.nid && b.nid && a.nid === b.nid) continue;
         if (!a.name || !b.name) continue;
         if (nameKey(a.name) === nameKey(b.name)) continue;
+        if (isRejectedPair(a, b)) continue;
         if (pairSim(nameKey(a.name), nameKey(b.name))) dup.push([a, b]);
       }
     }
@@ -4755,9 +4883,11 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       links: live.reduce(function (n, p) { return n + p.nrec; }, 0),
       fuzzy: live.reduce(function (n, p) { return n + p.links.filter(function (l) { return l.how === 'fuzzy'; }).length; }, 0),
       nid: live.filter(function (p) { return !!p.nid; }).length,
-      dup: dup.length
+      dup: dup.length,
+      merged: live.filter(function (p) { return !!p.merged; }).length,
+      rej: (MERGE.rejects || []).length
     };
-    return { people: live, stats: stats, dup: dup, errs: data.errs, perr: data.perr };
+    return { people: live, stats: stats, dup: dup, errs: data.errs, perr: data.perr, orphan: orphan };
   }
 
   var PROF_LABELS = {
@@ -4770,6 +4900,147 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
 
   var S = { q: '', kind: '', rank: '', only: '', sel: null, limit: 200 };
   var DATA = null, IDX = null, root = null;
+
+  /* ---------------- عمليات الدمج ---------------- */
+  function personByKey(k) {
+    if (!k || !IDX) return null;
+    var list = IDX.people.filter(function (x) { return x.key === k; });
+    return list[0] || null;
+  }
+  function findPersonByToken(t) {
+    if (!t || !IDX) return null;
+    var list = IDX.people.filter(function (p) { return tokensOf(p).indexOf(t) >= 0; });
+    return list[0] || null;
+  }
+  function toast(msg) { try { if (window.IRSHAD_DATA && IRSHAD_DATA.showToast) { IRSHAD_DATA.showToast(msg); return; } } catch (e) { } try { console.log(msg); } catch (e) { } }
+  function rebuild(keepTok) {
+    if (!DATA) return;
+    IDX = buildIndex(DATA);
+    var q = keepTok ? findPersonByToken(keepTok) : (S.sel ? personByKey(S.sel) : null);
+    S.sel = q ? q.key : (IDX.people[0] ? IDX.people[0].key : null);
+    if (root) { paint(); if (S.sel) { var g = root.querySelector('#impGrid'); if (g) g.classList.add('imp-sel'); } }
+  }
+  function mergeFail(e, btn, label) {
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    var code = (e && (e.code || e.message)) || 'error';
+    var why = /permission-denied/i.test(String(code))
+      ? 'لا تملك صلاحية الكتابة في irshad_settings (allow write: if isAdmin() || can(\'settings\',\'edit\')). سجّل الدخول بحساب مدير النظام.'
+      : String(code);
+    if (root) {
+      var box = root.querySelector('.imp-wrap');
+      if (box) {
+        var d = document.createElement('div');
+        d.className = 'imp-al r';
+        d.textContent = 'لم يُحفظ التغيير: ' + why;
+        box.insertBefore(d, box.firstChild);
+      }
+    }
+  }
+  function doMerge(keep, drop, btn) {
+    if (!keep || !drop || keep.key === drop.key) return;
+    if (MERGE.saving) return;
+    var entry = {
+      id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      a: tkStr(keep), b: tkStr(drop),
+      an: keep.name || '', bn: drop.name || '',
+      at: new Date().toISOString(), by: myEmail()
+    };
+    var prev = MERGE.merges.slice();
+    MERGE.merges = MERGE.merges.concat([entry]);
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+    saveMerges().then(function () {
+      rebuild(tokensOf(keep)[0]);
+      toast('تم الدمج: «' + (drop.name || '') + '» أصبح مع «' + (keep.name || '') + '» ملفًا واحدًا.');
+    }, function (e) {
+      MERGE.merges = prev;
+      mergeFail(e, btn, 'دمج');
+    });
+  }
+  function doReject(a, b, btn) {
+    if (!a || !b || a.key === b.key) return;
+    if (MERGE.saving) return;
+    var entry = {
+      id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      a: tkStr(a), b: tkStr(b),
+      an: a.name || '', bn: b.name || '',
+      at: new Date().toISOString(), by: myEmail()
+    };
+    var prev = MERGE.rejects.slice();
+    MERGE.rejects = MERGE.rejects.concat([entry]);
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+    saveMerges().then(function () {
+      rebuild(null);
+      toast('سُجّل: «' + (a.name || '') + '» و«' + (b.name || '') + '» ليسا نفس الشخص، ولن يُقترحا مرة أخرى.');
+    }, function (e) {
+      MERGE.rejects = prev;
+      mergeFail(e, btn, 'ليس نفس الشخص');
+    });
+  }
+  function undoMerge(id, btn) {
+    if (MERGE.saving) return;
+    var prev = MERGE.merges.slice();
+    var keepTok = '';
+    (MERGE.merges || []).forEach(function (e) { if (e.id === id) keepTok = tkList(e.a)[0] || ''; });
+    MERGE.merges = MERGE.merges.filter(function (e) { return e.id !== id; });
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+    saveMerges().then(function () {
+      S.sel = null;
+      rebuild(keepTok);
+      toast('تم فك الدمج — عاد الشخصان كما كانا.');
+    }, function (e) {
+      MERGE.merges = prev;
+      mergeFail(e, btn, 'فك الدمج');
+    });
+  }
+  function undoReject(id, btn) {
+    if (MERGE.saving) return;
+    var prev = MERGE.rejects.slice();
+    MERGE.rejects = MERGE.rejects.filter(function (e) { return e.id !== id; });
+    if (btn) { btn.disabled = true; btn.textContent = '…'; }
+    saveMerges().then(function () { rebuild(null); toast('أُعيد الزوج إلى قائمة الاقتراحات.'); }, function (e) {
+      MERGE.rejects = prev;
+      mergeFail(e, btn, 'إعادة الاقتراح');
+    });
+  }
+
+  function openPicker(p) {
+    if (!root) return;
+    var box = document.createElement('div');
+    box.className = 'imp-pick';
+    box.innerHTML = '<div class="imp-pick-box">' +
+      '<div class="imp-pick-h"><b>دمج «' + esc(p.name) + '» مع…</b><button type="button" class="imp-pk-x" aria-label="إغلاق">✕</button></div>' +
+      '<div class="imp-pick-s"><input type="search" id="impPkQ" placeholder="ابحث بالاسم أو الرقم القومي أو التخصص…" autocomplete="off" aria-label="بحث عن الشخص الآخر"></div>' +
+      '<div class="imp-pick-l" id="impPkL"></div>' +
+      '<div class="imp-pick-f">يبقى اسم «' + esc(p.name) + '» وتُضم إليه كل سجلات الشخص الآخر وملفه الشخصي وسجله في «أعضاء القسم». يمكنك فك الدمج بعدها.</div>' +
+      '</div>';
+    root.appendChild(box);
+    var q = box.querySelector('#impPkQ'), list = box.querySelector('#impPkL');
+    function draw() {
+      var sv = q.value.trim(), k = nm(sv), kd = dig(sv);
+      var cand = IDX.people.filter(function (x) { return x.key !== p.key; }).filter(function (x) {
+        if (!sv) return true;
+        if (kd.length >= 4 && x.nid && x.nid.indexOf(kd) >= 0) return true;
+        var hay = [x.name, x.nameEn].concat(x.names).join(' ');
+        return k ? nm(hay).indexOf(k) >= 0 : true;
+      }).sort(function (a, b) { return (b.nrec - a.nrec) || String(a.name).localeCompare(String(b.name), 'ar'); }).slice(0, 60);
+      list.innerHTML = cand.length ? cand.map(function (x) {
+        return '<button type="button" data-pk="' + x.key + '"><span class="imp-pk-n">' + esc(x.name) +
+          (x.merged ? ' <span class="imp-bdg mg">مدموج</span>' : '') +
+          '<span class="imp-pk-s">' + esc([x.rankN, x.nrec + ' سجل', x.profile ? 'له ملف شخصي' : 'بلا ملف'].filter(Boolean).join(' · ')) + '</span></span></button>';
+      }).join('') : '<div class="imp-empty" style="padding:22px">لا يوجد شخص مطابق.</div>';
+      list.querySelectorAll('[data-pk]').forEach(function (b) {
+        b.onclick = function () {
+          var other = personByKey(b.getAttribute('data-pk'));
+          box.remove();
+          if (other) doMerge(p, other);
+        };
+      });
+    }
+    q.oninput = draw; draw();
+    box.querySelector('.imp-pk-x').onclick = function () { box.remove(); };
+    box.onclick = function (ev) { if (ev.target === box) box.remove(); };
+    setTimeout(function () { try { q.focus(); } catch (e) { } }, 40);
+  }
 
   function initials(name) {
     var t = stripTitles(name).split(/\s+/).filter(Boolean);
@@ -4788,6 +5059,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     if (S.only === 'noprofile' && p.profile) return false;
     if (S.only === 'nameonly' && !p.badgeNameOnly) return false;
     if (S.only === 'nid' && !p.nid) return false;
+    if (S.only === 'merged' && !p.merged) return false;
     if (!S.q) return true;
     var q = S.q.trim(), qd = dig(q);
     if (qd.length >= 4) {
@@ -4817,10 +5089,13 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     var rankChips = RANKS.filter(function (r) { return ranks[r]; }).map(function (r) {
       return '<button type="button" data-rank="' + esc(r) + '" class="' + (S.rank === r ? 'on' : '') + '">' + esc(r) + '<small>' + ranks[r] + '</small></button>';
     }).join('');
-    var onlyChips = [['', 'الكل', IDX.people.length],
+    var onlyDefs = [['', 'الكل', IDX.people.length],
       ['noprofile', 'بلا ملف شخصي', cnt(function (p) { return !p.profile; })],
       ['nameonly', 'بالاسم فقط', cnt(function (p) { return p.badgeNameOnly; })],
-      ['nid', 'له رقم قومي', cnt(function (p) { return !!p.nid; })]].map(function (x) {
+      ['nid', 'له رقم قومي', cnt(function (p) { return !!p.nid; })]];
+    var nMerged = cnt(function (p) { return !!p.merged; });
+    if (nMerged) onlyDefs.push(['merged', 'مدموج', nMerged]);
+    var onlyChips = onlyDefs.map(function (x) {
         return '<button type="button" data-only="' + x[0] + '" class="' + (S.only === x[0] ? 'on' : '') + '">' + esc(x[1]) + '<small>' + x[2] + '</small></button>';
       }).join('');
     return '<div class="imp-bar"><input type="search" id="impQ" placeholder="ابحث بالاسم أو الرقم القومي أو التخصص أو البريد…" value="' + esc(S.q) + '" autocomplete="off" aria-label="بحث في الأعضاء">' +
@@ -4830,12 +5105,46 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '<div class="imp-chips"><span class="imp-lbl">عرض</span>' + onlyChips + '</div>';
   }
 
+  var SWAP = {};
+  function pairWeight(p) { return (p.fac && p.fac.length ? 100 : 0) + (p.profile ? 60 : 0) + (p.nid ? 20 : 0) + (p.nrec || 0); }
+  function pairBits(p) {
+    return [p.nrec ? p.nrec + ' سجل' : 'بلا سجلات', p.profile ? 'له ملف' : 'بلا ملف', p.nid ? 'رقم قومي' : ''].filter(Boolean).join(' · ');
+  }
   function dupBox() {
-    if (!IDX.dup.length) return '';
-    return '<div class="imp-dups"><b>⚠ ' + IDX.dup.length + ' زوجًا بأسماء متقاربة قد يكون لنفس الشخص.</b> لم يُدمج أي شيء تلقائيًا — افتح كل اسم وتأكد؛ الدمج يحتاج تعديلًا يدويًا في سجلات «أعضاء القسم».<ul>' +
-      IDX.dup.slice(0, 8).map(function (a) {
-        return '<li>' + esc(a[0].name) + ' <button type="button" data-open="' + a[0].key + '">فتح</button> ↔ ' + esc(a[1].name) + ' <button type="button" data-open="' + a[1].key + '">فتح</button></li>';
-      }).join('') + '</ul></div>';
+    var pairs = IDX.dup || [], rej = MERGE.rejects || [], h = '';
+    if (pairs.length) {
+      h += '<div class="imp-dups"><b>⚠ ' + pairs.length + ' زوجًا بأسماء متقاربة قد يكون لنفس الشخص.</b> ' +
+        '«دمج» يجعلهما شخصًا واحدًا بكل سجلاتهما، و«ليس نفس الشخص» يمنع اقتراح الزوج بعد ذلك.<ul>' +
+        pairs.slice(0, 10).map(function (pair, i) {
+          var a = pair[0], b = pair[1];
+          var keep = SWAP[i] ? (pairWeight(a) > pairWeight(b) ? b : a) : (pairWeight(a) >= pairWeight(b) ? a : b);
+          var drop = keep === a ? b : a;
+          return '<li>' +
+            '<span class="imp-pairn"><b>' + esc(a.name) + '</b><small>' + esc(pairBits(a)) + '</small></span>' +
+            '<span class="imp-pairact">' +
+            '<button type="button" class="pri" data-merge="' + i + '" title="يبقى «' + esc(keep.name) + '» ويُضم إليه «' + esc(drop.name) + '»">دمج</button>' +
+            '<button type="button" class="swap" data-swap="' + i + '" title="عكس الاتجاه: يبقى «' + esc(drop.name) + '»">⇄</button>' +
+            '<button type="button" class="rej" data-rej="' + i + '" title="ليس نفس الشخص — لا يُقترح الزوج مرة أخرى">ليس نفس الشخص</button>' +
+            '</span>' +
+            '<span class="imp-pairn"><b>' + esc(b.name) + '</b><small>' + esc(pairBits(b)) + '</small></span>' +
+            '</li>';
+        }).join('') + '</ul>' +
+        '<small>الدمج يُحفظ في قاعدة البيانات ويظهر لكل من يفتح الصفحة، ويُلغى من صفحة الشخص المدموج بزر «فك الدمج».</small>' +
+        (rej.length ? '<details class="imp-rej"><summary>أزواج حكمت أنها ليست نفس الشخص (' + rej.length + ')</summary><ul>' +
+          rej.slice(0, 30).map(function (r) {
+            return '<li><span>' + esc(r.an || '—') + ' ↔ ' + esc(r.bn || '—') + '</span>' +
+              '<button type="button" data-unrej="' + esc(r.id) + '">إعادة الاقتراح</button></li>';
+          }).join('') + '</ul></details>' : '') +
+        '</div>';
+    } else if (rej.length) {
+      h += '<div class="imp-dups"><b>لا توجد أزواج متشابهة متبقية.</b> استبعدت ' + rej.length + ' زوجًا حكمت أنها ليست نفس الشخص.' +
+        '<details class="imp-rej"><summary>عرض الأزواج المستبعدة</summary><ul>' +
+        rej.slice(0, 30).map(function (r) {
+          return '<li><span>' + esc(r.an || '—') + ' ↔ ' + esc(r.bn || '—') + '</span>' +
+            '<button type="button" data-unrej="' + esc(r.id) + '">إعادة الاقتراح</button></li>';
+        }).join('') + '</ul></details></div>';
+    }
+    return h;
   }
 
   function row(p) {
@@ -4844,6 +5153,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     if (!p.profile && !p.badgeNameOnly) badges += '<span class="imp-bdg w">بلا ملف</span>';
     if (p.badgeNameOnly) badges += '<span class="imp-bdg n">بالاسم فقط</span>';
     if (p.nameOnly && !p.badgeNameOnly) badges += '<span class="imp-bdg w">دُمج بالاسم</span>';
+    if (p.merged) badges += '<span class="imp-bdg mg">مدموج</span>';
     if (p.fuzzy) badges += '<span class="imp-bdg w">ربط تقريبي</span>';
     return '<button type="button" class="imp-row ' + (S.sel === p.key ? 'on' : '') + '" data-p="' + p.key + '">' +
       avatar(p, 'imp-av') +
@@ -4933,11 +5243,23 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '<span class="imp-pill">' + esc(kindLabel(p)) + '</span>' +
       (p.nid ? '<span class="imp-pill">رقم قومي ✓</span>' : '<span class="imp-pill">بلا رقم قومي</span>') +
       (p.profile ? '<span class="imp-pill">ملف شخصي ' + p.pct + '%</span>' : '<span class="imp-pill">بلا ملف شخصي</span>') +
+      (p.merged ? '<span class="imp-pill" style="background:#efe7fb;color:#5b2ea6">مدموج من ' + (p.mergedEntries || []).length + '</span>' : '') +
       '</div></div></div>';
 
     if (p.badgeNameOnly) h += '<div class="imp-al" style="margin-top:10px">هذا الاسم <b>لم يأتِ من سجل عضو ولا من ملف شخصي</b>؛ ظهر داخل سجلات الوحدات كنص حر فقط. لا رقم قومي ولا حساب يثبت أنه الشخص نفسه — راجع الاسم قبل الاعتماد عليه.</div>';
     if (p.fuzzy) h += '<div class="imp-al" style="margin-top:10px">بعض سجلاته ارتبطت بمطابقة اسم <b>تقريبية</b> لا تامة. تظهر بشارة «اسم متقارب» أدناه.</div>';
     if (!p.profile && !p.badgeNameOnly) h += '<div class="imp-al" style="margin-top:10px">لا يوجد ملف شخصي مكتوب بيد العضو في <b>irshad_profiles</b>؛ المعروض هنا من سجلات النظام فقط.</div>';
+
+    if (p.merged && (p.mergedEntries || []).length) {
+      h += '<div class="imp-mgb"><b>أسماء دُمجت في هذا الملف (' + p.mergedEntries.length + '):</b><ul>' +
+        p.mergedEntries.map(function (e) {
+          var d = e.at ? String(e.at).slice(0, 10) : '';
+          return '<li>' + e.names.map(function (n) { return esc(n); }).join(' · ') +
+            (d ? ' <small>' + esc(d) + '</small>' : '') +
+            '<button type="button" data-undo="' + esc(e.id) + '">فك الدمج</button></li>';
+        }).join('') + '</ul>' +
+        '<small>فك الدمج يعيدهما شخصين كما كانا، ويُحفظ لكل من يفتح الصفحة.</small></div>';
+    }
 
     var contact = [
       kv('الهاتف', linkify(pr.phone || fd.phone || '')),
@@ -4994,7 +5316,8 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     var notes = [];
     if (p.nid) notes.push('المطابقة الأساسية: <b>الرقم القومي</b> — الرقم مخفي ولا يُعرض.');
     if (p.profile) notes.push('الملف الشخصي مرتبط بحساب العضو <b>' + esc(p.profile.uid) + '</b>.');
-    if (p.fac.length > 1) notes.push('له <b>' + p.fac.length + ' سجلات</b> في «أعضاء القسم» — قد تكون تكرارًا يحتاج مراجعة.');
+    if (p.fac.length > 1 && !p.merged) notes.push('له <b>' + p.fac.length + ' سجلات</b> في «أعضاء القسم» — قد تكون تكرارًا يحتاج مراجعة.');
+    if (p.merged) notes.push('هذا الملف <b>مدموج يدويًا</b> من ' + (p.mergedEntries || []).length + ' عملية دمج؛ أسماء المدموجين في الصندوق البنفسجي أعلاه.');
     if (p.names.length > 1) notes.push('صيغ الاسم المرتبطة: ' + p.names.slice(0, 8).map(function (n) { return esc(n); }).join(' · '));
     if (!p.nid && !p.profile) notes.push('لا رقم قومي ولا ملف شخصي: التجميع <b>بالاسم فقط</b>.');
     if (notes.length) h += '<div class="imp-legend"><b>كيف جُمّع هذا الملف:</b><br>' + notes.join('<br>') + '</div>';
@@ -5004,7 +5327,8 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '<button type="button" data-rpt="ach">ملف إنجاز</button>' +
       '<button type="button" data-rpt="prom">نموذج ترقية</button>' +
       '<button type="button" id="impCopy">نسخ ملخص العضو</button>' +
-      (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') + '</div>' +
+      (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') +
+      '<button type="button" id="impMergeOther">دمج مع شخص آخر…</button></div>' +
       '<div class="imp-legend" style="margin-top:8px">التقارير الثلاثة تُبنى من نفس البيانات المعروضة أعلاه — بلا إضافة أو تخمين — وتُطبع A4. كل خانة بلا بيانات تظهر مكتوبًا عليها «ناقص».</div>';
 
     host.innerHTML = h;
@@ -5028,6 +5352,9 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     });
     var ml = host.querySelector('[data-mail]');
     if (ml) ml.onclick = function () { location.href = 'mailto:' + ml.getAttribute('data-mail'); };
+    host.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { undoMerge(b.getAttribute('data-undo'), b); }; });
+    var mo = host.querySelector('#impMergeOther');
+    if (mo) mo.onclick = function () { openPicker(p); };
   }
 
   function openModule(m) {
@@ -5053,10 +5380,12 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '</div>' +
       (IDX.perr ? '<div class="imp-al r">تعذّر قراءة الملفات الشخصية (' + esc(IDX.perr) + '). القواعد تسمح للمدير بقراءتها — تأكد من الصلاحيات ثم أعد تحميل الصفحة.</div>' : '') +
       (IDX.errs.length ? '<div class="imp-al">تعذّر تحميل وحدات: ' + esc(IDX.errs.map(modLabel).join('، ')) + ' — بقية الوحدات معروضة.</div>' : '') +
+      (MERGE.err ? '<div class="imp-al r">تعذّر الوصول إلى خريطة الدمج المحفوظة (' + esc(MERGE.err) + '). الدمج الذي تعمله الآن لن يظهر بعد إعادة التحميل حتى تُصلح الصلاحية.</div>' : '') +
+      (IDX.orphan ? '<div class="imp-al">' + IDX.orphan + ' عملية دمج محفوظة لم يُعثر على أحد طرفيها (تغيّر الاسم أو حُذف السجل) — لم تُطبَّق. ابحث عن الشخصين وأعد الدمج.</div>' : '') +
       dupBox() + toolbar() +
       '<div class="imp-grid" id="impGrid"><div class="imp-list" id="impList"></div><div class="imp-detail" id="impDetail"></div></div>' +
       '<div class="imp-legend"><b>كيف تُجمع البيانات:</b> مفتاح ملف العضو هو الرقم القومي أولًا، ثم الاسم بعد تطبيع الحروف والألقاب. الأسماء داخل المجالس واللجان والأبحاث والخطابات نصّ حر، فتُطابق بالاسم عند غياب الرقم القومي، ويُعلَّم كل تجميع بالاسم وحده بشارة «بالاسم فقط». ' +
-      'الصفحة للعرض فقط: لا تعدّل أي سجل ولا تدمج أشخاصًا تلقائيًا. ' +
+      'لا تُعدَّل أي سجلات ولا يُدمج شيء تلقائيًا: الدمج الذي تنشئه هنا يدوي ومحفوظ في قاعدة البيانات، ويمكن فكه في أي وقت. ' +
       '<b>الخصوصية:</b> الرقم القومي يُستخدم للمطابقة ولا يُعرض أي جزء منه.</div></div>';
     var q = root.querySelector('#impQ');
     q.oninput = function () { S.q = q.value; S.limit = 200; paintList(); };
@@ -5064,6 +5393,19 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     root.querySelectorAll('[data-rank]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-rank'); S.rank = S.rank === v ? '' : v; refreshChips(); paintList(); }; });
     root.querySelectorAll('[data-only]').forEach(function (b) { b.onclick = function () { S.only = b.getAttribute('data-only'); refreshChips(); paintList(); }; });
     root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { S.sel = b.getAttribute('data-open'); paintList(); paintDetail(); var g = root.querySelector('#impGrid'); if (g) g.classList.add('imp-sel'); }; });
+    root.querySelectorAll('[data-swap]').forEach(function (b) { b.onclick = function () { var i = +b.getAttribute('data-swap'); SWAP[i] = !SWAP[i]; paint(); }; });
+    root.querySelectorAll('[data-merge]').forEach(function (b) {
+      b.onclick = function () {
+        var pair = IDX.dup[+b.getAttribute('data-merge')]; if (!pair) return;
+        var a = pair[0], c = pair[1];
+        var keep = SWAP[+b.getAttribute('data-merge')] ? (pairWeight(a) > pairWeight(c) ? c : a) : (pairWeight(a) >= pairWeight(c) ? a : c);
+        doMerge(keep, keep === a ? c : a, b);
+      };
+    });
+    root.querySelectorAll('[data-rej]').forEach(function (b) {
+      b.onclick = function () { var pair = IDX.dup[+b.getAttribute('data-rej')]; if (pair) doReject(pair[0], pair[1], b); };
+    });
+    root.querySelectorAll('[data-unrej]').forEach(function (b) { b.onclick = function () { undoReject(b.getAttribute('data-unrej'), b); }; });
     paintList(); paintDetail();
   }
 
@@ -5084,8 +5426,8 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     if (!isAdmin()) { denied(main); return; }
     if (IDX) { paint(); return; }
     main.innerHTML = '<div class="imp-empty">جارٍ تحميل الأعضاء وسجلاتهم…</div>';
-    loadAll().then(function (d) {
-      DATA = d; IDX = buildIndex(d);
+    Promise.all([loadAll(), loadMerges()]).then(function (res) {
+      DATA = res[0]; IDX = buildIndex(DATA);
       if (root) paint();
     }, function (e) {
       if (root) root.querySelector('#impMain').innerHTML = '<div class="imp-al r">تعذّر تحميل البيانات: ' + esc((e && e.message) || e) + '</div>';
