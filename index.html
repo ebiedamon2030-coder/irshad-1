@@ -3071,7 +3071,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-20-r34';
+window.IRSHAD_BUILD='2026-12-20-r35';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,showToast,quickBackup,oneClickBackup,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,councilMinutesHtml,openMinutes,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
@@ -9405,7 +9405,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     /* إخفاء المداخل المكرّرة التي صارت أقسامًا داخل الشاشة الموحّدة */
     [...nv.querySelectorAll('.nav-item')].forEach(b => {
       if (b.id === 'rqNav' || b.id === 'rqNavC' || b.id === 'rqNavX') return;
-      const t = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      const t = (b.textContent || '').replace(/[\d\u0660-\u0669]+/g, ' ').replace(/\s+/g, ' ').trim();
       if (DUPES.indexOf(t) >= 0) { b.style.display = 'none'; b.dataset.rqDup = '1' }
     });
     paintBadge();
@@ -9453,17 +9453,24 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   }
   function openDeals() {
     const b = navItemAny(DEALS[0]);
-    if (b) b.click(); else alert('لم يُعثر على «القرارات والتكليفات» في القائمة.');
+    if (b) b.click(); else toast('تعذر فتح «القرارات والتكليفات» من القائمة — افتحها من القائمة الجانبية.');
     paintDealTabs();
     tidyAddons();
   }
+  function navText(x) {
+    return (x && x.textContent || '').replace(/[\d\u0660-\u0669]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   function navItem(label) {
     const t0 = String(label || '').replace(/\s+/g, ' ').trim();
-    return [...document.querySelectorAll('.sidebar nav .nav-item')].filter(x => (x.textContent || '').replace(/\s+/g, ' ').trim() === t0)[0];
+    const items = [...document.querySelectorAll('.sidebar nav .nav-item')];
+    let b = items.filter(x => (x.textContent || '').replace(/\s+/g, ' ').trim() === t0)[0];
+    if (!b) b = items.filter(x => navText(x) === t0)[0];
+    if (!b) b = items.filter(x => navText(x).indexOf(t0) === 0)[0];
+    return b || null;
   }
   function activeNavLabel() {
     const a = document.querySelector('.sidebar nav .nav-item.active');
-    return a ? (a.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    return a ? navText(a) : '';
   }
   function paintDealTabs() {
     const cur = activeNavLabel();
@@ -9699,8 +9706,9 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
         kvRow('نوع المستند', lg.type) + kvRow('العام الجامعي', lg.year) + kvRow('رئيس المجلس', lg.chair) + kvRow('ملاحظات', lg.notes) + '</table>' +
         '<div class="mu" style="margin-top:6px">هذه بيانات فهرس الأرشيف فقط (اسم الملف ووصفه). النص الكامل — إن وُجد — في قسم «المحضر»، والملفات في «المرفقات».</div></div>';
       if (prof().role === 'admin' && e.legs.length) h += '<div class="card"><div class="row" style="justify-content:space-between"><b>تصحيح بيانات الأرشيف</b>' +
-        '<button type="button" class="rq-b" data-ledit="' + esc(e.legs[0].id) + '">تعديل بيانات هذا الملف</button></div>' +
-        '<div class="mu">للمدير فقط، وعند الضرورة: تصحيح الرقم أو التاريخ أو الوصف حتى يظهر المجلس صحيحًا في القائمة. لا يمسّ ملف المحضر ولا يحذف شيئًا.</div></div>';
+        '<div class="row"><button type="button" class="rq-b" data-ledit="' + esc(e.legs[0].id) + '">تعديل بيانات هذا الملف</button>' +
+        '<button type="button" class="rq-b red" data-ledel="' + esc(e.legs[0].id) + '"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;margin-inline-end:5px"><path d="M4 7h16"/><path d="M10 4h4"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></svg>حذف هذا المجلس من الأرشيف نهائيًا</button></div></div>' +
+        '<div class="mu">للمدير فقط. «تعديل» يصحّح الرقم أو التاريخ أو الوصف ولا يحذف شيئًا. «حذف» يشيل المجلس من الأرشيف نهائيًا ولا يمكن الرجوع فيه.</div></div>';
       if (S.leEdit) h += legacyEditor(e);
     }
     h += '</div>';
@@ -9791,6 +9799,32 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
         CACHE.legacy = null; S.leEdit = ''; toast('حُدّثت بيانات الأرشيف.'); await load(); render();
       } catch (e) { alert('تعذر التعديل: ' + (e && e.message || e)); }
     };
+    const nrmNo = x => String(x == null ? '' : x).replace(/[\u0660-\u0669]/g, c => '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669'.indexOf(c)).replace(/[\u06F0-\u06F9]/g, c => '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9'.indexOf(c)).replace(/\D/g, '');
+    $$('[data-ledel]').forEach(b => b.onclick = async () => {
+      const id0 = b.dataset.ledel; if (!id0) return;
+      const legs = (e.legs || []).filter(x => x && x.id);
+      const rec = legs.filter(x => x.id === id0)[0] || {};
+      const ids = legs.length ? legs.map(x => x.id) : [id0];
+      const no = String(rec.councilNo || e.number || '').trim();
+      const extra = ids.length > 1 ? ' — سيُحذف ' + ids.length + ' ملفات أرشيف لنفس المجلس' : '';
+      const ans = String(prompt((no ? 'حذف نهائي من الأرشيف. اكتب رقم المجلس (' + no + ') للتأكيد:' : 'حذف نهائي من الأرشيف. اكتب كلمة «حذف» للتأكيد:') + extra) || '').trim();
+      if (!ans) return;
+      const okAns = no ? (nrmNo(ans) !== '' && nrmNo(ans) === nrmNo(no)) : (ans === 'حذف');
+      if (!okAns) { toast('لم يُحذف شيء — نص التأكيد غير مطابق.'); return }
+      for (const id of ids) {
+        try { await db().collection('legacy_councils').doc(id).delete(); }
+        catch (err) { toast('تعذر الحذف: ' + ((err && (err.code || err.message)) || err)); return }
+        try {
+          const r = legs.filter(x => x.id === id)[0] || rec;
+          if (r.storage === 'firebase' && r.storagePath && window.firebase && firebase.storage) {
+            await firebase.storage().ref(r.storagePath).delete();
+          }
+        } catch (err) { /* ملف Storage: لا يوقف الحذف */ }
+      }
+      CACHE.legacy = null; S.leEdit = '';
+      toast('حُذف المجلس من الأرشيف');
+      try { await load(); render(); } catch (err) { }
+    });
     if (q('#mLoad')) q('#mLoad').onclick = loadMinutes;
     if (S.csec === 'minutes' && q('#mFrame') && !q('#mFrame').dataset.loaded) loadMinutes();
     async function loadMinutes() {
