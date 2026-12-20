@@ -125,21 +125,31 @@ $('types').addEventListener('change',hint);
 $('b').addEventListener('input',function(){$('bc').textContent=this.value.length+' / 3000'});
 $('an').addEventListener('change',function(){$('idf').hidden=this.checked});
 function err(m){var e=$('er');e.textContent=m;e.hidden=!m}
+function normTxt(t){return String(t||'').replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g,'').replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064A').replace(/\u0629/g,'\u0647').replace(/\s+/g,' ').trim().toLowerCase()}
 function ref(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='',r=new Uint32Array(6);(window.crypto||{getRandomValues:function(x){for(var i=0;i<x.length;i++)x[i]=Math.random()*4e9}}).getRandomValues(r);for(var i=0;i<6;i++)s+=a[r[i]%a.length];return 'R-'+s}
 $('go').addEventListener('click',async function(){
  if(busy)return;err('');var s=$('s').value.trim(),b=$('b').value.trim();
  if($('hp').value){show('done');$('rf').textContent=ref();return}
  if(s.length<3)return err('اكتب موضوعًا من 3 أحرف على الأقل.');if(b.length<10)return err('اكتب تفاصيل لا تقل عن 10 أحرف.');
- /* حماية من الإرسال المكرر أو المزدوج: نفس الموضوع والنص خلال ١٠ دقائق لا يُرسل مرتين. */
- var fp=type()+'|'+s+'|'+b;
- try{if(Date.now()-(+localStorage.getItem(LK)||0)<60000)return err('يرجى الانتظار دقيقة قبل إرسال رسالة أخرى.');
-  var dup=JSON.parse(localStorage.getItem(LK+'_fp')||'null');
-  if(dup&&dup.fp===fp&&Date.now()-(+dup.ts||0)<600000)return err('سبق إرسال هذه الرسالة من هذا الجهاز. لم تُرسل مرة أخرى؛ إن وصلتك رسالة تأكيد برقم مرجع فاستخدمه للمتابعة.')}catch(e){}
+ /* حماية من الإرسال المكرر أو المزدوج: نفس الموضوع والنص خلال ١٠ دقائق لا يُرسل مرتين.
+    البصمة تُبنى على نص مُطبَّع (بلا تشكيل ولا تطويل وبمسافات موحّدة) حتى لا يتحايل عليها تغيير مسافة،
+    ونحتفظ بآخر ٨ بصمات لا بواحدة، فلا يكفي التبديل بين رسالتين للالتفاف على الفحص. */
+ var fp=type()+'|'+normTxt(s)+'|'+normTxt(b);
+ try{
+  if(Date.now()-(+localStorage.getItem(LK)||0)<60000)return err('يرجى الانتظار دقيقة قبل إرسال رسالة أخرى.');
+  var now0=Date.now(),seen=[];
+  try{seen=JSON.parse(localStorage.getItem(LK+'_fps')||'[]')||[]}catch(e2){seen=[]}
+  if(!seen.length){var d1=JSON.parse(localStorage.getItem(LK+'_fp')||'null');if(d1&&d1.fp)seen=[d1]}
+  seen=seen.filter(function(x){return x&&x.fp&&(now0-(+x.ts||0))<600000});
+  if(seen.some(function(x){return x.fp===fp}))return err('سبق إرسال هذه الرسالة من هذا الجهاز. لم تُرسل مرة أخرى؛ إن وصلتك رسالة تأكيد برقم مرجع فاستخدمه للمتابعة.');
+  seen.push({fp:fp,ts:now0});if(seen.length>8)seen=seen.slice(-8);
+  window.__seenNext=seen;
+ }catch(e){}
  busy=true;var btn=this;btn.disabled=true;btn.textContent='جارٍ الإرسال…';
  try{await boot();var TS=firebase.firestore.FieldValue.serverTimestamp(),r=ref(),d={ref:r,type:type(),subject:s,body:b,status:'new',src:'web',createdAt:TS};
   if(!$('an').checked){var n=$('n').value.trim(),c=$('c').value.trim();if(n)d.name=n;if(c)d.contact=c}
   var bt=db.batch();bt.set(db.collection('public_inbox').doc(),d);bt.set(db.collection('public_status').doc(r),{status:'new',updatedAt:TS});await bt.commit();
-  try{localStorage.setItem(LK,String(Date.now()));localStorage.setItem(LK+'_fp',JSON.stringify({fp:fp,ts:Date.now()}))}catch(e){}
+  try{localStorage.setItem(LK,String(Date.now()));localStorage.setItem(LK+'_fp',JSON.stringify({fp:fp,ts:Date.now()}));if(window.__seenNext)localStorage.setItem(LK+'_fps',JSON.stringify(window.__seenNext))}catch(e){}
   $('rf').textContent=r;show('done')
  }catch(e){err(e&&e.code==='permission-denied'?'تعذر الإرسال حاليًا، حاول لاحقًا أو تواصل مع القسم مباشرة.':'تعذر الاتصال. تحقق من الإنترنت وأعد المحاولة.')}
  finally{busy=false;btn.disabled=false;btn.textContent='إرسال'}});

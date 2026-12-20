@@ -250,6 +250,8 @@ $('go').addEventListener('click',async function(){
   if(d.name_ar)d.name=d.name_ar; if(d.general_spec)d.spec=d.general_spec; if(d.specific_spec)d.spec2=d.specific_spec; if(d.email)d.alt_email=d.email;
  }
  if(nidRaw){busy=true;var h='';try{h=await sha(nidRaw)}catch(e){busy=false;return err('تعذر تجهيز الرقم القومي بأمان في هذا المتصفح. حدّث المتصفح أو استخدم متصفحًا آخر.')}busy=false;delete d.nid;d.nid_h=h}
+ /* مفتاح البوابة العامة (v2): رقم القيد + آخر ٤ أرقام من الموبايل — لا الرقم القومي. يُكتب مع الإرسال حتى تُنشر البيانات بالمفتاح الجديد. */
+ if(k==='student'){try{var _r=norm(String(d.student_no||'')),_p=norm(String(d.phone||''));if(_r&&_p.length>=4){d.pub_h=await sha(_r+'|'+_p.slice(-4));d.pub_v=2}}catch(e){console.warn('public key could not be derived',e)}}
  if(k==='student'&&d.work_status==='أعمل'&&!d.workplace)return err('اكتب محل العمل.');
  if(!$('cs').checked)return err('يلزم الإقرار والموافقة للمتابعة.');
  var fp=k+'|'+String(d.name||d.name_ar||'')+'|'+String(d.nid_h||'')+'|'+String(d.phone||'');
