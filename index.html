@@ -1540,7 +1540,12 @@ const PROF_FIELDS=[
  ['languages','اللغات','text'],['bio','نبذة مختصرة','textarea']
 ];
 const PROF_CORE=['name_ar','name_en','rank','general_spec','specific_spec','phone','highest_degree_univ','highest_degree_year','bio','photo'];
-const profPct=d=>Math.round(PROF_CORE.filter(k=>String((d||{})[k]||'').trim()).length*100/PROF_CORE.length);
+/* نسبة الاكتمال الصادقة: كل حقول الملف الثمانية عشر، لا عشرة منها. الصورة اختيارية ولا تدخل في النسبة. */
+const PROF_ALL=PROF_FIELDS.map(f=>f[0]);
+const profMissing=d=>PROF_ALL.filter(k=>!String((d||{})[k]||'').trim());
+const profDone=d=>PROF_ALL.length-profMissing(d).length;
+const profPct=d=>Math.round(profDone(d)*100/PROF_ALL.length);
+const profTxt=d=>profDone(d)+' من '+PROF_ALL.length;
 const PCOL=()=>db().collection('irshad_profiles');
 function resizeImg(file,max){
   max=max||256;
@@ -1601,13 +1606,15 @@ async function tProfile(body){
   body.innerHTML=
     (readErr?'<div class="pf-read">تعذر تحميل بياناتك الحالية: '+esc(readErr)+' — يمكنك الكتابة، وسيُعاد الحفظ عند إصلاح الاتصال.</div>':'')+
     '<div class="pf-top">'+
-      '<div class="pf-hrow"><div class="pf-bar"><i id="pBar" style="width:0%"></i></div><b id="pPct">0%</b><span id="pState" class="pf-st dt">…</span></div>'+
+      '<div class="pf-hrow"><div class="pf-bar"><i id="pBar" style="width:0%"></i></div><b id="pPct">0%</b><span id="pCnt" class="pf-cnt">0 من 18</span><span id="pState" class="pf-st dt">…</span></div>'+
       '<div class="pf-miss" id="pMiss"></div>'+
       '<div class="pf-chips" id="pChips">'+PROF_STEPS.map((st,i)=>'<button type="button" data-c="'+i+'">'+esc(st[1])+' <span class="pf-cn">0/'+st[3].length+'</span></button>').join('')+'</div>'+
     '</div>'+
     '<div id="pDraft"></div>'+
     panes+
     '<div class="pf-foot"><button class="bt" id="pPrev" type="button">السابق</button><span class="pf-pos" id="pPos"></span><button class="bt pr" id="pNext" type="button">التالي</button><button class="bt pr" id="pDone" type="button" hidden>تم</button></div>'+
+    '<div id="pGap" class="pf-gap"></div>'+
+    '<div class="pf-dept"><b>ما لا يُحسب على ملفك</b>الإنتاج العلمي، والمؤتمرات والأنشطة، والمقررات والأعباء، وأعمال اللجان — تُجمع تلقائيًا من وحدات القسم وتظهر في ملفك، ولا تدخل في نسبة اكتمالك.</div>'+
     '<p class="mu" style="margin-top:10px">الحفظ تلقائي: كل خانة تُحفظ بعد لحظات من كتابتها، ويمكنك الخروج في أي وقت والعودة لتجد ما كتبته. بياناتك يراها <b>أنت ومدير النظام فقط</b>، ولا تُطلب أرقام قومية أو بيانات مالية.</p>';
   const q=s=>body.querySelector(s);
   const scrollToForm=()=>{const sc=body.closest('.sc');if(!sc)return;const r=body.getBoundingClientRect(),b=sc.getBoundingClientRect();sc.scrollTop=sc.scrollTop+(r.top-b.top);};
@@ -1627,17 +1634,20 @@ async function tProfile(body){
     if(!body.querySelector('#pBar'))return;
     const v=D();if(photo)v.photo=photo;
     const p=profPct(v);
-    q('#pBar').style.width=p+'%';q('#pPct').textContent=p+'%';
+    q('#pBar').style.width=p+'%';q('#pPct').textContent=p+'%';if(q('#pCnt'))q('#pCnt').textContent=profTxt(v);
     PROF_STEPS.forEach((st,i)=>{const c=body.querySelector('[data-c="'+i+'"]');if(!c)return;
       const n=st[3].filter(k=>String(v[k]||'').trim()).length;
       c.classList.toggle('on',i===step);c.innerHTML=esc(st[1])+' <span class="pf-cn">'+n+'/'+st[3].length+'</span>';});
     body.querySelectorAll('[data-k]').forEach(el=>{const f=el.closest('.pf-f');if(!f)return;const m=profBad(el.dataset.k,el.value);f.classList.toggle('bad',!!m);f.classList.toggle('ok',!!String(el.value||'').trim()&&!m)});
-    const miss=PROF_CORE.filter(k=>k!=='photo'&&!String(v[k]||'').trim());if(!photo)miss.push('photo');
+    const miss=PROF_ALL.filter(k=>!String(v[k]||'').trim());
     const mk=miss.join('|');
     if(mk!==missShown){missShown=mk;
       const sh=miss.slice(0,4),ex=miss.length-sh.length;
       q('#pMiss').innerHTML=miss.length?'<span>ناقص '+miss.length+':</span>'+sh.map(k=>'<button type="button" class="pf-ms" data-go="'+profStepOf(k)+'">'+esc(profLabel(k))+'</button>').join('')+(ex?'<button type="button" class="pf-ms" data-go="'+profStepOf(miss[4])+'">+'+ex+' أخرى</button>':''):'<span class="gn">ملفك مكتمل ✓</span>';
       body.querySelectorAll('.pf-ms').forEach(b=>b.onclick=()=>go(+b.dataset.go));}
+    const gp=q('#pGap');
+    if(gp){gp.innerHTML=miss.length?('<b>ناقص عندك — '+miss.length+' من '+PROF_ALL.length+'</b><div class="pf-gap-l">'+miss.map(k=>'<button type="button" class="pf-ms" data-g="'+profStepOf(k)+'">'+esc(profLabel(k))+'<i>'+esc(PROF_STEPS[profStepOf(k)][1])+'</i></button>').join('')+'</div>'):'<b class="gn">ملفك مكتمل ✓ — 18 من 18</b>';
+      gp.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>go(+b.dataset.g));}
     if(photo!==phShown){q('#pPh').innerHTML=photo?'<img src="'+photo+'" alt="">':'لا صورة';phShown=photo;}
   };
   const go=i=>{
@@ -1754,16 +1764,77 @@ async function tProfile(body){
     }
   }catch(e){}
 }
+/* ---------- تحويل بيانات القسم/الاستكمال إلى ملفات شخصية (ملء الفراغ فقط) ---------- */
+const PROF_SEED_MAP=[
+ ['name_ar',d=>d.name_ar||d.name],['name_en',d=>d.name_en],['rank',d=>d.rank],['position',d=>d.position],
+ ['general_spec',d=>d.general_spec||d.spec||d.specialty],['specific_spec',d=>d.specific_spec||d.spec2||d.specialty_detail],
+ ['phone',d=>d.phone],['whatsapp',d=>d.whatsapp],['alt_email',d=>d.alt_email||d.email],
+ ['appointment_date',d=>d.appointment_date],['highest_degree_univ',d=>d.highest_degree_univ],['highest_degree_year',d=>d.highest_degree_year]
+];
+async function planProfileSeed(){
+  const fac=(await modRecords('faculty')).filter(f=>!f.archived&&(f.data||{}).user_uid);
+  const ps=await PCOL().get();const pm={};ps.docs.forEach(d=>pm[d.id]=d.data()||{});
+  const plan=[];
+  for(const f of fac){
+    const d=f.data||{},uid0=d.user_uid,cur=pm[uid0]||{},add={};
+    PROF_SEED_MAP.forEach(([k,get])=>{const v=String(get(d)||'').trim();if(v&&!String(cur[k]||'').trim())add[k]=v});
+    plan.push({uid:uid0,rec:f,add:add,mode:!pm[uid0]?'create':(Object.keys(add).length?'update':'skip')});
+  }
+  return plan;
+}
+async function applyProfileSeed(plan){
+  let n=0;
+  for(const p of plan){
+    if(p.mode==='skip')continue;
+    await PCOL().doc(p.uid).set(Object.assign({},p.add,{uid:p.uid,email:(p.rec.data||{}).email||'',updatedAt:ts()}),{merge:true});
+    try{await db().collection('irshad_records').doc(p.rec.id).update({'data.profile_seeded_at':now(),'data.profile_seeded_keys':Object.keys(p.add)})}catch(e){}
+    n++;
+  }
+  return n;
+}
 async function tMembers(body){
   const [us,ps]=await Promise.all([db().collection('irshad_users').get(),PCOL().get()]);
   const pm={};ps.docs.forEach(x=>pm[x.id]=x.data());
   const rows=us.docs.map(x=>{const u=x.data(),p=pm[x.id]||{};return {u,p,id:x.id,name:p.name_ar||u.name||'',pct:profPct(p)}}).sort((a,b)=>a.pct-b.pct);
   const avg=rows.length?Math.round(rows.reduce((a,r)=>a+r.pct,0)/rows.length):0;
   body.innerHTML=`<div class="cards"><div class="cd"><b>${rows.length}</b>الحسابات</div><div class="cd"><b class="gn">${rows.filter(r=>r.pct===100).length}</b>ملفات مكتملة</div><div class="cd"><b class="rd">${rows.filter(r=>r.pct<50).length}</b>أقل من 50%</div><div class="cd"><b>${avg}%</b>متوسط الاكتمال</div></div>
-<input id="mQ" placeholder="بحث بالاسم أو التخصص" style="width:100%;margin:6px 0"> <button class="bt" id="mX">تصدير Excel</button><div id="mT"></div><div id="mL"></div>`;
+<input id="mQ" placeholder="بحث بالاسم أو التخصص" style="width:100%;margin:6px 0"> <button class="bt" id="mX">تصدير Excel</button> <button class="bt pr" id="mSeed">تحويل بيانات القسم إلى ملفات شخصية</button><div id="mSeedM" class="mu"></div><div id="mT"></div><div id="mL"></div>`;
+  const intakeLink=()=>{try{return location.origin+location.pathname.replace(/[^\/]*$/,'')+'intake.html'}catch(e){return 'intake.html'}};
+  const fmtTs=v=>{try{if(!v)return '—';const d=v.toDate?v.toDate():(v.seconds?v.seconds*1000:new Date(v));if(isNaN(d.getTime()))return '—';return d.toLocaleDateString('ar-EG',{day:'numeric',month:'short',year:'numeric'})}catch(e){return '—'}};
+  const copyTxt=async t=>{try{await navigator.clipboard.writeText(t);showToast('تم نسخ التذكير — الصقه في واتساب أو البريد.');return}catch(e){}
+    try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:-1000px';document.body.append(a);a.select();document.execCommand('copy');a.remove();showToast('تم نسخ التذكير.')}catch(e2){alert(t)}};
+  const reminder=r=>{const miss=profMissing(r.p);
+    return 'عزيزي '+r.name+'،\nملفك الشخصي في منصة «إرشاد» مكتمل '+profTxt(r.p)+' ('+r.pct+'%).\n'+
+      (miss.length?'الناقص: '+miss.map(profLabel).join('، ')+'.\n':'')+
+      'أكمل من هنا: '+intakeLink()+'\nوإن كان حسابك موجودًا: أدوات القسم ← ملفي الشخصي.'};
   const draw=()=>{const q=arN(body.querySelector('#mQ').value);
-    body.querySelector('#mT').innerHTML='<table><tr><th>الاسم</th><th>الدور</th><th>الدرجة</th><th>التخصص</th><th>الهاتف</th><th>الاكتمال</th></tr>'+rows.filter(r=>!q||arN([r.name,r.p.general_spec,r.p.specific_spec,r.u.email].join(' ')).includes(q)).map(r=>`<tr><td>${esc(r.name)}<div class="mu">${esc(r.u.email||'')}${r.u.status!=='approved'?' — '+esc(r.u.status):''}</div></td><td>${esc(ROLES[r.u.role]||r.u.role||'')}</td><td>${esc(r.p.rank||'')}</td><td>${esc(r.p.general_spec||'')}</td><td>${esc(r.p.phone||'')}</td><td class="${r.pct<50?'rd':r.pct===100?'gn':''}">${r.pct}%</td></tr>`).join('')+'</table>'};
+    const list=rows.filter(r=>!q||arN([r.name,r.p.general_spec,r.p.specific_spec,r.u.email].join(' ')).includes(q));
+    body.querySelector('#mT').innerHTML='<table><tr><th>الاسم</th><th>الدور</th><th>الاكتمال</th><th>الناقص</th><th>آخر تحديث</th><th></th></tr>'+
+      list.map(r=>{const miss=profMissing(r.p);
+        return '<tr><td>'+esc(r.name)+'<div class="mu">'+esc(r.u.email||'')+(r.u.status!=='approved'?' — '+esc(r.u.status):'')+'</div></td>'+
+        '<td>'+esc(ROLES[r.u.role]||r.u.role||'')+'</td>'+
+        '<td class="'+(r.pct<50?'rd':r.pct===100?'gn':'')+'"><b>'+r.pct+'%</b><div class="mu">'+profTxt(r.p)+'</div></td>'+
+        '<td class="mu">'+(miss.length?esc(miss.slice(0,3).map(profLabel).join('، '))+(miss.length>3?' +'+(miss.length-3):''):'—')+'</td>'+
+        '<td class="mu">'+esc(fmtTs(r.p.updatedAt))+'</td>'+
+        '<td><button class="bt" data-rem="'+rows.indexOf(r)+'">نسخ تذكير</button></td></tr>'}).join('')+'</table>';
+    body.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>copyTxt(reminder(rows[+b.dataset.rem])));
+  };
   body.querySelector('#mQ').oninput=draw;draw();
+  body.querySelector('#mSeed').onclick=async()=>{
+    const msg=body.querySelector('#mSeedM');msg.textContent='جارٍ حساب ما سيُكتب…';
+    try{
+      const plan=await planProfileSeed();
+      const c={create:plan.filter(p=>p.mode==='create').length,update:plan.filter(p=>p.mode==='update').length,skip:plan.filter(p=>p.mode==='skip').length};
+      if(!plan.length){msg.textContent='لا يوجد أعضاء مرتبطون بحسابات (user_uid) في سجلات القسم.';return}
+      if(!c.create&&!c.update){msg.textContent='لا جديد: '+c.skip+' ملفًا مكتملًا من بيانات القسم، ولم يُكتب شيء.';return}
+      const detail=plan.filter(p=>p.mode!=='skip').slice(0,8).map(p=>(p.rec.title||p.uid)+': '+Object.keys(p.add).length+' حقلًا').join('\n');
+      if(!confirm('سيُنشأ '+c.create+' ملفًا جديدًا، ويُحدَّث '+c.update+' ملفًا بملء الخانات الفارغة فقط، ويبقى '+c.skip+' بلا تغيير.\nلن يُستبدل أي حقل كتبه العضو بنفسه، ولن يُحذف شيء.\n\n'+detail+'\n\nتنفيذ؟')){msg.textContent='أُلغي — لم يُكتب شيء.';return}
+      msg.textContent='جارٍ التحويل…';
+      const n=await applyProfileSeed(plan);
+      msg.className='gn';msg.textContent='تم: '+n+' ملفًا (جديد '+c.create+'، محدَّث '+c.update+')، وبلا تغيير '+c.skip+'.';
+      setTimeout(()=>tMembers(body),900);
+    }catch(e){msg.className='rd';msg.textContent='تعذر التحويل: '+friendly(e)}
+  };
   linkSection(body.querySelector('#mL'),us,pm,()=>tMembers(body)).catch(e=>{body.querySelector('#mL').innerHTML='<div class="rd">'+esc(friendly(e))+'</div>'});
   body.querySelector('#mX').onclick=async()=>{
     try{
@@ -4633,9 +4704,11 @@ async function openIntake(){if(!need())return;const k=K(),{root,main}=ovl('📋 
   if(x.kind==='student'){RS=await modList('research');const t=await pickTarget(RS,d.name,key,'الباحثين');if(!t)return;const f={nid:ni.raw,phone:d.phone,whatsapp:d.whatsapp,email:d.email,address:d.address,work_status:d.work_status,workplace:d.workplace,student_no:d.student_no};
    if(t.rec){const r=t.rec,fr=await k.api('/record/'+r.id).catch(()=>r),nd=JSON.parse(JSON.stringify(fr.data||{}));Object.keys(f).forEach(q=>{if(f[q])nd[q]=f[q]});if(!nd.degree&&d.degree)nd.degree=d.degree;nd.notes=((nd.notes||'')+' استُكملت البيانات من نموذج الاستكمال.').trim();const o2=await k.api('/record/'+r.id,'PUT',{title:fr.title||r.title,data:nd,version:fr.version,parent_id:fr.parent_id||null});if(o2&&o2.id)Object.assign(r,o2)}
    else{const nd={kind:'r',name:d.name,researcher:d.name,degree:d.degree||'ماجستير',dept:k.cfg.dept.name,spec:'',spec2:'',reg:'',registration:'',year:'',enrol:'مقيد',title_ar:'',title_en:'',topic:'',title_date:'',plan_date:'',abstract:'',keywords:'',reg_end:'',extension_due:'',defense_date:'',sup:[],judges:[],timeline:[],title_history:[],sup_history:[],notes:'أُضيف من نموذج استكمال البيانات — يلزم استكمال التسجيل والإشراف.',src_kind:'intake'};Object.keys(f).forEach(q=>{nd[q]=f[q]||''});const o=await k.api('/records/research','POST',{title:d.name,status:'مسودة',data:nd});if(RS)RS.unshift(o)}}
-  else{FC=await modList('faculty');const t=await pickTarget(FC,d.name,key,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:ni.raw,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
+  else{FC=await modList('faculty');const t=await pickTarget(FC,d.name,key,'أعضاء هيئة التدريس');if(!t)return;const nd0={name:d.name,name_en:d.name_en,nid:ni.raw,address:d.address,phone:d.phone,whatsapp:d.whatsapp,email:d.email,specialty:d.spec,specialty_detail:d.spec2,spec:d.spec,spec2:d.spec2,rank:d.rank,appointment_date:d.appointment_date,position:d.position,highest_degree_univ:d.highest_degree_univ,highest_degree_year:d.highest_degree_year,alt_email:d.alt_email,office:d.office,orcid:d.orcid,scholar:d.scholar,researchgate:d.researchgate,languages:d.languages,bio:d.bio,ma_title_ar:d.ma_title_ar,ma_title_en:d.ma_title_en,ma_place:d.ma_place,ma_year:d.ma_year,phd_title_ar:d.phd_title_ar,phd_title_en:d.phd_title_en,phd_place:d.phd_place,phd_year:d.phd_year,role:x.kind==='assistant'?'هيئة معاونة':'هيئة تدريس'};
    if(t.rec){const r=t.rec,fr=await k.api('/record/'+r.id).catch(()=>r),nd=JSON.parse(JSON.stringify(fr.data||{}));Object.keys(nd0).forEach(q=>{if(nd0[q])nd[q]=nd0[q]});const o2=await k.api('/record/'+r.id,'PUT',{title:fr.title||r.title,data:nd,version:fr.version,parent_id:fr.parent_id||null});if(o2&&o2.id)Object.assign(r,o2)}
-   else{Object.keys(nd0).forEach(q=>{if(nd0[q]===undefined)delete nd0[q]});const pre=RANKP[d.rank]||'';const o=await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0});if(FC)FC.unshift(o)}}
+   else{Object.keys(nd0).forEach(q=>{if(nd0[q]===undefined)delete nd0[q]});const pre=RANKP[d.rank]||'';const o=await k.api('/records/faculty','POST',{title:(pre?pre+'/ ':'')+d.name,status:'مسودة',data:nd0});if(FC)FC.unshift(o)}
+   /* ما يرسله العضو من النموذج الخارجي يرفع نسبة ملفه أيضًا، لا سجل القسم وحده. */
+   try{const u0=(t.rec&&((t.rec.data||{}).user_uid))||nd0.user_uid;if(u0){const pr={uid:u0,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),name_ar:d.name||'',name_en:d.name_en||'',rank:d.rank||'',position:d.position||'',general_spec:d.spec||d.general_spec||'',specific_spec:d.spec2||d.specific_spec||'',highest_degree_univ:d.highest_degree_univ||'',highest_degree_year:d.highest_degree_year||'',appointment_date:d.appointment_date||'',phone:d.phone||'',whatsapp:d.whatsapp||'',alt_email:d.alt_email||'',office:d.office||'',orcid:d.orcid||'',scholar:d.scholar||'',researchgate:d.researchgate||'',languages:d.languages||'',bio:d.bio||''};Object.keys(pr).forEach(x=>{if(pr[x]===''||pr[x]==null)delete pr[x]});await k.idb().collection('irshad_profiles').doc(u0).set(pr,{merge:true})}}catch(e){console.warn('profile merge skipped',e)}}
   await col().doc(x.id).update({status:'done',doneAt:new Date().toISOString()});x.status='done';drop(x.id,true);putInto('done',x);draw();alert('تم الدمج في الملف.'+hint)
  }catch(e){alert('تعذر الدمج: '+((e&&e.code==='permission-denied')?'لا توجد صلاحية على هذه الوحدة.':((e&&e.message)||e)))}}
  load(F.s)}
@@ -5995,6 +6068,15 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
 #irshadTools .pf-draft{background:#fff8e8;border:1px solid #f0d9a6;border-radius:10px;padding:8px 10px;font-size:12px;color:#7a5a12;margin:0 0 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #irshadTools .pf-draft .bt{padding:5px 10px;min-height:0;font-size:12px}
 #irshadTools .pf-read{background:#fdeceb;border:1px solid #f3c3bf;color:#a22d26;border-radius:10px;padding:8px 10px;font-size:12px;margin:0 0 10px;line-height:1.7}
+#irshadTools .pf-cnt{font-size:11.5px;font-weight:800;color:#5b6b82;background:#f2f5fa;border:1px solid #dfe5ee;border-radius:999px;padding:3px 9px;white-space:nowrap}
+#irshadTools .pf-gap{background:#fffaf0;border:1px solid #f0d9a6;border-radius:12px;padding:10px 12px;margin-top:12px;font-size:12.5px;color:#7a5a12}
+#irshadTools .pf-gap b{display:block;margin-bottom:6px;color:#8a6212}
+#irshadTools .pf-gap.ok{background:#eefaf2;border-color:#b7e3c9;color:#1a7f4b}#irshadTools .pf-gap.ok b{color:#1a7f4b}
+#irshadTools .pf-gap-l{display:flex;flex-wrap:wrap;gap:6px}
+#irshadTools .pf-gap-l .pf-ms{display:inline-flex;align-items:center;gap:5px;background:#fff;border-color:#e0c98a;color:#7a5a12}
+#irshadTools .pf-gap-l .pf-ms i{font-style:normal;font-size:10px;color:#a08a5a;border-inline-start:1px solid #eadfbe;padding-inline-start:5px}
+#irshadTools .pf-dept{background:#f6f8fb;border:1px solid #e2e8f2;border-radius:12px;padding:9px 12px;margin-top:12px;font-size:12px;color:#5b6b82;line-height:1.9}
+#irshadTools .pf-dept b{display:block;color:#3b4d66;margin-bottom:2px}
 @media(max-width:520px){#irshadTools .pf-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px;-webkit-overflow-scrolling:touch}#irshadTools .pf-top{margin-inline:-11px;padding-inline:11px}#irshadTools .pf-foot{gap:6px}#irshadTools .pf-pos{order:3;width:100%;text-align:center}}
 </style>
 <style id="irshad-reports-css">
@@ -6840,8 +6922,18 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       if (seen[k]) return; seen[k] = 1;
       rows.push('<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>');
     });
-    return idline + '<p class="rd-p">الخانات التالية ظهرت فارغة لأن بياناتها غير مسجّلة في المنصة. استكمالها من المكان المذكور يجعل النموذج مكتملًا في المرة القادمة:</p>' +
-      '<table class="rd-miss-t"><thead><tr><th>البيان الناقص</th><th>مكان استكماله</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
+    var mine = [], dep = [];
+    ctx.miss.forEach(function (x) { (String(x[1]).indexOf('وحدة') === 0 ? dep : mine).push(x); });
+    var seen2 = {}, rMine = [], rDep = [];
+    mine.forEach(function (x) { var k = 'm|' + x[0] + '|' + x[1]; if (seen2[k]) return; seen2[k] = 1; rMine.push('<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>'); });
+    dep.forEach(function (x) { var k = 'd|' + x[0] + '|' + x[1]; if (seen2[k]) return; seen2[k] = 1; rDep.push('<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>'); });
+    return idline +
+      (rMine.length ? '<p class="rd-p">الخانات التالية فارغة لأن صاحب الملف لم يسجّلها بعد — استكمالها من ملفه الشخصي يرفع نسبة اكتماله:</p>' +
+        '<table class="rd-miss-t"><thead><tr><th>البيان الناقص</th><th>مكان استكماله</th></tr></thead><tbody>' + rMine.join('') + '</tbody></table>'
+        : '<div class="rd-ok">لا نواقص في بيانات صاحب الملف نفسه.</div>') +
+      (rDep.length ? '<p class="rd-p" style="margin-top:8px"><b>مكمّل من وحدات القسم</b> — لا يُحسب على صاحب الملف، ويظهر تلقائيًا عند تسجيله في الوحدة المذكورة:</p>' +
+        '<table class="rd-miss-t"><thead><tr><th>البيان</th><th>الوحدة</th></tr></thead><tbody>' + rDep.join('') + '</tbody></table>'
+        : '');
   }
 
   /* ------------------------- تنسيق المستند ------------------------- */

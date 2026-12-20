@@ -35,7 +35,33 @@ input:focus,select:focus{outline:2px solid var(--ac);border-color:transparent}.g
 .hp{position:absolute;left:-9999px;opacity:0;height:0;overflow:hidden}[hidden]{display:none!important}
 footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-size:12.5px;text-align:center}
 </style>
-<style>.htl{background:linear-gradient(135deg,#102b55,#17408a);color:#fff;text-align:center;padding:10px 12px;border-top:3px solid #c5a15a}.htl b{display:block;font-size:19px;line-height:1.5}.htl span{font-size:13px;color:#f0d9a3}</style></head>
+<style>.htl{background:linear-gradient(135deg,#102b55,#17408a);color:#fff;text-align:center;padding:10px 12px;border-top:3px solid #c5a15a}.htl b{display:block;font-size:19px;line-height:1.5}.htl span{font-size:13px;color:#f0d9a3}</style><style>
+/* خطوات النموذج + النسبة */
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.steps button{flex:1 1 auto;min-width:96px;border:1px solid var(--bd);background:var(--card);color:var(--mu);border-radius:10px;padding:8px 6px;font:700 12px inherit;cursor:pointer;font-family:inherit}
+.steps button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+@media(prefers-color-scheme:dark){.steps button.on{color:#10151c}}
+.steps button b{display:block;font-size:10px;font-weight:700;opacity:.85}
+.pct{display:flex;align-items:center;gap:8px;margin:10px 0 2px}
+.pct .bar{flex:1;height:11px;background:var(--bd);border-radius:8px;overflow:hidden}
+.pct .bar i{display:block;height:100%;background:linear-gradient(90deg,#c5a15a,#e3c789);transition:width .25s}
+.pct b{font-size:15px;color:var(--ac)}
+.pct .n{font-size:11.5px;font-weight:800;color:var(--mu);background:var(--bg);border:1px solid var(--bd);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.gap{background:#fffaf0;border:1px solid #f0d9a6;border-radius:12px;padding:9px 11px;margin-top:10px;font-size:12.5px;color:#7a5a12;line-height:1.8}
+@media(prefers-color-scheme:dark){.gap{background:#2a2418;border-color:#5a4a22;color:#e8d9a8}}
+.gap b{display:block;margin-bottom:3px}
+.gap span{display:inline-block;background:#fff;border:1px solid #e0c98a;border-radius:999px;padding:1px 8px;margin:2px 3px 0 0;font-size:11.5px}
+@media(prefers-color-scheme:dark){.gap span{background:#1a212b;border-color:#5a4a22}}
+.draft{background:var(--gb);color:var(--gr);border-radius:10px;padding:8px 11px;font-size:12.5px;margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.draft button{background:transparent;border:1px solid currentColor;color:inherit;border-radius:8px;padding:2px 9px;font:700 11.5px inherit;cursor:pointer;font-family:inherit}
+.done-msg{font-size:12.5px;color:var(--mu);margin-top:6px}
+.nav{display:flex;gap:8px;margin-top:12px}.nav button{flex:1;padding:11px;border-radius:11px;border:1px solid var(--bd);background:var(--card);color:var(--ac);font:700 14px inherit;cursor:pointer;font-family:inherit}
+.nav button.pri{background:var(--ac);color:#fff;border-color:var(--ac)}
+@media(prefers-color-scheme:dark){.nav button.pri{color:#10151c}}
+.nav button[hidden]{display:none!important}
+textarea{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);min-height:90px;resize:vertical}
+</style>
+</head>
 <body>
 <header class="hero"><img src="portal-top.jpg" alt="قسم الإرشاد السياحي — كلية السياحة والفنادق، جامعة الأقصر" width="1000" height="190"><div class="htl"><b>استكمال البيانات</b><span>طلاب الدراسات العليا • أعضاء هيئة التدريس • الهيئة المعاونة</span></div></header>
 <main>
@@ -43,7 +69,12 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-
   <h2>استكمال البيانات</h2>
   <p class="note" style="margin-top:0">اختر صفتك ثم أكمل بياناتك. تُراجَع البيانات من القسم قبل اعتمادها في ملفك. الحقول المعلَّمة بـ <span style="color:var(--red)">*</span> إلزامية.</p>
   <div class="kinds" id="kinds"><label><input type="radio" name="k" value="student" checked><span>🎓 طالب دراسات عليا</span></label><label><input type="radio" name="k" value="faculty"><span>👨‍🏫 عضو هيئة تدريس</span></label><label><input type="radio" name="k" value="assistant"><span>🧑‍🏫 هيئة معاونة</span></label></div>
+  <div id="pct" class="pct" hidden><div class="bar"><i id="pb" style="width:0%"></i></div><b id="pp">0%</b><span class="n" id="pn">0 من 18</span></div>
+  <div class="steps" id="steps" hidden></div>
   <div id="flds"></div>
+  <div class="nav" id="nav" hidden><button type="button" id="prev">السابق</button><button type="button" class="pri" id="next">التالي</button></div>
+  <div id="gapbox"></div>
+  <div id="draftbox"></div>
   <div class="hp" aria-hidden="true"><label>لا تملأ<input id="hp" type="text" tabindex="-1" autocomplete="off"></label></div>
   <label class="chk"><input type="checkbox" id="cs"><span>أُقرّ بصحة البيانات وأوافق على استخدامها لأغراض القسم والكلية والجامعة فقط.</span></label>
   <div id="er" class="err" hidden></div><button class="go" id="go">إرسال البيانات</button>
@@ -55,14 +86,10 @@ footer{max-width:680px;margin:0 auto;padding:6px 14px 26px;color:var(--mu);font-
 <script src="appcheck-config.js" onerror="void 0"></script>
 <script>
 (function(){'use strict';
-var $=function(i){return document.getElementById(i)},CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c'};
-var V='10.14.1',db=null,ready=null,busy=false,LK='irshad_intake_last';
-/* ===== App Check (reCAPTCHA v3) =====
-   ضع مفتاح الموقع (site key) هنا: Firebase Console ← App Check ← reCAPTCHA v3 ← إدارة المفاتيح.
-   اتركه كما هو الآن (العنصر النائب) ولن يتعطل شيء؛ يُتجاهل المفتاح النائب تلقائيًا. */
+var $=function(i){return document.getElementById(i)},CFG={apiKey:'AIzaSyANNRCglbE6MjP-zH4emyxcnl1YBqKtong',authDomain:'irshad-luxor.firebaseapp.com',projectId:'irshad-luxor',storageBucket:'irshad-luxor.firebasestorage.app',messagingSenderId:'787928927333',appId:'1:787928927333:web:32ddec6462bd9fd1d04a8c',databaseURL:'https://irshad-luxor-default-rtdb.firebaseio.com'};
+var V='10.14.1',db=null,ready=null,busy=false,LK='irshad_intake_last',DK='irshad_intake_draft_v1';
 var APPCHECK_SITE_KEY='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
 var APPCHECK_PLACEHOLDER='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
-/* رمز تصحيح App Check — يُستخدم على localhost فقط، ولا يوضع في نسخة منشورة. اتركه فارغًا = رمز مؤقت يُطبع في الكونسول. */
 var APPCHECK_DEBUG_TOKEN='';
 function isLocalHost(){return location.hostname==='localhost'||location.hostname==='127.0.0.1'||location.hostname==='[::1]'}
 function appCheckKey(){var k=String(window.IRSHAD_APPCHECK_KEY||APPCHECK_SITE_KEY||'').trim();return (k&&k!==APPCHECK_PLACEHOLDER)?k:''}
@@ -78,15 +105,123 @@ function boot(){if(ready)return ready;ready=(async function(){if(!window.firebas
 var RANKS=['أستاذ','أستاذ مساعد','مدرس'],ARANKS=['مدرس مساعد','معيد'],DEG=['ماجستير','دكتوراه'];
 var F={student:[['name','الاسم بالعربية (رباعي)',1],['degree','الدرجة المسجل لها',1,'sel',DEG],['student_no','الرقم الجامعي (إن وُجد)'],['nid','الرقم القومي (14 رقمًا)',1,'nid'],['phone','رقم الهاتف',1,'tel'],['whatsapp','رقم الواتساب (إن اختلف)','','tel'],['email','البريد الإلكتروني','','email'],['address','العنوان الحالي',1],['work_status','هل تعمل حاليًا؟',1,'sel',['أعمل','لا أعمل']],['workplace','محل العمل (إن كنت تعمل)']],
  faculty:null,assistant:null};
-var P=[['name','الاسم بالعربية',1],['name_en','الاسم بالإنجليزية',1],['nid','الرقم القومي (14 رقمًا)',1,'nid'],['address','العنوان',1],['phone','رقم الهاتف',1,'tel'],['whatsapp','رقم الواتساب','','tel'],['email','البريد الإلكتروني',1,'email'],['spec','التخصص العام',1],['spec2','التخصص الدقيق',1],['rank','الدرجة العلمية',1,'sel','R'],['appointment_date','تاريخ التعيين','','date'],['#','الماجستير'],['ma_title_ar','عنوان رسالة الماجستير بالعربية'],['ma_title_en','عنوان رسالة الماجستير بالإنجليزية'],['ma_place','مكان الحصول على الماجستير (الجامعة / الدولة)'],['ma_year','سنة الحصول على الماجستير'],['#','الدكتوراه'],['phd_title_ar','عنوان رسالة الدكتوراه بالعربية'],['phd_title_en','عنوان رسالة الدكتوراه بالإنجليزية'],['phd_place','مكان الحصول على الدكتوراه (الجامعة / الدولة)'],['phd_year','سنة الحصول على الدكتوراه']];
+
+
+/* ===== نفس حقول الملف الشخصي في المنصة (18 حقلًا) بنفس الترتيب والخمس خطوات ===== */
+var STEPS=[
+ {t:'بيانات أساسية',f:[
+  {k:'name_ar',l:'الاسم بالعربية',req:1},
+  {k:'name_en',l:'الاسم بالإنجليزية',req:1},
+  {k:'rank',l:'الدرجة العلمية / الوظيفة',req:1,sel:'R'},
+  {k:'position',l:'المنصب في القسم'},
+  {k:'nid',l:'الرقم القومي (14 رقمًا)',req:1,type:'nid',x:1},
+  {k:'address',l:'العنوان',req:1,x:1}
+ ]},
+ {t:'اتصال',f:[
+  {k:'phone',l:'رقم الهاتف',req:1,type:'tel'},
+  {k:'whatsapp',l:'رقم الواتساب',type:'tel'},
+  {k:'email',l:'البريد الإلكتروني',req:1,type:'email'},
+  {k:'office',l:'مكان المكتب / القاعة'},
+  {k:'languages',l:'اللغات'}
+ ]},
+ {t:'مؤهلات',f:[
+  {k:'general_spec',l:'التخصص العام',req:1},
+  {k:'specific_spec',l:'التخصص الدقيق'},
+  {k:'highest_degree_univ',l:'جهة أعلى مؤهل علمي'},
+  {k:'highest_degree_year',l:'سنة الحصول عليه'},
+  {k:'appointment_date',l:'تاريخ التعيين',type:'date'}
+ ]},
+ {t:'روابط بحثية',f:[
+  {k:'orcid',l:'ORCID'},
+  {k:'scholar',l:'Google Scholar (رابط)',type:'url'},
+  {k:'researchgate',l:'ResearchGate (رابط)',type:'url'}
+ ]},
+ {t:'نبذة',f:[
+  {k:'bio',l:'نبذة مختصرة',type:'area'}
+ ]},
+ {t:'عناوين الرسائل',f:[
+  {k:'ma_title_ar',l:'الماجستير — عنوان الرسالة بالعربية',x:1},
+  {k:'ma_title_en',l:'الماجستير — عنوان الرسالة بالإنجليزية',x:1,type:'en'},
+  {k:'ma_place',l:'الماجستير — جهة الحصول (الجامعة / الدولة)',x:1},
+  {k:'ma_year',l:'الماجستير — سنة الحصول',x:1},
+  {k:'phd_title_ar',l:'الدكتوراه — عنوان الرسالة بالعربية',x:1},
+  {k:'phd_title_en',l:'الدكتوراه — عنوان الرسالة بالإنجليزية',x:1,type:'en'},
+  {k:'phd_place',l:'الدكتوراه — جهة الحصول (الجامعة / الدولة)',x:1},
+  {k:'phd_year',l:'الدكتوراه — سنة الحصول',x:1}
+ ]}
+];
+var STEP=0,VALS={};
+var PROF=[];STEPS.forEach(function(s){s.f.forEach(function(f){if(!f.x)PROF.push(f.k)})});
+var TOT=PROF.length;
 function kind(){return document.querySelector('input[name=k]:checked').value}
-function fields(){var k=kind(),L=k==='student'?F.student:P,h='';
+function selOpts(f,k){return f.sel==='R'?(k==='assistant'?ARANKS:RANKS):f.sel}
+function fld(f,k){
+ var id='f_'+f.k,t=f.type,lab='<label class="f" for="'+id+'">'+f.l+(f.req?' <i>*</i>':'')+'</label>';
+ if(f.sel)return lab+'<select id="'+id+'"><option value="">— اختر —</option>'+selOpts(f,k).map(function(x){return '<option'+(VALS[f.k]===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>';
+ if(t==='area')return lab+'<textarea id="'+id+'" maxlength="1500" placeholder="تعريف مختصر: التخصص، الاهتمامات البحثية، وأي شيء يحب أن يُعرف عنك">'+esc(VALS[f.k]||'')+'</textarea>';
+ var ty=t==='nid'?'tel':(t==='en'?'text':(t||'text'));
+ var ltr=(t==='tel'||t==='email'||t==='nid'||t==='date'||t==='url'||t==='en');
+ return lab+'<input id="'+id+'" type="'+ty+'" '+(t==='nid'?'inputmode="numeric" maxlength="14" ':(t==='area'?'':'maxlength="300" '))+'autocomplete="off" dir="'+(ltr?'ltr':'rtl')+'" '+(ltr?'style="text-align:right" ':'')+'value="'+esc(VALS[f.k]||'')+'">';
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function render(){
+ var k=kind();
+ if(k==='student'){renderStudent();return}
+ $('pct').hidden=false;$('steps').hidden=false;$('nav').hidden=false;
+ $('steps').innerHTML=STEPS.map(function(s,i){var cnt=s.f.filter(function(f){return !f.x});if(!cnt.length)cnt=s.f;
+  var n=cnt.filter(function(f){return String(VALS[f.k]||'').trim()}).length;
+  return '<button type="button" data-s="'+i+'" class="'+(i===STEP?'on':'')+'">'+s.t+'<b>'+n+' من '+cnt.length+'</b></button>'}).join('');
+ var cur=STEPS[STEP],h='';
+ cur.f.forEach(function(f){h+=fld(f,k)});
+ $('flds').innerHTML=h;
+ $('prev').hidden=STEP===0;$('next').hidden=STEP===STEPS.length-1;
+ $('go').textContent=STEP===STEPS.length-1?'إرسال البيانات':'إرسال البيانات';
+ $('steps').querySelectorAll('[data-s]').forEach(function(b){b.onclick=function(){STEP=+b.dataset.s;render();window.scrollTo(0,0)}});
+ $('prev').onclick=function(){if(STEP>0){STEP--;render();window.scrollTo(0,0)}};
+ $('next').onclick=function(){if(STEP<STEPS.length-1){STEP++;render();window.scrollTo(0,0)}};
+ $('flds').querySelectorAll('input,select,textarea').forEach(function(el){
+  var key=el.id.slice(2);
+  var ev=el.tagName==='SELECT'?'change':'input';
+  el.addEventListener(ev,function(){VALS[key]=el.value;paint();saveDraft()});
+  el.addEventListener('blur',function(){VALS[key]=el.value;paint();saveDraft()});
+ });
+ paint();
+}
+function renderStudent(){
+ $('pct').hidden=true;$('steps').hidden=true;$('nav').hidden=true;$('gapbox').innerHTML='';
+ var L=F.student,h='';
  L.forEach(function(f){if(f[0]==='#'){h+='<div class="sec">'+f[1]+'</div>';return}
   var id='f_'+f[0],t=f[3],lab='<label class="f" for="'+id+'">'+f[1]+(f[2]?' <i>*</i>':'')+'</label>';
-  if(t==='sel'){var o=f[4]==='R'?(k==='assistant'?ARANKS:RANKS):f[4];h+=lab+'<select id="'+id+'"><option value="">— اختر —</option>'+o.map(function(x){return '<option>'+x+'</option>'}).join('')+'</select>'}
-  else h+=lab+'<input id="'+id+'" type="'+(t==='nid'?'tel':t||'text')+'" '+(t==='nid'?'inputmode="numeric" maxlength="14" ':'')+'maxlength="300" autocomplete="off" dir="'+(t==='tel'||t==='email'||t==='nid'||t==='date'?'ltr':'rtl')+'" '+(t==='tel'||t==='email'||t==='nid'?'style="text-align:right"':'')+'>'});
- $('flds').innerHTML=h;$('er').hidden=true}
-$('kinds').addEventListener('change',fields);fields();
+  if(t==='sel'){var o=f[4]==='R'?DEG:f[4];h+=lab+'<select id="'+id+'"><option value="">— اختر —</option>'+o.map(function(x){return '<option'+(VALS[f[0]]===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'}
+  else h+=lab+'<input id="'+id+'" type="'+(t==='nid'?'tel':t||'text')+'" '+(t==='nid'?'inputmode="numeric" maxlength="14" ':'')+'maxlength="300" autocomplete="off" dir="'+(t==='tel'||t==='email'||t==='nid'||t==='date'?'ltr':'rtl')+'" '+(t==='tel'||t==='email'||t==='nid'?'style="text-align:right" ':'')+'value="'+esc(VALS[f[0]]||'')+'">'});
+ $('flds').innerHTML=h;$('er').hidden=true;
+ $('flds').querySelectorAll('input,select,textarea').forEach(function(el){var key=el.id.slice(2);var ev=el.tagName==='SELECT'?'change':'input';el.addEventListener(ev,function(){VALS[key]=el.value;saveDraft()});el.addEventListener('blur',function(){VALS[key]=el.value;saveDraft()})});
+}
+function paint(){
+ var d=PROF.filter(function(k){return String(VALS[k]||'').trim()}).length;
+ var p=Math.round(d*100/TOT);
+ $('pb').style.width=p+'%';$('pp').textContent=p+'%';$('pn').textContent=d+' من '+TOT;
+ var chips=$('steps').querySelectorAll('[data-s]');
+ if(chips.length===STEPS.length)STEPS.forEach(function(st,i){var c=st.f.filter(function(f){return !f.x});if(!c.length)c=st.f;
+  var n=c.filter(function(f){return String(VALS[f.k]||'').trim()}).length;var b=chips[i].querySelector('b');if(b)b.textContent=n+' من '+c.length});
+ var miss=PROF.filter(function(k){return !String(VALS[k]||'').trim()});
+ $('gapbox').innerHTML=miss.length?'<div class="gap"><b>ناقص عندك — '+miss.length+' من '+TOT+'</b>'+miss.map(function(k){return '<span>'+labelOf(k)+'</span>'}).join('')+'</div>':'<div class="gap" style="background:var(--gb);border-color:var(--gb);color:var(--gr)"><b>ملفك مكتمل ✓ — '+TOT+' من '+TOT+'</b></div>';
+}
+function labelOf(k){for(var i=0;i<STEPS.length;i++)for(var j=0;j<STEPS[i].f.length;j++)if(STEPS[i].f[j].k===k)return STEPS[i].f[j].l;return k}
+/* ===== مسودة محلية: يقفل الصفحة ويرجع يكمل ===== */
+function saveDraft(){try{localStorage.setItem(DK,JSON.stringify({kind:kind(),step:STEP,v:VALS,at:new Date().toISOString()}))}catch(e){}}
+function clearDraft(){try{localStorage.removeItem(DK)}catch(e){}}
+function restoreDraft(){
+ var d=null;try{d=JSON.parse(localStorage.getItem(DK)||'null')}catch(e){}
+ if(!d||!d.v||!Object.keys(d.v).length)return;
+ var k=document.querySelector('input[name=k][value="'+d.kind+'"]');if(k)k.checked=true;
+ VALS=d.v;STEP=Math.min(d.step||0,STEPS.length-1);
+ render();
+ var when='';try{when=new Date(d.at).toLocaleString('ar-EG',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}catch(e){}
+ $('draftbox').innerHTML='<div class="draft">استعدنا ما كتبته في زيارتك السابقة'+(when?' (آخر تعديل '+esc(when)+')':'')+' — كمّل من حيث توقفت.<button type="button" id="dclear">بدء نموذج فارغ</button></div>';
+ $('dclear').onclick=function(){clearDraft();VALS={};STEP=0;$('draftbox').innerHTML='';render()};
+}
+/* ===== الإرسال ===== */
 function norm(s){return String(s||'').replace(/[٠-٩]/g,function(c){return '٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[^0-9]/g,'')}
 /* بصمة الرقم القومي — نفس دالة student.html بالحرف (نفس البادئة) حتى يُطابق صف الاستكمال سجل الطالب في البوابة.
    لا تغيّر البادئة 'irshad-luxor-v1:' وإلا انقطعت المطابقة. */
@@ -94,28 +229,42 @@ async function sha(id){var b=await crypto.subtle.digest('SHA-256',new TextEncode
 function err(m){var e=$('er');e.textContent=m;e.hidden=!m;if(m)e.scrollIntoView({block:'center'})}
 function ref(){var a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',s='',r=new Uint32Array(8);(window.crypto||{getRandomValues:function(x){for(var i=0;i<x.length;i++)x[i]=Math.random()*4e9}}).getRandomValues(r);for(var i=0;i<8;i++)s+=a[r[i]%a.length];return 'I-'+s}
 $('go').addEventListener('click',async function(){
- if(busy)return;err('');var k=kind(),L=k==='student'?F.student:P,d={},nidRaw='';
+ if(busy)return;err('');var k=kind();
  if($('hp').value){$('fm').hidden=true;$('done').hidden=false;$('rf').textContent=ref();return}
- for(var i=0;i<L.length;i++){var f=L[i];if(f[0]==='#')continue;var v=$('f_'+f[0]).value.trim();if(f[3]==='nid'||f[3]==='tel')v=norm(v);
-  if(f[2]&&!v)return err('أكمل الحقل: '+f[1]);
+ var L=k==='student'?F.student:(function(){var a=[];STEPS.forEach(function(s){s.f.forEach(function(f){a.push([f.k,f.l,f.req,f.type==='nid'?'nid':(f.type||(f.sel?'sel':'')),f.sel?selOpts(f,k):undefined])})});return a})();
+ /* كل خطوة تعرض حقولها فقط: نجمّع قيم الشاشة الحالية في VALS ثم نرسل من VALS كله. */
+ var _els=$('flds').querySelectorAll('input,select,textarea');
+ for(var _i=0;_i<_els.length;_i++){VALS[_els[_i].id.slice(2)]=_els[_i].value}
+ var d={},nidRaw='';
+ for(var i=0;i<L.length;i++){var f=L[i];if(f[0]==='#')continue;
+  var v=String(VALS[f[0]]||'').trim();
+  if(f[3]==='nid'||f[3]==='tel')v=norm(v);
+  if(f[2]&&!v){err('أكمل الحقل: '+f[1]);if(k!=='student'){var st=stepOf(f[0]);if(st!==STEP){STEP=st;render()}}return}
   if(f[0]==='nid'){if(v.length!==14)return err('الرقم القومي يجب أن يكون 14 رقمًا.');nidRaw=v}
   if(f[3]==='tel'&&v&&(v.length<10||v.length>15))return err('تحقق من رقم الهاتف.');
   if(f[3]==='email'&&v&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return err('تحقق من البريد الإلكتروني.');
+  if((f[0]==='scholar'||f[0]==='researchgate')&&v&&!/^https?:\/\//i.test(v))return err('الرابط يجب أن يبدأ بـ http:// أو https:// — '+f[1]);
   if(v)d[f[0]]=v}
- /* لا يُرسل الرقم القومي ولا أي جزء منه: بصمة SHA-256 فقط (لا تُحفظ آخر ٤ أرقام). */
+ if(k!=='student'){
+  /* توافق مع دمج البيانات في المنصة: نفس المفاتيح القديمة + مفاتيح الملف الشخصي */
+  if(d.name_ar)d.name=d.name_ar; if(d.general_spec)d.spec=d.general_spec; if(d.specific_spec)d.spec2=d.specific_spec; if(d.email)d.alt_email=d.email;
+ }
  if(nidRaw){busy=true;var h='';try{h=await sha(nidRaw)}catch(e){busy=false;return err('تعذر تجهيز الرقم القومي بأمان في هذا المتصفح. حدّث المتصفح أو استخدم متصفحًا آخر.')}busy=false;delete d.nid;d.nid_h=h}
  if(k==='student'&&d.work_status==='أعمل'&&!d.workplace)return err('اكتب محل العمل.');
  if(!$('cs').checked)return err('يلزم الإقرار والموافقة للمتابعة.');
- /* حماية من الإرسال المكرر أو المزدوج: نفس البيانات خلال ١٠ دقائق لا تُرسل مرتين. */
- var fp=k+'|'+String(d.name||'')+'|'+String(d.nid_h||'')+'|'+String(d.phone||'');
+ var fp=k+'|'+String(d.name||d.name_ar||'')+'|'+String(d.nid_h||'')+'|'+String(d.phone||'');
  try{if(Date.now()-(+localStorage.getItem(LK)||0)<30000)return err('انتظر قليلًا قبل إرسال نموذج آخر.');
   var dup=JSON.parse(localStorage.getItem(LK+'_fp')||'null');
   if(dup&&dup.fp===fp&&Date.now()-(+dup.ts||0)<600000)return err('سبق إرسال نفس البيانات من هذا الجهاز. إن أردت تصحيح بياناتك فتواصل مع إدارة القسم بدل الإرسال مرة أخرى.')}catch(e){}
  busy=true;var b=this;b.disabled=true;b.textContent='جارٍ الإرسال…';
  try{await boot();var r=ref();await db.collection('public_intake').add({ref:r,kind:k,d:d,status:'new',src:'web',createdAt:firebase.firestore.FieldValue.serverTimestamp()});
-  try{localStorage.setItem(LK,String(Date.now()));localStorage.setItem(LK+'_fp',JSON.stringify({fp:fp,ts:Date.now()}))}catch(e){}$('rf').textContent=r;$('fm').hidden=true;$('done').hidden=false;window.scrollTo(0,0)
+  try{localStorage.setItem(LK,String(Date.now()));localStorage.setItem(LK+'_fp',JSON.stringify({fp:fp,ts:Date.now()}))}catch(e){}clearDraft();
+  $('rf').textContent=r;$('fm').hidden=true;$('done').hidden=false;window.scrollTo(0,0)
  }catch(e){err(e&&e.code==='permission-denied'?'تعذر الإرسال حاليًا، تواصل مع القسم.':'تعذر الاتصال. تحقق من الإنترنت وأعد المحاولة.')}finally{busy=false;b.disabled=false;b.textContent='إرسال البيانات'}});
+function stepOf(k){for(var i=0;i<STEPS.length;i++)for(var j=0;j<STEPS[i].f.length;j++)if(STEPS[i].f[j].k===k)return i;return 0}
+$('kinds').addEventListener('change',function(){STEP=0;render();saveDraft()});
+restoreDraft();if(!$('flds').innerHTML)render();
 })();
-</script>
+</script></script>
 </body>
 </html>
