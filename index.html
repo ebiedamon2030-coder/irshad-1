@@ -942,6 +942,13 @@ async function route(S,B,w){
         if(!['councils','decisions','letters'].includes(rec0.module)||rec0.status!=='معتمد')throw Error('التعديل الرسمي متاح فقط للمحاضر والقرارات والخطابات في حالة «معتمد».');
         if(String(w.reason||'').trim().length<10)throw Error('سبب التعديل الرسمي إلزامي (10 أحرف على الأقل).');
       }else if(!can(rec0.module,FINAL.includes(target)?'approve':'edit'))throw Error('ليست لديك صلاحية تنفيذ هذا الانتقال');
+      /* اعتماد المجلس: بعد انتهاء تاريخ انعقاده، ومن مدير النظام فقط — لا تُفتح بصلاحية وحدة */
+      if(rec0.module==='councils'&&target==='معتمد'){
+        if(!isAdmin())throw Error('اعتماد المجلس من مدير النظام فقط.');
+        const _cd=validDate((rec0.data||{}).date);
+        if(!_cd)throw Error('تاريخ المجلس غير مسجّل، فلا يمكن التحقق من انتهاء يوم الانعقاد.');
+        if(_cd>=now().slice(0,10))throw Error('لا يمكن اعتماد مجلس لم يُعقد بعد — تاريخه '+_cd+'. يُفتح الاعتماد بعد انتهاء يوم الانعقاد.');
+      }
       const before=am?await sha256(canon([rec0.title,rec0.data||{},rec0.version])):'';
       const out=await mutate(id,w.version,()=>({status:target}),{action:am?'amend':'transition',details:{module:rec0.module,from:rec0.status,to:target,reason:w.reason||'',...(am?{approved_version:rec0.version,approved_hash:before}:{})}});
       return out;
@@ -3064,7 +3071,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-20-r28';
+window.IRSHAD_BUILD='2026-12-20-r29';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,showToast,quickBackup,oneClickBackup,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,councilMinutesHtml,openMinutes,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
@@ -8715,6 +8722,12 @@ window.IRSHAD_FOLLOW={open,strip};
   const fmtAt = a => { try { const d = new Date(a); return d.toLocaleDateString('ar-EG') + ' — ' + d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) } catch (e) { return String(a || '') } };
   const fmtD = v => { const x = String(v || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x.split('-').reverse().join('/') : (v || '—') };
   const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+  /* ---------- المجلس القادم فقط، والاعتماد بعد انتهاء تاريخه ---------- */
+  const todayS = () => new Date().toISOString().slice(0, 10);
+  const cDate = c => String((c.data || {}).date || '').slice(0, 10);
+  const isFuture = c => { const d = cDate(c); return !!(d && d >= todayS()); };
+  const wentTo = r => { const d = D(r); if (!d.council_number && !d.council_date) return ''; const n = 'مجلس ' + (d.council_number || '—'); return d.council_date ? n + ' — ' + fmtD(d.council_date) : n; };
+  /* ---------- المجلس القادم فقط، والاعتماد بعد انتهاء تاريخه ---------- */
   const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500) };
   function printHtml(h, title) {
     const f = document.createElement('iframe');
@@ -8894,7 +8907,7 @@ window.IRSHAD_FOLLOW={open,strip};
       return '<tr><td class="nowrap"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b></td>' +
         '<td>' + esc(r.title) + '<div class="mu">' + esc(d.kind || '—') + (d.needs_decision ? ' · يحتاج قرار المجلس' : '') + '</div></td>' +
         '<td>' + fmtD(r.created_at) + '</td><td>' + tag(r.status) + '</td>' +
-        '<td>' + (d.council_number ? 'المجلس ' + esc(d.council_number) : '<span class="mu">—</span>') + '</td>' +
+        '<td>' + (wentTo(r) ? esc(wentTo(r)) : '<span class="mu">—</span>') + '</td>' +
         '<td>' + (un ? '<span class="rq-tag" style="background:#a22d26">تحديث</span>' : '') + ' <button type="button" class="rq-b" data-open="' + r.id + '">فتح</button></td></tr>';
     }).join('') : '<tr><td colspan="6" class="mu">لم تقدّم طلبات بعد.</td></tr>';
     setBody('<div class="card"><div class="row" style="justify-content:space-between"><h4 style="margin:0">طلباتي ومقترحاتي</h4>' +
@@ -8930,6 +8943,7 @@ window.IRSHAD_FOLLOW={open,strip};
     setBody('<div class="card"><div class="row" style="justify-content:space-between"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b>' + tag(r.status) + '</div>' +
       '<h4 style="margin:8px 0 4px">' + esc(r.title) + '</h4><div class="mu">' + esc(d.kind || '') + ' · مقدّمه: ' + esc(d.applicant || '') + ' · ' + fmtD(r.created_at) + '</div>' +
       '<div style="margin:8px 0">' + pipe + '</div>' +
+      (wentTo(r) ? '<div class="mu" style="margin:-4px 0 8px">الوجهة: <b>' + esc(wentTo(r)) + '</b></div>' : '') +
       (d.council_decision ? '<div class="ok"><b>قرار المجلس:</b> ' + esc(d.council_decision) + (d.decided_at ? '<div class="mu">' + fmtAt(d.decided_at) + '</div>' : '') + '</div>' : '') +
       (d.reason && CLOSED.includes(r.status) ? '<div class="warn"><b>السبب:</b> ' + esc(d.reason) + '</div>' : '') +
       '</div>' +
@@ -8972,7 +8986,7 @@ window.IRSHAD_FOLLOW={open,strip};
       const d = D(r);
       return '<tr><td><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b></td>' +
         '<td>' + esc(r.title) + '<div class="mu">' + esc(d.kind || '') + (d.needs_decision ? ' · يحتاج قرارًا' : '') + (d.attachments && d.attachments.length ? ' · ' + d.attachments.length + ' مرفق' : '') + '</div></td>' +
-        '<td>' + esc(d.applicant || '—') + '</td><td>' + fmtD(r.created_at) + '</td><td>' + tag(r.status) + '</td>' +
+        '<td>' + esc(d.applicant || '—') + '</td><td>' + fmtD(r.created_at) + '</td><td>' + tag(r.status) + (wentTo(r) ? '<div class="mu">' + esc(wentTo(r)) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (CLOSED.includes(r.status) ? '' :
           (r.status === 'محال' ? '<button type="button" class="rq-b" data-rev="' + r.id + '">قيد المراجعة</button>' : '') +
           '<button type="button" class="rq-b gold" data-ag="' + r.id + '">إلى الجدول</button>' +
@@ -9003,7 +9017,7 @@ window.IRSHAD_FOLLOW={open,strip};
   }
 
   /* ---------- ٤) المجلس وجدول الأعمال ---------- */
-  let G = [], CN = null;
+  let G = [], CN = null, RO = false;
   const secOf = it => { const s = String((it.data || {}).section || ''); const i = SEC.indexOf(s); return i < 0 ? 4 : i };
   const ordOf = it => { const o = (it.data || {}).order; return (o === 0 || o) ? +o : 1e9 };
   const sortItems = a => a.slice().sort((x, y) => (secOf(x) - secOf(y)) || (ordOf(x) - ordOf(y)) || (String(x.created_at || '') < String(y.created_at || '') ? -1 : 1));
@@ -9013,27 +9027,43 @@ window.IRSHAD_FOLLOW={open,strip};
     return cs.sort((a, b) => String((b.data || {}).date || '') < String((a.data || {}).date || '') ? -1 : 1);
   }
   async function tabCouncil() {
-    const cs = await councilsList();
-    if (!S.council && cs.length) S.council = cs[0].id;
-    const c = cs.filter(x => x.id === S.council)[0] || null;
+    const all = await councilsList();
+    const future = all.filter(isFuture).sort((a, b) => cDate(a) < cDate(b) ? -1 : 1);
+    const past = all.filter(c => !isFuture(c)).sort((a, b) => cDate(a) < cDate(b) ? 1 : -1);
+    if (S.past && !past.some(c => c.id === S.past)) S.past = '';
+    if (S.council && !future.some(c => c.id === S.council)) S.council = '';
+    if (!S.council && !S.past && future.length) S.council = future[0].id;
+    const viewing = S.past ? past.filter(c => c.id === S.past)[0] : null;
+    const target = future.filter(c => c.id === S.council)[0] || null;
+    const c = viewing || target;
+    RO = !!viewing;
     CN = c;
     const items = c ? (await byModule('agenda')).filter(a => a.parent_id === c.id && !a.archived) : [];
-    if (c && canAgenda()) { try { await byModule('requests') } catch (e) { } }
+    if (c && canAgenda() && !RO) { try { await byModule('requests') } catch (e) { } }
     G = sortItems(items);
     const d = c ? (c.data || {}) : {};
-    const head = '<div class="card"><h4 style="margin:0 0 6px">المجلس وجدول أعماله</h4><div class="grid">' +
-      '<div><label>اختر مجلسًا</label><select id="cSel"><option value="">— اختر —</option>' + cs.map(x => '<option value="' + x.id + '"' + (x.id === S.council ? ' selected' : '') + '>مجلس ' + esc((x.data || {}).number || '') + ' — ' + fmtD((x.data || {}).date) + '</option>').join('') + '</select></div>' +
+    let head = '<div class="card"><h4 style="margin:0 0 6px">المجلس وجدول أعماله</h4><div class="grid">' +
+      '<div><label>المجلس القادم — وجهة الإدراج</label><select id="cSel">' +
+      (future.length ? '' : '<option value="">— لا مجلس قادم —</option>') +
+      future.map(x => '<option value="' + x.id + '"' + (x.id === S.council ? ' selected' : '') + '>' + esc('مجلس ' + ((x.data || {}).number || '') + ' — ' + fmtD(cDate(x))) + '</option>').join('') +
+      '</select></div>' +
+      (past.length ? '<div><label>عرض مجلس انتهى تاريخه</label><select id="pSel"><option value="">— بدون —</option>' +
+        past.map(x => '<option value="' + x.id + '"' + (x.id === S.past ? ' selected' : '') + '>' + esc('مجلس ' + ((x.data || {}).number || '') + ' — ' + fmtD(cDate(x))) + '</option>').join('') +
+        '</select></div>' : '') +
       '<div style="display:flex;align-items:flex-end;gap:6px"><button type="button" class="rq-b" id="cReload">تحديث</button></div></div>' +
-      (!cs.length ? '<div class="warn">لا توجد مجالس مسجّلة. ' + (canCouncil() ? 'أنشئ مجلسًا من النموذج أدناه.' : 'اطلب من أمين المجلس إنشاء المجلس أولًا.') + '</div>' : '') +
+      (!future.length ? '<div class="warn">لا يوجد مجلس قادم مسجّل، ولا يمكن إدراج طلبات في مجلس انتهى تاريخه. ' +
+        (canCouncil() ? 'أنشئ مجلسًا بتاريخ اليوم أو بعده من النموذج أدناه.' : 'اطلب من أمين المجلس إنشاء المجلس القادم.') + '</div>'
+        : '<div class="mu">تُدرج الطلبات في المجلس القادم فقط (تاريخه اليوم أو بعده). المجالس السابقة لا تُعرض كوجهة إدراج.</div>') +
       (canCouncil() ? '<details style="margin-top:8px"><summary class="mu" style="cursor:pointer">إنشاء مجلس جديد</summary><div class="grid" style="margin-top:8px">' +
-        '<div><label>رقم الجلسة</label><input id="nN" maxlength="20"></div><div><label>تاريخ الجلسة</label><input id="nD" type="date"></div>' +
+        '<div><label>رقم الجلسة</label><input id="nN" maxlength="20"></div><div><label>تاريخ الجلسة</label><input id="nD" type="date" min="' + todayS() + '"></div>' +
         '<div><label>رئيس المجلس</label><input id="nC" value="' + esc(prof().name || '') + '"></div><div><label>أمين المجلس</label><input id="nS"></div></div>' +
         '<button type="button" class="rq-b pri" id="nGo" style="margin-top:8px">إنشاء وفتح</button></details>' : '') +
-      '</div>' +
-      (c ? '<div class="card"><b>' + esc(c.title) + '</b><div class="mu">' + fmtD(d.date) + (d.chair ? ' — رئيسًا: ' + esc(d.chair) : '') + (d.secretary ? ' — أمينًا: ' + esc(d.secretary) : '') + '</div></div>' : '');
+      '</div>';
+    if (c) head += '<div class="card"><b>' + esc(c.title) + '</b><div class="mu">' + fmtD(cDate(c)) + (d.chair ? ' — رئيسًا: ' + esc(d.chair) : '') + (d.secretary ? ' — أمينًا: ' + esc(d.secretary) : '') + '</div></div>' + approvalCard(c);
+    if (RO) head += '<div class="warn">هذا المجلس انتهى تاريخه (' + fmtD(cDate(c)) + '). الإضافة إليه غير متاحة — ضع الطلبات على المجلس القادم. تستطيع هنا تسجيل مناقشته وقراراته ثم اعتماده.</div>';
     let main = '';
     if (c) {
-      main = (canAgenda() ? queuePicker() + standingBox() : '') +
+      main = (!RO && canAgenda() ? queuePicker() + standingBox() : '') +
         '<div class="card"><h4 style="margin:0">بنود جدول الأعمال (' + G.length + ')</h4>' + (G.length ? '' : '<div class="mu">لا بنود بعد. أضف من الطابور أو من البنود الثابتة.</div>') + '</div>' +
         SEC.map((s, si) => {
           const rows = G.filter(it => secOf(it) === si);
@@ -9041,36 +9071,54 @@ window.IRSHAD_FOLLOW={open,strip};
           return '<div class="sec">' + esc(s) + '</div>' + rows.map(it => itemCard(it)).join('');
         }).join('') +
         '<div class="row" style="margin-top:10px">' +
-        (canAgenda() ? '<button type="button" class="rq-b pri" id="agSave">حفظ التعديلات والترتيب</button>' : '') +
+        (!RO && canAgenda() ? '<button type="button" class="rq-b pri" id="agSave">حفظ التعديلات والترتيب</button>' : '') +
         '<button type="button" class="rq-b gold" id="agPdf">تصدير جدول الأعمال PDF</button>' +
         '<button type="button" class="rq-b" id="agDoc">تنزيل Word</button><span id="agM" class="mu"></span></div>' +
         (canDecide() ? sessionBox() : '');
     }
     setBody(head + main);
     const q = s => body().querySelector(s);
-    q('#cSel').onchange = e => { S.council = e.target.value; S.sel.clear(); render() };
-    q('#cReload').onclick = async () => { bust('agenda'); bust('decisions'); await load(); render() };
+    q('#cSel').onchange = e => { S.council = e.target.value; S.past = ''; S.sel.clear(); render() };
+    if (q('#pSel')) q('#pSel').onchange = e => { S.past = e.target.value; S.sel.clear(); render() };
+    q('#cReload').onclick = async () => { bust('agenda'); bust('decisions'); bust('councils'); await load(); render() };
     if (q('#nGo')) q('#nGo').onclick = async () => {
       const n = q('#nN').value.trim(), dt = q('#nD').value;
       if (!n || !dt) return alert('أدخل رقم الجلسة وتاريخها.');
+      if (dt < todayS()) return alert('لا يمكن إنشاء مجلس بتاريخ ماضٍ (' + fmtD(dt) + '). المجلس القادم تاريخه اليوم أو بعده.');
       try {
         const rec = await api('/records/councils', 'POST', { title: 'مجلس القسم رقم ' + n, status: 'مسودة', data: { number: n, date: dt, chair: q('#nC').value.trim(), secretary: q('#nS').value.trim() } });
-        bust('councils'); S.council = rec.id; toast('أُنشئ المجلس رقم ' + n + '.'); render();
+        bust('councils'); S.council = rec.id; S.past = ''; toast('أُنشئ المجلس رقم ' + n + ' بتاريخ ' + fmtD(dt) + '.'); render();
       } catch (e) { alert('تعذر إنشاء المجلس: ' + (e && e.message || e)); }
     };
     if (c) bindCouncil(c);
   }
 
+  /* ---------- اعتماد المجلس: بعد انتهاء تاريخه، ومدير النظام فقط ---------- */
+  function approvalCard(c) {
+    const cd = cDate(c), adm = (prof().role === 'admin'), st = String(c.status || '');
+    const approved = ['معتمد', 'مؤرشف'].includes(st);
+    let why = '', ok = false;
+    if (approved) why = 'المجلس معتمد بالفعل (' + st + ').';
+    else if (!adm) why = 'اعتماد المجلس من مدير النظام فقط، وليس من صلاحيات الوحدات.';
+    else if (!cd) why = 'تاريخ المجلس غير مسجّل، فلا يمكن التحقق من انتهاء يوم الانعقاد.';
+    else if (cd >= todayS()) why = 'لا يمكن اعتماد مجلس لم يُعقد بعد — تاريخه ' + fmtD(cd) + '. يُفتح الاعتماد بعد انتهاء يوم الانعقاد.';
+    else ok = true;
+    return '<div class="card"><div class="row" style="justify-content:space-between"><div><b>حالة المجلس:</b> ' + esc(st || '—') +
+      '<div class="mu">الاعتماد بعد انتهاء تاريخ الانعقاد (' + (cd ? fmtD(cd) : 'غير مسجّل') + ') ومن مدير النظام فقط.</div></div>' +
+      '<button type="button" class="rq-b pri" id="cAppr"' + (ok ? '' : ' disabled') + '>اعتماد المجلس</button></div>' +
+      (why ? '<div class="' + (ok ? 'ok' : 'warn') + '" style="margin-top:6px">' + esc(why) + '</div>' : '') + '</div>';
+  }
+
   function itemCard(it) {
     const d = it.data || {}, ref = d.ref || '';
-    const i = G.indexOf(it), n = G.indexOf(it) + 1;
+    const i = G.indexOf(it), n = G.indexOf(it) + 1, edit = canAgenda() && !RO;
     return '<div class="item" data-it="' + i + '"><div class="row" style="justify-content:space-between">' +
       '<div class="t">' + n + '. ' + esc(it.title) + '</div>' +
       '<div style="white-space:nowrap">' +
-      (canAgenda() ? '<button type="button" class="rq-b" data-up="' + i + '" title="أعلى">▲</button><button type="button" class="rq-b" data-dn="' + i + '" title="أسفل">▼</button>' : '') +
-      (canAgenda() ? '<button type="button" class="rq-b red" data-del="' + i + '" title="حذف من الجدول">✕</button>' : '') + '</div></div>' +
+      (edit ? '<button type="button" class="rq-b" data-up="' + i + '" title="أعلى">▲</button><button type="button" class="rq-b" data-dn="' + i + '" title="أسفل">▼</button>' : '') +
+      (edit ? '<button type="button" class="rq-b red" data-del="' + i + '" title="حذف من الجدول">✕</button>' : '') + '</div></div>' +
       '<div class="s">' + (ref ? 'طلب مرجع <b dir="ltr" style="unicode-bidi:embed">' + esc(ref) + '</b>' : 'بند من البنود الثابتة') + '</div>' +
-      (canAgenda() ? '<details style="margin-top:4px"><summary class="mu" style="cursor:pointer">تعديل نص البند وقسمه</summary>' +
+      (edit ? '<details style="margin-top:4px"><summary class="mu" style="cursor:pointer">تعديل نص البند وقسمه</summary>' +
         '<div class="grid" style="margin-top:6px"><div style="grid-column:1/-1"><label>البند (يظهر كما هو في الجدول والمحضر)</label><input data-f="title" value="' + esc(it.title) + '"></div>' +
         '<div style="grid-column:1/-1"><label>العرض</label><textarea data-f="details" rows="3">' + esc(d.details || '') + '</textarea></div>' +
         '<div style="grid-column:1/-1"><label>المطلوب</label><textarea data-f="required" rows="2">' + esc(d.required || '') + '</textarea></div>' +
@@ -9120,6 +9168,7 @@ window.IRSHAD_FOLLOW={open,strip};
       } catch (e) { m.className = 'err'; m.textContent = 'تعذر الإدراج: ' + (e && e.message || e); }
     };
     $$('[data-std]').forEach(b => b.onclick = async () => {
+      if (RO || !isFuture(c)) return alert('لا يمكن إضافة بنود إلى مجلس انتهى تاريخه. اختر المجلس القادم.');
       const s = STANDING[+b.dataset.std]; b.disabled = true;
       try {
         await api('/records/agenda', 'POST', { title: s[0], status: 'مسودة', parent_id: c.id, data: { section: SEC[s[3]], details: s[1], required: s[2], order: G.length, added_at: nowI(), added_by: prof().name || '' } });
@@ -9164,6 +9213,16 @@ window.IRSHAD_FOLLOW={open,strip};
     };
     q('#agPdf').onclick = () => printHtml(agendaDoc(c, G), 'جدول أعمال مجلس ' + ((c.data || {}).number || ''));
     q('#agDoc').onclick = () => { dl(new Blob(['\ufeff' + agendaText(c, G)], { type: 'text/plain;charset=utf-8' }), 'agenda-' + ((c.data || {}).number || 'council') + '.txt'); };
+    const ap = q('#cAppr');
+    if (ap && !ap.disabled) ap.onclick = async () => {
+      const cd = cDate(c);
+      if (!confirm('اعتماد مجلس ' + ((c.data || {}).number || '') + ' بتاريخ ' + fmtD(cd) + '؟')) return;
+      ap.disabled = true;
+      try {
+        await api('/record/' + c.id + '/transition', 'POST', { status: 'معتمد', version: c.version, reason: 'اعتماد المجلس بعد انتهاء تاريخ انعقاده' });
+        bust('councils'); toast('تم اعتماد المجلس.'); await load(); render();
+      } catch (e) { ap.disabled = false; alert('تعذر الاعتماد: ' + (e && e.message || e)); }
+    };
     $$('[data-save-dec]').forEach(b => b.onclick = async () => {
       const id = b.dataset.saveDec, it = G.filter(x => x.id === id)[0]; if (!it) return;
       const dis = q('[data-dis="' + id + '"]').value.trim(), dec = q('[data-dec="' + id + '"]').value.trim();
@@ -9186,6 +9245,7 @@ window.IRSHAD_FOLLOW={open,strip};
   }
 
   async function addToAgenda(c, reqId) {
+    if (!isFuture(c)) throw Error('لا يمكن إضافة بنود إلى مجلس انتهى تاريخه (' + fmtD(cDate(c)) + '). اختر المجلس القادم.');
     const r = (CACHE.requests.v || []).filter(x => x.id === reqId)[0]; if (!r) throw Error('الطلب غير موجود في القائمة.');
     const d = D(r), sec = d.kind === 'اقتراح موضوع للمجلس' ? 4 : 0;
     const ag = await api('/records/agenda', 'POST', {
@@ -9326,7 +9386,7 @@ window.IRSHAD_FOLLOW={open,strip};
     myRequests().then(rs => {
       const l = el.querySelector('#rqMCl'); if (!l) return;
       const s = rs.slice().sort(byNew).slice(0, 3);
-      l.innerHTML = s.length ? s.map(r => '<div style="margin:3px 0">' + tag(r.status) + ' ' + esc(r.title) + (D(r).ref ? ' <b dir="ltr" style="unicode-bidi:embed;font-weight:600">' + esc(D(r).ref) + '</b>' : '') + '</div>').join('') : 'لم تقدّم طلبات بعد.';
+      l.innerHTML = s.length ? s.map(r => '<div style="margin:3px 0">' + tag(r.status) + ' ' + esc(r.title) + (D(r).ref ? ' <b dir="ltr" style="unicode-bidi:embed;font-weight:600">' + esc(D(r).ref) + '</b>' : '') + (wentTo(r) ? ' <span style="opacity:.85">— ' + esc(wentTo(r)) + '</span>' : '') + '</div>').join('') : 'لم تقدّم طلبات بعد.';
       paintBadge();
     }).catch(e => { const l = el.querySelector('#rqMCl'); if (l) l.textContent = 'تعذر تحميل طلباتك: ' + (e && e.message || e) });
   }
