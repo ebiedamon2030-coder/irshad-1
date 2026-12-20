@@ -2992,7 +2992,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-20-r26';
+window.IRSHAD_BUILD='2026-12-20-r27';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,showToast,quickBackup,oneClickBackup,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,councilMinutesHtml,openMinutes,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
@@ -5156,7 +5156,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
   function loadAll() {
     var out = { recs: [], profiles: [], errs: [], perr: '' };
     var db = api();
-    var recJobs = MODS_LOAD.map(function (m) {
+    var recJobs = ['faculty'].map(function (m) {
       return window.IRSHAD_DATA.api('/records/' + m + '?limit=1000').then(function (r) { return (r && r.items) || []; }, function (e) { out.errs.push(m); return []; });
     });
     var profJob = (db && isAdmin())
@@ -5647,7 +5647,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       avatar(p, 'imp-av') +
       '<span class="imp-rmain"><span class="imp-rname">' + esc(p.name || 'بلا اسم') + badges + '</span>' +
       '<span class="imp-rsub">' + esc(sub || 'لا توجد بيانات مصنّفة') + '</span></span>' +
-      '<span class="imp-rcount" title="عدد السجلات">' + p.nrec + '</span></button>';
+      '<span class="imp-rcount" title="عدد السجلات المقروءة">' + (window.IRSHAD_HUB ? IRSHAD_HUB.count(p) : p.nrec) + '</span></button>';
   }
 
   function paintList() {
@@ -5785,21 +5785,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       h += section('سجل «أعضاء القسم»', p.fac.length, p.fac.map(function (r) { return recRow(r, 'سجل أعضاء القسم', 'ref'); }).join(''));
     }
 
-    var byMod = {};
-    p.links.forEach(function (l) { (byMod[l.module] = byMod[l.module] || []).push(l); });
-    var mods = Object.keys(byMod).sort(function (a, b) { return byMod[b].length - byMod[a].length; });
-    if (!mods.length) {
-      h += section('السجلات في الوحدات', 0, '<div class="imp-empty" style="padding:16px">لا يظهر هذا الاسم في أي سجل داخل الوحدات (مجالس، لجان، قرارات، أبحاث، خطابات…).</div>');
-    } else {
-      var chips = '<div class="imp-chips" style="margin:0 0 4px">' + mods.map(function (m) {
-        return '<button type="button" disabled style="cursor:default">' + esc(modLabel(m)) + '<small>' + byMod[m].length + '</small></button>';
-      }).join('') + '</div>';
-      var body = mods.map(function (m) {
-        return '<div class="imp-sec" style="border-top:1px dashed #e7ebf1;padding-top:9px;margin-top:9px"><h4>' + esc(modLabel(m)) + ' <span class="imp-cnt">' + byMod[m].length + '</span></h4>' +
-          byMod[m].map(function (l) { return recRow(l.rec, l.roles.join('، '), l.how); }).join('') + '</div>';
-      }).join('');
-      h += '<div class="imp-sec"><h4>السجلات في الوحدات <span class="imp-cnt">' + p.links.length + '</span><span class="imp-sp"></span><span style="font-size:11px;color:#667085">' + mods.length + ' وحدة</span></h4>' + chips + body + '</div>';
-    }
+    h += '<div id="impHub"></div>';
 
     var notes = [];
     if (p.nid) notes.push('المطابقة الأساسية: <b>الرقم القومي</b> — الرقم مخفي ولا يُعرض.');
@@ -5820,11 +5806,12 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '<div class="imp-legend" style="margin-top:8px">التقارير الثلاثة تُبنى من نفس البيانات المعروضة أعلاه — بلا إضافة أو تخمين — وتُطبع A4. كل خانة بلا بيانات تظهر مكتوبًا عليها «ناقص».</div>';
 
     host.innerHTML = h;
+    try { if (window.IRSHAD_HUB) IRSHAD_HUB.mount(p, host); } catch (e) { }
     var bk = host.querySelector('#impBack'); if (bk) bk.onclick = function () { var g = root.querySelector('#impGrid'); if (g) g.classList.remove('imp-sel'); };
     var cp = host.querySelector('#impCopy');
     if (cp) cp.onclick = function () {
       var lines = [p.name, p.rankN ? 'الدرجة: ' + p.rankN : '', 'النوع: ' + kindLabel(p), 'عدد السجلات: ' + p.nrec];
-      mods.forEach(function (m) { lines.push('— ' + modLabel(m) + ' (' + byMod[m].length + '): ' + byMod[m].map(function (l) { return l.rec.title; }).join(' | ')); });
+      (window.IRSHAD_HUB ? IRSHAD_HUB.copyLines(p) : []).forEach(function (x) { lines.push(x); });
       var txt = lines.filter(Boolean).join('\n');
       var done = function () { cp.textContent = 'تم النسخ ✓'; setTimeout(function () { cp.textContent = 'نسخ ملخص العضو'; }, 1800); };
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, function () { window.prompt('انسخ الملخص:', txt); });
@@ -5864,7 +5851,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       kpi(st.withProfile, 'لهم ملف شخصي', 'good') +
       kpi(st.noProfile, 'بلا ملف شخصي', 'warn') +
       kpi(st.nameOnly, 'تجميع بالاسم فقط', 'warn') +
-      kpi(st.links, 'سجل مرتبط بشخص') +
+      kpi(st.links, 'سجل في أعضاء القسم') +
       '</div>' +
       (IDX.perr ? '<div class="imp-al r">تعذّر قراءة الملفات الشخصية (' + esc(IDX.perr) + '). القواعد تسمح للمدير بقراءتها — تأكد من الصلاحيات ثم أعد تحميل الصفحة.</div>' : '') +
       (IDX.errs.length ? '<div class="imp-al">تعذّر تحميل وحدات: ' + esc(IDX.errs.map(modLabel).join('، ')) + ' — بقية الوحدات معروضة.</div>' : '') +
@@ -5873,7 +5860,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       dupBox() + toolbar() +
       '<div class="imp-grid" id="impGrid"><div class="imp-list" id="impList"></div><div class="imp-detail" id="impDetail"></div></div>' +
       '<div class="imp-legend"><b>كيف تُجمع البيانات:</b> مفتاح ملف العضو هو الرقم القومي أولًا، ثم الاسم بعد تطبيع الحروف والألقاب. الأسماء داخل المجالس واللجان والأبحاث والخطابات نصّ حر، فتُطابق بالاسم عند غياب الرقم القومي، ويُعلَّم كل تجميع بالاسم وحده بشارة «بالاسم فقط». ' +
-      'لا تُعدَّل أي سجلات ولا يُدمج شيء تلقائيًا: الدمج الذي تنشئه هنا يدوي ومحفوظ في قاعدة البيانات، ويمكن فكه في أي وقت. ' +
+      'كل تبويب داخل ملف العضو يقرأ وحداته عند فتحه أول مرة فقط، ويُحفظ في الجلسة. لا تُعدَّل أي سجلات ولا يُدمج شيء تلقائيًا: الدمج الذي تنشئه هنا يدوي ومحفوظ في قاعدة البيانات، ويمكن فكه في أي وقت. ' +
       '<b>الخصوصية:</b> الرقم القومي يُستخدم للمطابقة ولا يُعرض أي جزء منه.</div></div>';
     var q = root.querySelector('#impQ');
     q.oninput = function () { S.q = q.value; S.limit = 200; paintList(); };
@@ -5958,7 +5945,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     }
   }
 
-  window.IRSHAD_MEMBERS = { open: open, close: close, refresh: function () { IDX = null; DATA = null; if (root) { root.remove(); root = null; } open(); } };
+  window.IRSHAD_MEMBERS = { open: open, close: close, openModule: openModule, refresh: function () { IDX = null; DATA = null; if (root) { root.remove(); root = null; } open(); } };
   document.documentElement.setAttribute('data-imp-layer', '1');
   setInterval(nav, 1500); setTimeout(nav, 900);
   if (location.hash === '#members') setTimeout(open, 600);
@@ -6040,6 +6027,437 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
 }
 </style>
 
+<style id="irshad-hub-css">
+.imp-hub{margin-top:6px}
+.imp-hubtabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid #e4e9f0;padding-bottom:8px;margin-bottom:10px}
+.imp-tab{border:1px solid #d6dde8;background:#fff;color:#344054;border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.imp-tab small{margin-inline-start:6px;background:#eef2f8;border-radius:999px;padding:1px 6px;font-size:11px;color:#475467}
+.imp-tab.on{background:#0f2f5c;border-color:#0f2f5c;color:#fff}
+.imp-tab.on small{background:rgba(255,255,255,.22);color:#fff}
+.imp-hubbody{min-height:60px}
+.imp-hubfoot{margin-top:10px;font-size:11.5px;color:#667085;border-top:1px dashed #e7ebf1;padding-top:8px;line-height:1.7}
+.imp-mini{border:1px solid #d6dde8;background:#f8fafc;color:#344054;border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;cursor:pointer}
+</style>
+<script id="irshad-person-hub">
+/* =====================================================================
+   IRSHAD — مركز الشخص (r27): تبويبات داخل «ملف العضو»
+   كل تبويب يقرأ وحداته هو فقط، عند فتحه أول مرة، ويُحفظ في ذاكرة الجلسة
+   لكل شخص. لا قراءة لكل الوحدات عند فتح الملف.
+   المطابقة: الرقم القومي، ثم معرّفات «أعضاء القسم» والحساب، ثم الاسم المطبَّع.
+   لا تُخترع أي صلة غير موجودة في البيانات، وكل تبويب بلا بيانات يظهر «لا يوجد».
+   ===================================================================== */
+(function () {
+  'use strict';
+  if (window.IRSHAD_HUB) return;
+
+  var AR = '٠١٢٣٤٥٦٧٨٩', FA = '۰۱۲۳۴۵۶۷۸۹';
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function enD(s) { return String(s == null ? '' : s).replace(/[٠-٩]/g, function (d) { return AR.indexOf(d); }).replace(/[۰-۹]/g, function (d) { return FA.indexOf(d); }); }
+  function dig(s) { return enD(s).replace(/\D/g, ''); }
+  function nf(n) { return String(n == null ? 0 : n).replace(/\d/g, function (d) { return AR[+d]; }); }
+  function nm(s) {
+    return enD(s).replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  var TITLES = ['أ.د', 'ا.د', 'أ.د.', 'ا.د.', 'أ.م.د', 'ا.م.د', 'م.م', 'م.م.', 'د.', 'د', 'أ.', 'ا.', 'م.', 'م', 'السيد', 'السيدة', 'الدكتور', 'الدكتورة', 'الأستاذ', 'الاستاذ', 'أستاذ', 'استاذ', 'المهندس', 'المهندسة', 'دكتور', 'دكتورة', 'prof.', 'prof', 'dr.', 'dr'];
+  function stripTitles(name) {
+    var s = String(name == null ? '' : name).replace(/[()\[\]{}«»"]/g, ' ').replace(/\s+/g, ' ').trim(), g = 0;
+    while (g++ < 6) {
+      var hit = false;
+      for (var i = 0; i < TITLES.length; i++) {
+        var re = new RegExp('^' + TITLES[i].replace(/\./g, '\\.') + '(?:\\s+|$)');
+        if (re.test(s) && s.replace(re, '').trim()) { s = s.replace(re, '').trim(); hit = true; break; }
+      }
+      if (!hit) break;
+    }
+    return s;
+  }
+  function nameKey(n) { return nm(stripTitles(n)).replace(/(^|\s)عبد\s+/g, '$1عبد').replace(/[^\u0600-\u06FFa-z0-9 ]/g, '').replace(/\s+/g, ' ').trim(); }
+  function toks(k) { return String(k || '').split(' ').filter(Boolean); }
+  function simName(a, b) {
+    if (!a || !b) return false; if (a === b) return true;
+    var A = toks(a), B = toks(b); if (!A.length || !B.length) return false;
+    var sb = {}; B.forEach(function (t) { sb[t] = 1; });
+    var shared = A.filter(function (t) { return sb[t]; }).length;
+    if (shared >= 3 && shared / Math.min(A.length, B.length) >= 0.8) return true;
+    if (shared >= 2 && shared / Math.min(A.length, B.length) >= 0.99) return true;
+    return false;
+  }
+  var MODAR = { councils: 'مجالس القسم', committees: 'اللجان والتكليفات', research: 'البحث العلمي', trips: 'الرحلات والزيارات', decisions: 'القرارات والتكليفات', letters: 'الخطابات الرسمية', courses: 'المقررات والأعباء', timetables: 'الجداول الدراسية', requests: 'الطلبات الإدارية', events: 'التقويم والإشعارات', faculty: 'أعضاء القسم' };
+  function modAr(m) { return MODAR[m] || m; }
+  function fmtDate(v) {
+    var s = String(v == null ? '' : v).trim(); if (!s) return '';
+    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[3] + '/' + m[2] + '/' + m[1];
+    return s;
+  }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+  var PMAP = {
+    councils: [{ k: 'chair', l: 'رئيس المجلس' }, { k: 'secretary', l: 'سكرتير المجلس' }, { k: 'attendees', l: 'حاضر', list: 1 }, { k: 'apologies', l: 'معتذر', list: 1 }],
+    committees: [{ k: 'chair', l: 'رئيس اللجنة' }, { k: 'members', l: 'عضو', list: 1 }],
+    research: [{ k: 'researcher', l: 'باحث' }, { k: 'supervisors', l: 'مشرف', list: 1 }, { k: 'sup', l: 'مشرف', arr: 1 }],
+    trips: [{ k: 'supervisors', l: 'مشرف', list: 1 }],
+    decisions: [{ k: 'assignee_id', l: 'مكلّف بالتنفيذ', ref: 1 }, { k: 'assignee', l: 'مكلّف بالتنفيذ' }, { k: 'owner', l: 'مسؤول المتابعة', ref: 1 }],
+    letters: [{ k: 'signatory', l: 'موقّع الخطاب' }],
+    courses: [{ k: 'faculty_id', l: 'عضو هيئة التدريس', ref: 1 }, { k: 'faculty', l: 'عضو هيئة التدريس' }],
+    timetables: [{ k: 'faculty_id', l: 'عضو هيئة التدريس', ref: 1 }],
+    requests: [{ k: 'applicant', l: 'مقدّم الطلب' }, { k: 'assignee_id', l: 'محال إليه', ref: 1 }],
+    events: [{ k: 'recipient_id', l: 'المستلم', ref: 1 }]
+  };
+
+  var TABS = [
+    { k: 'councils', ar: 'المجالس والحضور', mods: ['councils'], why: 'مجالس القسم' },
+    { k: 'decisions', ar: 'القرارات', mods: ['decisions'], why: 'القرارات والتكليفات' },
+    { k: 'letters', ar: 'الخطابات والطلبات', mods: ['letters', 'requests'], why: 'الخطابات الرسمية والطلبات الإدارية' },
+    { k: 'misc', ar: 'اللجان والمقررات والأبحاث', mods: ['committees', 'courses', 'research', 'timetables', 'trips', 'events'], why: 'اللجان والمقررات والبحث والجداول والرحلات والإشعارات' },
+    { k: 'all', ar: 'كل السجلات', mods: [], why: 'كل التبويبات المفتوحة' }
+  ];
+  var CAP = 10;                    /* ١٠ صفحات × ١٠٠ = ١٠٠٠ سجل لكل وحدة */
+  var CACHE = {};                  /* ck(p) -> { tabKey: {items, partial, errs, reads} } */
+  var OPEN = {};                   /* ck(p) -> tabKey المفتوح حاليًا */
+
+  function api() { return window.IRSHAD_DATA && window.IRSHAD_DATA.api; }
+  function ck(p) { return 'k:' + (nameKey(p.name) || p.name || '') + '|' + ((p.fac && p.fac[0] && p.fac[0].id) || ''); }
+
+  function personCtx(p) {
+    if (p.__hub) return p.__hub;
+    var names = (p.names || []).concat([p.name || '']).filter(Boolean);
+    var keys = {};
+    names.forEach(function (n) { var k = nameKey(n); if (k) keys[k] = 1; });
+    var refIds = {};
+    (p.fac || []).forEach(function (r) { if (r && r.id) refIds[r.id] = 1; });
+    if (p.uid) refIds[p.uid] = 1;
+    if (p.profile && p.profile.uid) refIds[p.profile.uid] = 1;
+    var facIds = (p.fac || []).map(function (r) { return r && r.id; }).filter(Boolean);
+    p.__hub = { names: names, keys: keys, refIds: refIds, facIds: facIds, nid: p.nid || '' };
+    return p.__hub;
+  }
+
+  function matchRec(ctx, r) {
+    var d = r.data || {}, roles = [];
+    var rnid = dig(d.nid || d.national_id || '');
+    if (ctx.nid && rnid && rnid === ctx.nid) roles.push('بالرقم القومي');
+    var map = PMAP[r.module] || [];
+    map.forEach(function (f) {
+      var v = d[f.k];
+      if (v == null || v === '') return;
+      if (f.ref) {
+        if (ctx.refIds[String(v).trim()]) roles.push(f.l);
+        return;
+      }
+      var arr = Array.isArray(v) ? v : [v];
+      arr.forEach(function (x) {
+        var raw = typeof x === 'string' ? x : (x && (x.name || x.title)) || '';
+        var name = stripTitles(String(raw).replace(/[،,;؛]/g, ' '));
+        if (!name || name.length < 4) return;
+        var k = nameKey(name);
+        if (ctx.keys[k]) { roles.push(f.l); return; }
+        var hit = false;
+        for (var kk in ctx.keys) { if (simName(kk, k)) { hit = true; break; } }
+        if (hit) roles.push(f.l + ' (اسم متقارب)');
+      });
+    });
+    var uniq = [];
+    roles.forEach(function (x) { if (uniq.indexOf(x) < 0) uniq.push(x); });
+    return uniq;
+  }
+
+  function fetchMod(mod) {
+    var out = { mod: mod, items: [], partial: false, err: '', reads: 0 };
+    var after = '', guard = 0;
+    function step() {
+      var q = '/records/' + mod + '?limit=100' + (after ? ('&after=' + encodeURIComponent(after)) : '');
+      return api()(q).then(function (r) {
+        out.items = out.items.concat((r && r.items) || []);
+        out.reads += ((r && r.items) || []).length;
+        after = (r && r.last) || '';
+        guard++;
+        if (r && r.hasMore && after && guard < CAP) return step();
+        if (r && r.hasMore) out.partial = true;
+        return out;
+      }, function (e) { out.err = (e && e.message) || 'تعذّر التحميل'; return out; });
+    }
+    return step();
+  }
+
+  function loadTab(p, tab) {
+    var ctx = personCtx(p), store = CACHE[ck(p)] = CACHE[ck(p)] || {};
+    var mods = tab.mods.slice();
+    var jobs = mods.map(fetchMod);
+    return Promise.all(jobs).then(function (res) {
+      var items = [], partial = false, errs = [], reads = 0, scanned = 0;
+      res.forEach(function (m) {
+        if (m.err) errs.push(modAr(m.mod));
+        if (m.partial) partial = true;
+        reads += m.reads;
+        scanned += m.items.length;
+        m.items.forEach(function (r) {
+          if (r.archived) return;
+          var roles = matchRec(ctx, r);
+          if (r.module === 'councils') { var a = myAtt(ctx, r); if (a && roles.indexOf('حضور: ' + a) < 0) roles.push('حضور: ' + a); }
+          if (!roles.length) return;
+          items.push({ rec: r, module: r.module, roles: roles });
+        });
+      });
+      var box = { items: items, partial: partial, errs: errs, reads: reads, scanned: scanned, mods: mods, at: Date.now() };
+      store[tab.k] = box;
+      return box;
+    });
+  }
+
+  /* ------- ترتيب وعرض ------- */
+  function dueOf(r) { var d = r.data || {}; return String(d.due || d.due_date || d.deadline || ''); }
+  function statusOf(r) { var d = r.data || {}; return String(d.follow_status || d.follow || '') || (r.status || ''); }
+  function isOverdue(r) {
+    var d = r.data || {}, st = statusOf(r), due = dueOf(r);
+    if (!due || st === 'منفّذ' || st === 'تم التنفيذ') return false;
+    return due.slice(0, 10) < today();
+  }
+  function attOf(r) { var a = (r.data || {}).attendance; return (a && typeof a === 'object' && !Array.isArray(a)) ? a : {}; }
+  function myAtt(ctx, r) {
+    var a = attOf(r), hit = '';
+    ctx.facIds.forEach(function (id) { if (!hit && a[id]) hit = String(a[id]); });
+    return hit;
+  }
+
+  function badge(txt, cls) { return '<span class="imp-bdg ' + (cls || '') + '">' + esc(txt) + '</span>'; }
+  function recRow(item) {
+    var r = item.rec, d = r.data || {}, bits = [];
+    var date = fmtDate(d.date || d.meeting_date || d.doc_date || d.issue_date || d.due || d.created_at || '');
+    if (r.status) bits.push(r.status);
+    if (date) bits.push(date);
+    if (item.roles && item.roles.length) bits.push(item.roles.join('، '));
+    var tags = '';
+    if (r.module === 'decisions') {
+      var st = statusOf(r);
+      if (st) tags += badge(st, /منفّذ|تم التنفيذ/.test(st) ? 'g' : (/متأخر/.test(st) ? 'w' : ''));
+      var due = dueOf(r);
+      if (due) tags += badge((isOverdue(r) ? 'فات الموعد ' : 'الاستحقاق ') + fmtDate(due), isOverdue(r) ? 'w' : '');
+    }
+    if (r.module === 'councils') {
+      var a = myAtt(personCtx(CUR), r);
+      if (a) tags += badge('حضور: ' + a, a === 'حاضر' ? 'g' : (a === 'غائب' ? 'w' : ''));
+    }
+    return '<details class="imp-rec"><summary><span class="imp-rt"><b>' + esc(r.title || '(بلا عنوان)') + '</b><small>' + esc(bits.join(' · ')) + '</small></span>' + tags + '</summary>' +
+      '<div class="imp-rbody"><div class="imp-kv">' +
+      '<div><b>الوحدة:</b> ' + esc(modAr(r.module)) + '</div>' +
+      '<div><b>المعرّف:</b> ' + esc(r.id) + '</div>' +
+      (r.status ? '<div><b>الحالة:</b> ' + esc(r.status) + '</div>' : '') +
+      (d.text ? '<div><b>النص:</b> ' + esc(String(d.text).slice(0, 400)) + '</div>' : '') +
+      '</div><div style="margin-top:8px"><button type="button" class="imp-mini" data-open-mod="' + esc(r.module) + '">فتح وحدة ' + esc(modAr(r.module)) + '</button></div></div></details>';
+  }
+
+  var CUR = null;
+
+  function kvRow(k, v) { return '<div><b>' + esc(k) + ':</b> ' + (v || '<span style="color:#98a2b3">لا يوجد</span>') + '</div>'; }
+
+  function baseHtml(p) {
+    var pr = p.profile || {}, fd = (p.fac[0] && p.fac[0].data) || {};
+    var h = '<div class="imp-kv">' +
+      kvRow('الاسم', esc(p.name || '')) +
+      kvRow('الاسم بالإنجليزية', esc(p.nameEn || '')) +
+      kvRow('الدرجة', esc(p.rankN || fd.rank || '')) +
+      kvRow('الهاتف', esc(pr.phone || fd.phone || '')) +
+      kvRow('البريد', esc(pr.email || fd.email || '')) +
+      kvRow('الرقم القومي', p.nid ? 'مسجّل (يُستخدم للمطابقة ولا يُعرض)' : '') +
+      kvRow('ملف شخصي', p.profile ? ('مكتوب بيد العضو — ' + p.pct + '%') : 'لا يوجد') +
+      kvRow('سجل أعضاء القسم', p.fac.length ? (p.fac.length + ' سجل') : 'لا يوجد') +
+      '</div>' +
+      '<div class="imp-legend" style="margin-top:8px">البيانات الأساسية تُقرأ من «أعضاء القسم» والملف الشخصي فقط. بقية التبويبات تقرأ وحداتها عند فتحها.</div>';
+    return h;
+  }
+
+  function councilsHtml(p, box) {
+    var ctx = personCtx(p), att = { حاضر: 0, غائب: 0, معتذر: 0 }, list = [];
+    box.items.forEach(function (it) {
+      var st = myAtt(ctx, it.rec);
+      if (st && att[st] != null) att[st]++;
+      list.push({ it: it, st: st });
+    });
+    var recorded = att['حاضر'] + att['غائب'] + att['معتذر'];
+    var rate = recorded ? Math.round(att['حاضر'] * 100 / recorded) : null;
+    var head = '<div class="imp-kv" style="margin-bottom:8px">' +
+      kvRow('مجالس مرتبطة به', nf(list.length)) +
+      kvRow('حضور مسجّل', recorded ? (nf(recorded) + ' مجلس — حضر ' + nf(att['حاضر']) + ' · غاب ' + nf(att['غائب']) + ' · اعتذر ' + nf(att['معتذر'])) : '') +
+      kvRow('نسبة الحضور', rate == null ? '' : (nf(rate) + '% من المجالس المسجّلة')) +
+      '</div>';
+    if (!list.length) return head + '<div class="imp-empty" style="padding:14px">لا يوجد — لم يُعثر على أي مجلس في بيانات «مجالس القسم» يذكر هذا العضو أو يسجّل حضوره.</div>';
+    list.sort(function (a, b) {
+      var da = String((a.it.rec.data || {}).date || ''), db = String((b.it.rec.data || {}).date || '');
+      return da < db ? 1 : da > db ? -1 : 0;
+    });
+    return head + list.map(function (x) { return recRow(x.it); }).join('');
+  }
+
+  function decisionsHtml(p, box) {
+    var items = box.items.slice();
+    var over = items.filter(function (i) { return isOverdue(i.rec); });
+    items.sort(function (a, b) {
+      var oa = isOverdue(a.rec) ? 0 : 1, ob = isOverdue(b.rec) ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      var da = dueOf(a.rec) || '9999', db = dueOf(b.rec) || '9999';
+      return da < db ? -1 : da > db ? 1 : 0;
+    });
+    var head = '<div class="imp-kv" style="margin-bottom:8px">' +
+      kvRow('قرارات مرتبطة به', items.length ? nf(items.length) : '') +
+      kvRow('فات موعدها', over.length ? nf(over.length) : '') +
+      '</div>';
+    if (!items.length) return head + '<div class="imp-empty" style="padding:14px">لا يوجد — لم يُعثر على قرار مسؤول تنفيذه أو مسؤول متابعته هذا العضو.</div>';
+    return head + items.map(recRow).join('');
+  }
+
+  function miscHtml(p, box) {
+    if (!box.items.length) return '<div class="imp-empty" style="padding:14px">لا يوجد — لم يُعثر على لجنة أو تكليف أو مقرر أو بحث أو جدول أو رحلة أو إشعار يذكر هذا العضو.</div>';
+    var byMod = {};
+    box.items.forEach(function (it) { (byMod[it.module] = byMod[it.module] || []).push(it); });
+    return Object.keys(byMod).sort().map(function (m) {
+      return '<div class="imp-sec" style="border-top:1px dashed #e7ebf1;padding-top:9px;margin-top:9px"><h4>' + esc(modAr(m)) + ' <span class="imp-cnt">' + byMod[m].length + '</span></h4>' +
+        byMod[m].map(recRow).join('') + '</div>';
+    }).join('');
+  }
+
+  function allHtml(p) {
+    var store = CACHE[ck(p)] || {}, seen = {}, items = [];
+    TABS.forEach(function (t) {
+      if (!t.mods.length) return;
+      var b = store[t.k]; if (!b) return;
+      b.items.forEach(function (it) {
+        var k = it.module + ':' + it.rec.id;
+        if (seen[k]) return; seen[k] = 1; items.push(it);
+      });
+    });
+    if (!items.length) return '<div class="imp-empty" style="padding:14px">لا يوجد بعد — افتح تبويبًا واحدًا على الأقل ليُقرأ، أو افتح كل التبويبات من الزر أدناه.</div>';
+    var byMod = {};
+    items.forEach(function (it) { (byMod[it.module] = byMod[it.module] || []).push(it); });
+    return Object.keys(byMod).sort().map(function (m) {
+      return '<div class="imp-sec" style="border-top:1px dashed #e7ebf1;padding-top:9px;margin-top:9px"><h4>' + esc(modAr(m)) + ' <span class="imp-cnt">' + byMod[m].length + '</span></h4>' + byMod[m].map(recRow).join('') + '</div>';
+    }).join('');
+  }
+
+  function tabCount(p, k) {
+    var b = (CACHE[ck(p)] || {})[k];
+    if (!b) return '';
+    if (k === 'all') return '';
+    return '<small>' + b.items.length + '</small>';
+  }
+
+  function paintTabs(host, p) {
+    var bar = host.querySelector('#hubTabs'); if (!bar) return;
+    bar.innerHTML = TABS.map(function (t) {
+      var on = (OPEN[ck(p)] || 'councils') === t.k;
+      return '<button type="button" class="imp-tab' + (on ? ' on' : '') + '" data-tab="' + t.k + '">' + esc(t.ar) + tabCount(p, t.k) + '</button>';
+    }).join('') + '<span class="imp-sp"></span><button type="button" class="imp-mini" id="hubAll">تحميل كل التبويبات</button>';
+    [].slice.call(bar.querySelectorAll('[data-tab]')).forEach(function (b) {
+      b.onclick = function () { OPEN[ck(p)] = b.getAttribute('data-tab'); paintTabs(host, p); paintBody(host, p); };
+    });
+    var all = bar.querySelector('#hubAll');
+    if (all) all.onclick = function () {
+      all.disabled = true; all.textContent = 'جارٍ التحميل…';
+      var jobs = TABS.filter(function (t) { return t.mods.length; }).map(function (t) {
+        return (CACHE[ck(p)] || {})[t.k] ? Promise.resolve() : loadTab(p, t);
+      });
+      Promise.all(jobs).then(function () { paintTabs(host, p); paintBody(host, p); });
+    };
+  }
+
+  function paintBody(host, p) {
+    var body = host.querySelector('#hubBody'); if (!body) return;
+    var k = OPEN[ck(p)] || 'councils';
+    var tab = TABS.filter(function (t) { return t.k === k; })[0];
+    if (!tab) return;
+    var store = CACHE[ck(p)] || {};
+    var box = store[k];
+    if (k === 'all') {
+      var any = TABS.some(function (t) { return t.mods.length && store[t.k]; });
+      body.innerHTML = allHtml(p);
+      paintFoot(host, p, any ? null : 'لم يُفتح أي تبويب بعد.');
+      wire(host, p);
+      return;
+    }
+    if (!box) {
+      body.innerHTML = '<div class="imp-empty" style="padding:16px">جارٍ قراءة ' + esc(tab.why) + '…</div>';
+      paintFoot(host, p, null);
+      loadTab(p, tab).then(function (b) {
+        if (CACHE[ck(p)] && CACHE[ck(p)][k]) { paintTabs(host, p); paintBody(host, p); }
+      }, function () {
+        body.innerHTML = '<div class="imp-al r">تعذّر تحميل ' + esc(tab.why) + '.</div>';
+      });
+      return;
+    }
+    var html = '';
+    if (box.errs.length) html += '<div class="imp-al">تعذّر تحميل: ' + esc(box.errs.join('، ')) + ' — بقية التبويب معروض.</div>';
+    if (k === 'councils') html += councilsHtml(p, box);
+    else if (k === 'decisions') html += decisionsHtml(p, box);
+    else if (k === 'misc') html += miscHtml(p, box);
+    else {
+      if (!box.items.length) html += '<div class="imp-empty" style="padding:14px">لا يوجد — لم يُعثر على خطاب أو طلب مرتبط بهذا العضو في ' + esc(tab.why) + '.</div>';
+      else {
+        var byMod = {};
+        box.items.forEach(function (it) { (byMod[it.module] = byMod[it.module] || []).push(it); });
+        html += Object.keys(byMod).sort().map(function (m) {
+          return '<div class="imp-sec" style="border-top:1px dashed #e7ebf1;padding-top:9px;margin-top:9px"><h4>' + esc(modAr(m)) + ' <span class="imp-cnt">' + byMod[m].length + '</span></h4>' + byMod[m].map(recRow).join('') + '</div>';
+        }).join('');
+      }
+    }
+    body.innerHTML = html;
+    paintFoot(host, p, null);
+    wire(host, p);
+  }
+
+  function paintFoot(host, p, note) {
+    var f = host.querySelector('#hubFoot'); if (!f) return;
+    var store = CACHE[ck(p)] || {}, reads = 0, partial = false, mods = [];
+    TABS.forEach(function (t) { var b = store[t.k]; if (b) { reads += b.reads; if (b.partial) partial = true; mods = mods.concat(b.mods); } });
+    var uniq = []; mods.forEach(function (m) { if (uniq.indexOf(m) < 0) uniq.push(m); });
+    f.innerHTML = (note ? '<div style="margin-bottom:4px">' + esc(note) + '</div>' : '') +
+      'قُرئ ' + nf(reads) + ' سجلًا' + (uniq.length ? ' من: ' + esc(uniq.map(modAr).join('، ')) : '') + '. ' +
+      (partial ? 'بعض الوحدات تجاوزت ' + nf(1000) + ' سجل، فالأعداد من أول ' + nf(1000) + ' فقط. ' : '') +
+      'كل تبويب يُقرأ مرة واحدة لكل شخص في هذه الجلسة.';
+  }
+
+  function wire(host, p) {
+    [].slice.call(host.querySelectorAll('[data-open-mod]')).forEach(function (b) {
+      b.onclick = function () {
+        var m = b.getAttribute('data-open-mod');
+        try { window.IRSHAD_MEMBERS && window.IRSHAD_MEMBERS.openModule ? window.IRSHAD_MEMBERS.openModule(m) : null; } catch (e) { }
+      };
+    });
+  }
+
+  function mount(p, host) {
+    CUR = p;
+    var el = host.querySelector('#impHub');
+    if (!el) return;
+    el.innerHTML = '<div class="imp-hub"><div class="imp-hubtabs" id="hubTabs"></div><div class="imp-hubbody" id="hubBody"></div><div class="imp-hubfoot" id="hubFoot"></div></div>';
+    paintTabs(el, p);
+    paintBody(el, p);
+  }
+
+  function count(p) {
+    var store = CACHE[ck(p)]; if (!store) return '—';
+    var seen = {}, n = 0, any = false;
+    TABS.forEach(function (t) {
+      if (!t.mods.length) return;
+      var b = store[t.k]; if (!b) return; any = true;
+      b.items.forEach(function (it) { var k = it.module + ':' + it.rec.id; if (!seen[k]) { seen[k] = 1; n++; } });
+    });
+    return any ? n : '—';
+  }
+
+  function copyLines(p) {
+    var store = CACHE[ck(p)] || {}, out = [];
+    TABS.forEach(function (t) {
+      if (!t.mods.length) return;
+      var b = store[t.k]; if (!b || !b.items.length) return;
+      out.push('— ' + t.ar + ' (' + b.items.length + '): ' + b.items.map(function (i) { return i.rec.title; }).join(' | '));
+    });
+    if (!out.length) out.push('— لم تُقرأ وحدات بعد؛ افتح التبويبات لعرض السجلات.');
+    return out;
+  }
+
+  window.IRSHAD_HUB = { mount: mount, count: count, copyLines: copyLines, cache: CACHE, tabs: TABS };
+})();
+
+</script>
 <script id="irshad-member-reports">
 /* =====================================================================
    IRSHAD — تقارير العضو: «سيرة ذاتية» و«ملف إنجاز» و«نموذج ترقية»
@@ -7064,8 +7482,10 @@ function metaLine(e){
   return bits.map(esc).join(' · ');
 }
 
+var BY='subject';   /* r27: التجميع بالموضوع أولًا، والوحدات تبقى متاحة */
 function renderResults(){
   var R=ST.res;
+  if(BY==='subject')return renderSubjects(R);
   var groups=R.groups;
   if(ST.mod)groups=groups.filter(function(g){return g.mod===ST.mod});
   var total=groups.reduce(function(a,g){return a+g.rows.length},0);
@@ -7073,8 +7493,9 @@ function renderResults(){
   if(R.groups.length){
     $chips.hidden=false;
     $chips.innerHTML='<button type="button" class="igs-chip'+(ST.mod?'':' on')+'" data-m="">الكل <i>'+R.total+'</i></button>'+
-      R.groups.map(function(g){return '<button type="button" class="igs-chip'+(ST.mod===g.mod?' on':'')+'" data-m="'+esc(g.mod)+'">'+esc(g.label)+' <i>'+g.rows.length+'</i></button>'}).join('');
-    $$('.igs-chip',root).forEach(function(b){b.onclick=function(){ST.mod=b.dataset.m;ST.sel=-1;renderResults()}});
+      R.groups.map(function(g){return '<button type="button" class="igs-chip'+(ST.mod===g.mod?' on':'')+'" data-m="'+esc(g.mod)+'">'+esc(g.label)+' <i>'+g.rows.length+'</i></button>'}).join('')+
+      '<button type="button" class="igs-chip" data-by="subject" title="تجميع النتائج بالشخص/المجلس/الموضوع">↺ مجمّع بالموضوع</button>';
+    $$('.igs-chip',root).forEach(function(b){b.onclick=function(){if(b.dataset.by){BY=b.dataset.by;ST.mod='';ST.sel=-1;renderResults();return}ST.mod=b.dataset.m;ST.sel=-1;renderResults()}});
   }else $chips.hidden=true;
   $meta.innerHTML='<b>'+total+'</b> نتيجة'+(ST.mod?' في '+esc(modAr(ST.mod)):' في '+R.groups.length+' وحدة')+
     ' <span>· '+R.ms+' م.ث</span>'+(IDX_ERR.length?' <span>· تعذّر قراءة '+IDX_ERR.length+' وحدة</span>':'');
@@ -7094,6 +7515,69 @@ function renderResults(){
     html+='</section>';
   });
   if(!total)html='<div class="igs-empty"><b>لا نتائج في هذا التصنيف</b>اختر «الكل» أو تصنيفًا آخر.</div>';
+  $body.innerHTML=html;
+  $$('.igs-r',root).forEach(function(b){b.onclick=function(){showDetail(b.dataset.id)}});
+  $$('[data-more]',root).forEach(function(b){b.onclick=function(){ST.limit+=10;renderResults()}});
+  ST.sel=-1;
+}
+
+/* ===== r27: تجميع النتائج بالموضوع (شخص / مجلس أو سجل مرتبط / وحدة) ===== */
+var NAMEF={councils:['chair','secretary'],committees:['chair'],research:['researcher'],decisions:['assignee'],letters:['signatory'],requests:['applicant'],courses:['faculty'],timetables:['faculty'],events:['recipient'],trips:['supervisors']};
+function subjectOf(h){
+  var e=h.e,d=(e.raw&&e.raw.data)||{};
+  if(e.mod==='faculty'){var t=String(e.title||'').trim();if(t)return{k:'p:'+nz(t),l:t,kind:'شخص'}}
+  var fs=NAMEF[e.mod]||[];
+  for(var i=0;i<fs.length;i++){
+    var v=d[fs[i]];
+    if(v==null||v==='')continue;
+    var arr=Array.isArray(v)?v:[v];
+    for(var j=0;j<arr.length;j++){
+      var s=typeof arr[j]==='string'?arr[j]:((arr[j]&&(arr[j].name||arr[j].title))||'');
+      s=String(s||'').replace(/\s+/g,' ').trim();
+      var sk=s.replace(/^(?:أ\.د|ا\.د|أ\.م\.د|ا\.م\.د|م\.م|د|أ|ا|م)\.?\s+/,'').trim();
+      if(s.length>=5&&!/^[\d\s.\-]+$/.test(s))return{k:'p:'+nz(sk||s),l:s,kind:'شخص'};
+    }
+  }
+  if(e.parent){
+    var pr=byId((IDX&&IDX.items)||[],e.parent);
+    return{k:'c:'+e.parent,l:(pr&&pr.title)||'سجل مرتبط',kind:'سجل مرتبط'};
+  }
+  return{k:'m:'+e.mod,l:modAr(e.mod),kind:'موضوع'};
+}
+function renderSubjects(R){
+  var rows=[];
+  R.groups.forEach(function(g){g.rows.forEach(function(h){rows.push(h)})});
+  var total=rows.length;
+  if($chips){
+    $chips.hidden=false;
+    $chips.innerHTML='<button type="button" class="igs-chip on" data-by="subject">مجمّع بالموضوع</button>'+
+      '<button type="button" class="igs-chip" data-by="module" data-m="">بالوحدات ('+R.groups.length+')</button>';
+    $$('.igs-chip',root).forEach(function(b){b.onclick=function(){BY=b.dataset.by;ST.mod=b.dataset.m||'';ST.sel=-1;renderResults()}});
+  }
+  var map={},order=[];
+  rows.forEach(function(h){
+    var s=subjectOf(h);
+    if(!map[s.k]){map[s.k]={k:s.k,l:s.l,kind:s.kind,rows:[]};order.push(s.k)}
+    map[s.k].rows.push(h);
+  });
+  order.sort(function(a,b){return map[b].rows.length-map[a].rows.length});
+  $meta.innerHTML='<b>'+total+'</b> نتيجة في <b>'+order.length+'</b> موضوعًا'+
+    ' <span>· '+R.ms+' م.ث</span>'+(IDX_ERR.length?' <span>· تعذّر قراءة '+IDX_ERR.length+' وحدة</span>':'');
+  if(!total){$body.innerHTML='<div class="igs-empty"><b>لا نتائج</b>جرّب كلمة أخرى، أو اضغط «بالوحدات» لعرض التصنيف القديم.</div>';ST.sel=-1;return}
+  var html='';
+  order.forEach(function(k){
+    var g=map[k];
+    html+='<section class="igs-g"><h3 class="igs-gh">'+esc(g.l)+'<i>'+g.rows.length+'</i><span style="font-weight:400;font-size:11px;color:#667085;margin-inline-start:6px">'+esc(g.kind)+'</span></h3>';
+    var shown=g.rows.slice(0,ST.limit);
+    shown.forEach(function(h){
+      html+='<button type="button" class="igs-r" data-id="'+esc(h.e.id)+'">'+
+        '<span class="igs-rt">'+titleHtml(h.e,R.tokens)+'</span>'+
+        '<span class="igs-rm">'+metaLine(h.e)+'</span>'+
+        snippetHtml(h.e,R.tokens)+'</button>';
+    });
+    if(g.rows.length>shown.length)html+='<button type="button" class="igs-more" data-more="1">عرض بقية نتائج '+esc(g.l)+' ('+(g.rows.length-shown.length)+')</button>';
+    html+='</section>';
+  });
   $body.innerHTML=html;
   $$('.igs-r',root).forEach(function(b){b.onclick=function(){showDetail(b.dataset.id)}});
   $$('[data-more]',root).forEach(function(b){b.onclick=function(){ST.limit+=10;renderResults()}});
@@ -8005,6 +8489,8 @@ setTimeout(strip,1600);
 window.IRSHAD_FOLLOW={open,strip};
 })();
 </script>
+
+
 
 
 </body></html>
