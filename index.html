@@ -232,6 +232,27 @@ function activateAppCheck(a){
   firebase.appCheck(a).activate(P,true);window.IRSHAD_APPCHECK_ON=true;return true;
  }catch(e){console.warn('App Check activation failed',e);return false}
 }
+/* علامة محلية: هذا المستخدم غيّر كلمة مروره المؤقتة فعلًا على هذا الجهاز.
+   القواعد لا تسمح له بمسح mustChangePassword، فبدون العلامة يعود لنفس الشاشة كل مرة. */
+const PWCK='irshad_pw_changed_';
+function pwChangedFlag(u){try{return localStorage.getItem(PWCK+String(u||''))==='1'}catch(e){return false}}
+function setPwChangedFlag(u){try{localStorage.setItem(PWCK+String(u||''),'1')}catch(e){console.warn('could not store the password-change flag',e)}}
+function clearPwChangedFlag(u){try{localStorage.removeItem(PWCK+String(u||''))}catch(e){}}
+/* شاشة الانتظار: لا إدخال، رسالة واضحة، وزر خروج */
+function showPwPending(user){
+ hideGate();
+ let ov=document.getElementById('irshadPwPending');if(ov)ov.remove();
+ const old2=document.getElementById('irshadForcePw');if(old2)old2.remove();
+ ov=document.createElement('div');ov.id='irshadPwPending';
+ ov.style.cssText='position:fixed;inset:0;z-index:2147483200;background:#07172bf2;display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:inherit';
+ ov.innerHTML='<div style="background:#fff;color:#102b55;border-radius:18px;max-width:430px;width:100%;padding:22px">' +
+  '<h2 style="margin:0 0 8px">تم تعيين كلمة مرورك</h2>' +
+  '<p style="color:#41506a;line-height:1.9;font-size:13.5px;margin:0 0 6px">لم تعد كلمة المرور المؤقتة صالحة. حسابك الآن <b>بانتظار تأكيد مدير النظام</b> لفتح الوحدات.</p>' +
+  '<p style="color:#5b6b82;line-height:1.9;font-size:12.5px;margin:0 0 14px">لا حاجة لأي إدخال هنا. أبلغ مدير النظام أنك غيّرت كلمة المرور، وبعد تأكيده ادخل بكلمتك الجديدة.</p>' +
+  '<button id="ppOut" style="background:#102b55;color:#fff;border:1px solid #c5a15a;border-radius:12px;padding:11px 18px;cursor:pointer;font-weight:800">تسجيل الخروج</button></div>';
+ document.body.append(ov);
+ ov.querySelector('#ppOut').onclick=async()=>{try{await auth.signOut()}catch(_){}location.reload()};
+}
 function forcePasswordChange(user,ref){
  hideGate();
  let ov=document.getElementById('irshadForcePw');if(ov)ov.remove();
@@ -252,6 +273,7 @@ function forcePasswordChange(user,ref){
   try{
    await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email,o));
    await user.updatePassword(n);
+   setPwChangedFlag(user.uid);
   }catch(e){
    q('#fpGo').disabled=false;
    msg(({'auth/wrong-password':'كلمة المرور المؤقتة غير صحيحة.','auth/invalid-credential':'كلمة المرور المؤقتة غير صحيحة.','auth/weak-password':'كلمة المرور ضعيفة، اختر أقوى.','auth/too-many-requests':'محاولات كثيرة، انتظر قليلًا ثم أعد المحاولة.'})[e.code]||('تعذر الحفظ: '+(e.code||e.message)));return}
@@ -296,7 +318,11 @@ const ref=db.collection('irshad_users').doc(actualUid);const snap=await ref.get(
 if(!snap.exists){await auth.signOut();showGate('هذا الحساب غير مسجّل لدى إدارة النظام. الحسابات تُنشأ بواسطة الإدارة فقط؛ تواصل مع إدارة القسم.');return}
 const p=snap.data();
 if(p.status!=='approved'){await auth.signOut();showGate(p.status==='rejected'?'تم رفض طلب الحساب. يرجى التواصل مع إدارة النظام.':p.status==='disabled'?'تم تعطيل هذا الحساب. يرجى التواصل مع إدارة النظام.':'حسابك قيد مراجعة الإدارة. لن تُتاح الوحدات قبل الموافقة.');return}
-if(p.mustChangePassword===true){forcePasswordChange(user,ref);return}
+if(p.mustChangePassword===true){
+  if(pwChangedFlag(actualUid)){showPwPending(user);return}
+  forcePasswordChange(user,ref);return
+}
+if(pwChangedFlag(actualUid))clearPwChangedFlag(actualUid);
 applyGrants(p);hideGate();startIdle();
 if(needsReload){needsReload=false;location.reload()}
 }catch(e){await auth.signOut();showGate('تعذر التحقق من اعتماد الحساب ('+(e.code||'unknown')+'): '+e.message+'\nالمشروع: '+CFG.projectId+'\nUID: '+actualUid+'\nراجع قواعد Firestore (firestore.rules) وتأكد من إنشاء قاعدة Firestore.')}}
@@ -2885,7 +2911,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-20-r39';
+window.IRSHAD_BUILD='2026-12-20-r40';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 window.IRSHAD_DATA={api,download,seed,grantsFor,parseCouncil,saveCouncils,openCouncilImport,showToast,quickBackup,oneClickBackup,tools:{analyzeBackup,applyRestore,syncRequests,nextCouncil,reportHtml,tRequests,tReport,nameMatch,suggestFaculty,facultyFromProfile,linkFaculty,autoSyncProfiles,tProfile,tMembers,buildBackup,profPct,PROF_FIELDS,checkAndNotify,notifyNow,minutesHtml,councilMinutesHtml,openMinutes,collectReminders,statsData,lettersPlan,autoRecipient,parseRoutes,DEF_ROUTES,openTools}};
