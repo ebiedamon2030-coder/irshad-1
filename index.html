@@ -5881,6 +5881,20 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       h += section('سجل «أعضاء القسم»', p.fac.length, p.fac.map(function (r) { return recRow(r, 'سجل أعضاء القسم', 'ref'); }).join(''));
     }
 
+    if ((pr.publications || []).length) {
+      var _ps = (window.IRSHAD_PUBS && IRSHAD_PUBS.stats) ? IRSHAD_PUBS.stats(pr.publications) : { count: pr.publications.length, citations: 0, cited: 0, minYear: null, maxYear: null };
+      var _sorted = pr.publications.slice().sort(function (a, b) { return (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0); });
+      h += section('الإنتاج العلمي', _ps.count,
+        '<div class="imp-pubstat">' +
+          '<span><b>' + _ps.count + '</b> عملًا</span>' +
+          '<span><b>' + _ps.citations + '</b> استشهادًا' + (_ps.cited ? '' : ' (غير متاح)') + '</span>' +
+          '<span>' + (_ps.minYear ? ('من ' + _ps.minYear + ' إلى ' + _ps.maxYear) : 'بلا سنوات مسجّلة') + '</span>' +
+        '</div>' +
+        '<ol class="imp-pubs">' + _sorted.map(function (x) {
+          return '<li>' + esc((window.IRSHAD_PUBS && IRSHAD_PUBS.pubLine) ? IRSHAD_PUBS.pubLine(x) : (x.title || '')) + '</li>';
+        }).join('') + '</ol>');
+    }
+
     h += '<div id="impHub"></div>';
 
     var notes = [];
@@ -5899,6 +5913,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '<button type="button" id="impCopy">نسخ ملخص العضو</button>' +
       (pr.email ? '<button type="button" data-mail="' + esc(pr.email) + '">مراسلة العضو</button>' : '') +
       '<button type="button" id="impImport">استيراد بيانات من ملف</button>' +
+      '<button type="button" id="impPubs">استيراد الإنتاج العلمي</button>' +
       '<button type="button" id="impMergeOther">دمج مع شخص آخر…</button></div>' +
       '<div class="imp-legend" style="margin-top:8px">التقارير الثلاثة تُبنى من نفس البيانات المعروضة أعلاه — بلا إضافة أو تخمين — وتُطبع A4. كل خانة بلا بيانات تظهر مكتوبًا عليها «ناقص».</div>';
 
@@ -5927,6 +5942,13 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     host.querySelectorAll('[data-undo]').forEach(function (b) { b.onclick = function () { undoMerge(b.getAttribute('data-undo'), b); }; });
     var mo = host.querySelector('#impMergeOther');
     if (mo) mo.onclick = function () { openPicker(p); };
+    var pbB = host.querySelector('#impPubs');
+    if (pbB) pbB.onclick = function () {
+      try {
+        if (!window.IRSHAD_PUBS) { alert('وحدة استيراد الإنتاج العلمي غير محمّلة — أعد تحميل الصفحة.'); return; }
+        IRSHAD_PUBS.open({ uid: (p.profile && p.profile.uid) || '', name: p.name || '', orcid: (pr && pr.orcid) || '' });
+      } catch (e) { alert('تعذر فتح الاستيراد: ' + (e && e.message || e)); }
+    };
     var impB = host.querySelector('#impImport');
     if (impB) impB.onclick = function () {
       try { if (window.IRSHAD_IMPORT && IRSHAD_IMPORT.openCV) IRSHAD_IMPORT.openCV(p); else alert('وحدة الاستيراد لم تُحمّل — أعد تحميل الصفحة.'); }
@@ -6803,7 +6825,16 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
   /* --- الإنتاج العلمي --- */
   function secPub(m, ctx) {
     var pr = m.pr, fd = m.fd;
-    var pub = lines(fd.publications).filter(function (x) { return !/^(ORCID|Google Scholar|ResearchGate)\s*:/i.test(x); });
+    var pub = (pr.publications || []).map(function (x) {
+      return (window.IRSHAD_PUBS && IRSHAD_PUBS.pubLine) ? IRSHAD_PUBS.pubLine(x) : String((x && x.title) || '');
+    }).filter(Boolean)
+      .concat(lines(fd.publications).filter(function (x) { return !/^(ORCID|Google Scholar|ResearchGate)\s*:/i.test(x); }));
+    var _seenPub = {};
+    pub = pub.filter(function (x) {
+      var k = String(x).replace(/[^0-9a-zA-Z\u0600-\u06FF]+/g, ' ').trim().toLowerCase();
+      if (!k || _seenPub[k]) return false;
+      _seenPub[k] = 1; return true;
+    });
     var links = [pr.orcid && 'ORCID: ' + pr.orcid, pr.scholar && 'Google Scholar: ' + pr.scholar, pr.researchgate && 'ResearchGate: ' + pr.researchgate].filter(Boolean);
     var body = '';
     if (pub.length) body += '<ol class="rd-ol">' + pub.map(function (x) { return '<li dir="auto">' + esc(x) + '</li>'; }).join('') + '</ol>';
@@ -9950,6 +9981,10 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   sync();
 })();
 </script><style id="irshad-import-css">
+#impOvl .imp-pubs{margin:6px 0 0;padding-inline-start:20px;font-size:12.5px;line-height:1.9}
+#impOvl .imp-pubs li{margin:3px 0}
+#impOvl .imp-pubstat{display:flex;gap:14px;flex-wrap:wrap;background:#f4f7fb;border:1px solid #e3e8f0;border-radius:10px;padding:7px 10px;font-size:12.5px;color:#3b4a63;margin:2px 0 8px}
+#impOvl .imp-pubstat b{color:#102b55}
 .im-ovl{position:fixed;inset:0;z-index:2147481600;background:#07172bcc;display:flex;align-items:center;justify-content:center;padding:12px;direction:rtl;font-family:inherit}
 .im-box{background:#fff;color:#102b55;border-radius:18px;max-width:980px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #0005}
 .im-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:16px 18px;border-bottom:1px solid #e3e8f0}
@@ -10507,6 +10542,385 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   }
   window.IRSHAD_ME={open:open,close:function(){if(S.root)S.root.style.display='none'},refresh:function(){S.data=null;if(S.root){load().then(function(d){S.data=d;paint()})}}};
   setInterval(nav,2000);setTimeout(nav,1200);
+})();
+
+</script>
+<script id="irshad-pubs">
+(function(){
+  if(window.IRSHAD_PUBS) return;
+  var S={ov:null,items:[],existing:{},uid:'',name:''};
+
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function norm(s){return String(s==null?'':s).replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^0-9a-zA-Z\u0600-\u06FF]+/g,' ').replace(/\s+/g,' ').trim().toLowerCase()}
+  function db(){try{var A=window.IRSHADAccess;return (A&&A.db)?A.db():null}catch(e){return null}}
+  function myUid(){
+    try{var A=window.IRSHADAccess,u=A&&A.auth&&A.auth().currentUser;if(u&&u.uid)return u.uid}catch(e){}
+    try{var p=window.IRSHADAccess&&IRSHADAccess.getProfile&&IRSHADAccess.getProfile();return (p&&p.uid)||''}catch(e){return ''}
+  }
+  function cleanDoi(v){return String(v==null?'':v).replace(/^https?:\/\/(dx\.)?doi\.org\//i,'').trim()}
+
+  function keyOf(p){
+    var doi=cleanDoi(p.doi);
+    if(doi)return 'd:'+norm(doi);
+    return 't:'+norm(p.title)+'|'+String(p.year||'');
+  }
+  function authorsText(p){
+    if(p.authors_text)return p.authors_text;
+    if(Array.isArray(p.authors))return p.authors.map(function(a){return a&&(a.name||a)}).filter(Boolean).join('، ');
+    return String(p.authors||'');
+  }
+  function pubLine(p){
+    var a=authorsText(p), t=String(p.title||'').trim(), j=String(p.journal||'').trim();
+    var vol=[p.volume,p.issue].filter(Boolean).join('(')+(p.issue?')':'');
+    var y=String(p.year||'').trim();
+    var s=[];
+    if(a)s.push(a.replace(/\s*،\s*$/,''));
+    s.push((y?'('+y+'). ':'')+t);
+    if(j)s.push(j+(vol?', '+vol:'')+(p.page?', '+p.page:''));
+    if(p.doi)s.push('https://doi.org/'+cleanDoi(p.doi));
+    return s.filter(Boolean).join('. ').replace(/\.\.+/g,'.');
+  }
+
+  /* ---------------- ORCID ---------------- */
+  async function fetchOrcid(raw){
+    var id=String(raw||'').trim().replace(/^https?:\/\/(www\.)?orcid\.org\//i,'').replace(/\s/g,'');
+    if(!id) throw new Error('اكتب رقم ORCID أولًا (الصيغة: 0000-0000-0000-0000).');
+    if(!/^\d{4}-?\d{4}-?\d{4}-?\d{3}[\dXx]$/.test(id)) throw new Error('صيغة ORCID غير صحيحة — الصيغة الصحيحة: 0000-0000-0000-0000.');
+    id=id.replace(/^(\d{4})(\d{4})(\d{4})(\d{3}[\dXx])$/,'$1-$2-$3-$4').toUpperCase();
+    var r=await fetch('https://pub.orcid.org/v3.0/'+id+'/works',{headers:{Accept:'application/json'}});
+    if(r.status===404) throw new Error('ORCID غير موجود: '+id+' — تأكد من الرقم.');
+    if(!r.ok) throw new Error('ORCID لم يرجع بيانات (رمز '+r.status+'). جرّب بعد قليل.');
+    var j=await r.json(), out=[];
+    (j.group||[]).forEach(function(g){
+      var w=(g['work-summary']||[])[0]; if(!w) return;
+      var ids=((w['external-ids']||{})['external-id']||[]);
+      var doi='', issn=[];
+      ids.forEach(function(e){
+        var t=String(e['external-id-type']||'').toLowerCase(), v=String(e['external-id-value']||'').trim();
+        if(t==='doi'&&!doi)doi=cleanDoi(v);
+        if(t==='issn'&&v&&issn.indexOf(v)<0)issn.push(v);
+      });
+      var pd=w['publication-date']||{}, y=(pd.year||{}).value||'', mo=(pd.month||{}).value||'', d=(pd.day||{}).value||'';
+      var t=((w.title||{}).title||{}).value||'';
+      if(!t)return;
+      out.push({
+        title:String(t).trim(),
+        type:String(w.type||''),
+        journal:String(((w['journal-title']||{}).value)||'').trim(),
+        issn:issn,
+        publisher:'', volume:'', issue:'', page:'',
+        date:(y?y+'-'+String(mo||'1').padStart(2,'0')+'-'+String(d||'1').padStart(2,'0'):''),
+        year:String(y||''),
+        authors:[], authors_text:'',
+        doi:doi, url:(doi?'https://doi.org/'+doi:''),
+        citations:null,
+        source:'ORCID', fetched_at:new Date().toISOString(),
+        rank:''
+      });
+    });
+    return {orcid:id,items:out};
+  }
+
+  /* ---------------- Crossref ---------------- */
+  async function crossref(doi){
+    var d=cleanDoi(doi);
+    if(!d)return null;
+    try{
+      var r=await fetch('https://api.crossref.org/works/'+encodeURIComponent(d));
+      if(!r.ok)return null;
+      var m=((await r.json())||{}).message||{};
+      var dp=((m.issued||{})['date-parts']||[[]])[0]||[];
+      var authors=(m.author||[]).map(function(a){
+        return {name:((a.given||'')+' '+(a.family||'')).trim()||a.name||'', sequence:a.sequence||'', affiliation:((a.affiliation||[])[0]||{}).name||''};
+      }).filter(function(a){return a.name});
+      return {
+        title:((m.title||[])[0]||''),
+        journal:((m['container-title']||[])[0]||''),
+        issn:(m.ISSN||[]).slice(),
+        publisher:(m.publisher||''),
+        volume:(m.volume&&String(m.volume)!=='0'?String(m.volume):''), issue:(m.issue&&String(m.issue)!=='0'?String(m.issue):''), page:(m.page&&String(m.page)!=='0'?String(m.page):''),
+        type:(m.type||''),
+        date:(dp.length?dp[0]+'-'+String(dp[1]||1).padStart(2,'0')+'-'+String(dp[2]||1).padStart(2,'0'):''),
+        year:(dp.length?String(dp[0]):''),
+        authors:authors,
+        authors_text:authors.map(function(a){return a.name}).join('، '),
+        citations:(typeof m['is-referenced-by-count']==='number'?m['is-referenced-by-count']:null),
+        url:(m.URL||''),
+        source:'Crossref'
+      };
+    }catch(e){return null}
+  }
+
+  /* ---------------- BibTeX / RIS ---------------- */
+  function parseBibtex(txt){
+    var s=String(txt||''), out=[], re=/@([a-zA-Z]+)\s*[{(]/g, m;
+    function clean(v){
+      v=String(v||'').trim().replace(/,$/,'');
+      if((v.charAt(0)==='{'&&v.charAt(v.length-1)==='}')||(v.charAt(0)==='"'&&v.charAt(v.length-1)==='"'))v=v.slice(1,-1);
+      return v.replace(/[{}]/g,'').replace(/\s+/g,' ').trim();
+    }
+    while((m=re.exec(s))){
+      var type=m[1].toLowerCase();
+      var i=re.lastIndex, depth=1, j=i;
+      while(j<s.length&&depth>0){ var ch=s.charAt(j); if(ch==='{')depth++; else if(ch==='}')depth--; j++ }
+      var body=s.slice(i,depth>0?s.length:j-1);
+      var comma=body.indexOf(',');
+      if(comma<0)continue;
+      body=body.slice(comma+1);
+      var parts=body.split(/,\s*(?=[a-zA-Z][a-zA-Z0-9_-]*\s*=)/), F={};
+      parts.forEach(function(pp){
+        var k=pp.match(/^\s*([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*([\s\S]*)$/);
+        if(k)F[k[1].toLowerCase()]=clean(k[2]);
+      });
+      var title=F.title||'', year=F.year||'', journal=F.journal||F.booktitle||'';
+      if(!title)continue;
+      var auths=String(F.author||'').split(/\s+and\s+/i).map(function(x){return x.trim()}).filter(Boolean);
+      out.push({
+        title:title,type:type,journal:journal,
+        issn:(F.issn?[F.issn]:[]),publisher:F.publisher||'',
+        volume:F.volume||'',issue:F.number||F.issue||'',page:F.pages||'',
+        date:(year?year+'-01-01':''),year:year,
+        authors:auths.map(function(n){return {name:n,sequence:''}}),
+        authors_text:auths.join('، '),
+        doi:cleanDoi(F.doi||''),url:(F.url||''),
+        citations:null,source:'BibTeX',fetched_at:new Date().toISOString(),rank:''
+      });
+    }
+    return out;
+  }
+  function parseRis(txt){
+    var out=[], cur={}, lines=String(txt||'').split(/\r?\n/);
+    function push(){
+      if(cur.TI||cur.T1){
+        var py=String(cur.PY||cur.Y1||'').trim();
+        var auths=String(cur.AU||cur.A1||'').split(/\s*;\s*/).map(function(x){return x.trim()}).filter(Boolean);
+        out.push({
+          title:String(cur.TI||cur.T1||'').trim(),
+          type:String(cur.TY||'').trim(),
+          journal:String(cur.JO||cur.JF||cur.T2||'').trim(),
+          issn:(cur.SN?[String(cur.SN).trim()]:[]),
+          publisher:String(cur.PB||'').trim(),
+          volume:String(cur.VL||'').trim(),issue:String(cur.IS||'').trim(),page:String(cur.SP||'').trim(),
+          date:(py?py+'-01-01':''),year:py,
+          authors:auths.map(function(n){return {name:n,sequence:''}}),
+          authors_text:auths.join('، '),
+          doi:cleanDoi(cur.DO||''),url:String(cur.UR||'').trim(),
+          citations:null,source:'RIS',fetched_at:new Date().toISOString(),rank:''
+        });
+      }
+      cur={};
+    }
+    lines.forEach(function(l){
+      var m=l.match(/^([A-Z][A-Z0-9])\s{2}-\s?(.*)$/);
+      if(!m)return;
+      var tag=m[1], val=m[2];
+      if(tag==='TY'){cur={};cur.TY=val;return}
+      if(tag==='ER'){push();return}
+      if(cur[tag])cur[tag]=cur[tag]+'؛ '+val; else cur[tag]=val;
+    });
+    if(cur.TI||cur.T1)push();
+    return out;
+  }
+
+  /* ---------------- الحفظ ---------------- */
+  async function savePubs(uid, items){
+    var d=db(); if(!d)throw new Error('طبقة قاعدة البيانات غير محمّلة.');
+    if(!uid)throw new Error('لا يوجد حساب دخول مرتبط بهذا العضو — لا يمكن الحفظ في الملف الشخصي.');
+    var ref=d.collection('irshad_profiles').doc(uid);
+    var snap=await ref.get();
+    var cur=((snap.exists&&(snap.data()||{}).publications)||[]).slice();
+    var seen={};
+    cur.forEach(function(p){seen[keyOf(p)]=1});
+    var add=[];
+    items.forEach(function(p){
+      var k=keyOf(p);
+      if(seen[k])return;
+      seen[k]=1;
+      add.push({
+        title:p.title, type:p.type||'', journal:p.journal||'', issn:p.issn||[],
+        publisher:p.publisher||'', volume:p.volume||'', issue:p.issue||'', page:p.page||'',
+        date:p.date||'', year:p.year||'',
+        authors:p.authors||[], authors_text:authorsText(p),
+        doi:cleanDoi(p.doi), url:p.url||(p.doi?'https://doi.org/'+cleanDoi(p.doi):''),
+        citations:(typeof p.citations==='number'?p.citations:null),
+        rank:'', source:p.source||'', fetched_at:p.fetched_at||new Date().toISOString(),
+        added_at:new Date().toISOString(), added_by:myUid()
+      });
+    });
+    var all=cur.concat(add);
+    await ref.set({publications:all,publications_text:all.map(pubLine).join('\n'),publications_updated_at:new Date().toISOString()},{merge:true});
+    return {added:add.length,skipped:items.length-add.length,total:all.length};
+  }
+
+  function stats(pubs){
+    pubs=pubs||[];
+    var years=pubs.map(function(p){return parseInt(p.year,10)}).filter(function(y){return y>1900});
+    var cites=pubs.reduce(function(a,p){return a+(typeof p.citations==='number'?p.citations:0)},0);
+    var known=pubs.filter(function(p){return typeof p.citations==='number'}).length;
+    return {count:pubs.length,citations:cites,cited:known,minYear:years.length?Math.min.apply(null,years):null,maxYear:years.length?Math.max.apply(null,years):null};
+  }
+
+  /* ---------------- الواجهة ---------------- */
+  function render(){
+    var ov=S.ov; if(!ov)return;
+    var box=ov.querySelector('#pbList');
+    if(!S.items.length){
+      box.innerHTML='<div class="im-msg" style="margin:0">لا نتائج بعد — اكتب رقم ORCID واضغط «اجلب من ORCID»، أو ارفع ملف BibTeX / RIS.</div>';
+      ov.querySelector('#pbSave').style.display='none';
+      ov.querySelector('#pbCount').textContent='';
+      return;
+    }
+    var sel=S.items.filter(function(x){return x._on&&!x._dup}).length;
+    box.innerHTML=S.items.map(function(p,i){
+      var dup=p._dup;
+      var _v=String(p.volume||''),_i=String(p.issue||''),_p=String(p.page||'');
+      if(_v==='0')_v=''; if(_i==='0')_i=''; if(_p==='0'||_p==='0-0')_p='';
+      var bits=[p.journal,_v?('مجلد '+_v):'',_i?('عدد '+_i):'',_p].filter(Boolean).join(' · ');
+      var meta=[];
+      if(p.publisher)meta.push(p.publisher);
+      if(p.issn&&p.issn.length)meta.push('ISSN '+p.issn.join('، '));
+      if(typeof p.citations==='number')meta.push(p.citations+' استشهاد');
+      return '<div class="im-item" style="'+(dup?'opacity:.62;background:#f7f9fc':'')+'">'+
+        '<div class="im-item-h"><label class="im-pick"><input type="checkbox" data-i="'+i+'" '+(p._on&&!dup?'checked':'')+' '+(dup?'disabled':'')+'> '+
+        '<span>'+esc(p.year||'—')+' · '+esc(p.type||'')+(p.source?' · '+esc(p.source):'')+'</span></label>'+
+        (dup?'<span class="im-hint im-no">موجود في ملفك</span>':(p.doi?'<span class="im-hint" dir="ltr" style="unicode-bidi:embed">'+esc(p.doi)+'</span>':'<span class="im-hint"></span>'))+'</div>'+
+        '<div style="font-weight:700;font-size:13px">'+esc(p.title)+'</div>'+
+        (bits?'<div class="im-hint" style="font-size:11.5px">'+esc(bits)+'</div>':'')+
+        (meta.length?'<div class="im-hint" style="font-size:11.5px">'+esc(meta.join(' — '))+'</div>':'')+
+        (p.authors_text?'<div class="im-hint" style="font-size:11.5px">'+esc(p.authors_text)+'</div>':'')+
+      '</div>';
+    }).join('');
+    box.querySelectorAll('[data-i]').forEach(function(cb){
+      cb.onchange=function(){var it=S.items[+cb.dataset.i];if(it)it._on=cb.checked;render()};
+    });
+    ov.querySelector('#pbSave').style.display=sel?'inline-block':'none';
+    ov.querySelector('#pbSave').textContent='أضف للملف ('+sel+')';
+    ov.querySelector('#pbCount').textContent=S.items.length+' عملًا — '+sel+' محدد';
+  }
+
+  async function enrich(){
+    var ov=S.ov;
+    var todo=S.items.filter(function(p){return p.doi});
+    if(!todo.length)return;
+    var cap=Math.min(todo.length,20), done=0;
+    for(var i=0;i<cap;i++){
+      var p=todo[i], st=ov.querySelector('#pbMsg');
+      if(st){st.className='im-msg';st.textContent='جارٍ إكمال بيانات المجلة والمؤلفين والاستشهادات من Crossref… ('+(i+1)+'/'+cap+')'}
+      var x=await crossref(p.doi);
+      if(x){
+        if(x.journal)p.journal=x.journal;
+        if(x.issn&&x.issn.length)p.issn=x.issn;
+        if(x.publisher)p.publisher=x.publisher;
+        if(x.volume)p.volume=x.volume;
+        if(x.issue)p.issue=x.issue;
+        if(x.page)p.page=x.page;
+        if(x.date)p.date=x.date;
+        if(x.year)p.year=x.year;
+        if(x.authors&&x.authors.length){p.authors=x.authors;p.authors_text=x.authors_text}
+        if(x.type)p.type=x.type;
+        if(x.citations!=null)p.citations=x.citations;
+        if(x.url)p.url=x.url;
+        p.source='ORCID+Crossref';
+      }
+      done++;
+      render();
+    }
+    var st2=ov.querySelector('#pbMsg');
+    if(st2){st2.className='im-msg ok';st2.textContent='تم تجهيز القائمة'+(done?' ('+done+' عملًا استُكملت من Crossref)':'')+'. راجع وحدد ما تريد إضافته — لا يُحفظ شيء قبل ضغط «أضف للملف».'}
+  }
+
+  async function open(opt){
+    opt=opt||{};
+    if(S.ov){S.ov.style.display='flex';return}
+    var d=db();
+    S.uid=opt.uid||myUid();
+    S.name=opt.name||'';
+    var prof={}, orcid=opt.orcid||'';
+    if(d&&S.uid){
+      try{var s=await d.collection('irshad_profiles').doc(S.uid).get();if(s.exists)prof=s.data()||{}}catch(e){}
+    }
+    if(!orcid)orcid=prof.orcid||'';
+    S.existing={};
+    ((prof.publications)||[]).forEach(function(p){S.existing[keyOf(p)]=1});
+
+    var ov=document.createElement('div');
+    ov.className='im-ovl';
+    ov.innerHTML='<div class="im-box"><div class="im-hd"><div><b class="im-t">استيراد الإنتاج العلمي</b>'+
+      '<div class="im-s">من ORCID (مع استكمال المجلة والناشر والمجلد والصفحات والمؤلفين والاستشهادات من Crossref) أو من ملف BibTeX / RIS. القراءة من المتصفح مباشرة، والمراجعة قبل أي حفظ — لا يُحفظ شيء تلقائيًا.'+(S.name?' — <b>'+esc(S.name)+'</b>':'')+'</div></div>'+
+      '<button type="button" class="im-x" data-x>إغلاق ✕</button></div>'+
+      '<div class="im-bd">'+
+        '<div class="im-grid" style="grid-template-columns:2fr 1fr 1fr;align-items:end">'+
+          '<label class="im-f"><span>ORCID iD</span><input id="pbOrcid" value="'+esc(orcid)+'" placeholder="0000-0000-0000-0000" dir="ltr"></label>'+
+          '<button type="button" class="im-b pri" id="pbFetch">اجلب من ORCID</button>'+
+          '<button type="button" class="im-b" id="pbFile">رفع BibTeX / RIS</button>'+
+        '</div>'+
+        '<div class="im-msg" id="pbMsg" style="margin-top:10px">'+(orcid?'اضغط «اجلب من ORCID» لقراءة أعمالك.':'لا يوجد ORCID مسجّل في ملفك — اكتبه هنا أو أضفه من «تعديل ملفي الشخصي».')+'</div>'+
+        '<div id="pbList"></div>'+
+      '</div>'+
+      '<div class="im-ft"><button type="button" class="im-b pri" id="pbSave" style="display:none">أضف للملف</button><span class="im-hint" id="pbCount"></span></div></div>';
+    document.body.appendChild(ov);
+    S.ov=ov;
+    ov.querySelector('[data-x]').onclick=function(){ov.remove();S.ov=null;S.items=[]};
+    render();
+
+    ov.querySelector('#pbFetch').onclick=async function(){
+      var btn=this, msg=ov.querySelector('#pbMsg');
+      var id=ov.querySelector('#pbOrcid').value.trim();
+      btn.disabled=true; msg.className='im-msg'; msg.textContent='جارٍ القراءة من ORCID…';
+      try{
+        var r=await fetchOrcid(id);
+        S.items=r.items.map(function(p){p._on=true;p._dup=!!S.existing[keyOf(p)];return p});
+        if(!S.items.length){msg.className='im-msg err';msg.textContent='ORCID رجع بدون أي أعمال مسجّلة. أضف أعمالك على orcid.org ثم أعد المحاولة.';render();return}
+        var dup=S.items.filter(function(p){return p._dup}).length;
+        msg.className='im-msg ok';
+        msg.textContent='تم جلب '+S.items.length+' عملًا من ORCID'+(dup?' — '+dup+' منها موجود في ملفك بالفعل وتم استبعادها':'')+'.';
+        render();
+        enrich();
+      }catch(e){msg.className='im-msg err';msg.textContent=String(e&&e.message||e);render()}
+      finally{btn.disabled=false}
+    };
+
+    ov.querySelector('#pbFile').onclick=function(){
+      var inp=document.createElement('input');inp.type='file';inp.accept='.bib,.ris,.txt';
+      inp.onchange=async function(){
+        var f=inp.files&&inp.files[0]; if(!f)return;
+        var msg=ov.querySelector('#pbMsg');
+        try{
+          var txt=await f.text();
+          var list=String(f.name).toLowerCase().slice(-4)==='.ris'?parseRis(txt):parseBibtex(txt);
+          if(!list.length)list=parseRis(txt);
+          if(!list.length){msg.className='im-msg err';msg.textContent='لم أقرأ أي عمل من الملف. تأكد أنه BibTeX (.bib) أو RIS (.ris).';return}
+          list.forEach(function(p){p._on=true;p._dup=!!S.existing[keyOf(p)]});
+          S.items=list;
+          msg.className='im-msg ok';
+          msg.textContent='قُرئ '+list.length+' عملًا من «'+f.name+'». راجع قبل الحفظ.';
+          render();
+          enrich();
+        }catch(e){msg.className='im-msg err';msg.textContent='تعذر قراءة الملف: '+(e&&e.message||e)}
+      };
+      inp.click();
+    };
+
+    ov.querySelector('#pbSave').onclick=async function(){
+      var btn=this, msg=ov.querySelector('#pbMsg');
+      var sel=S.items.filter(function(p){return p._on&&!p._dup});
+      if(!sel.length){msg.className='im-msg err';msg.textContent='لم تحدد أي عمل.';return}
+      if(!confirm('إضافة '+sel.length+' عملًا إلى الإنتاج العلمي في ملف «'+(S.name||'')+'»؟'))return;
+      btn.disabled=true; msg.className='im-msg'; msg.textContent='جارٍ الحفظ…';
+      try{
+        var r=await savePubs(S.uid,sel);
+        msg.className='im-msg ok';
+        msg.textContent='تمت إضافة '+r.added+' عملًا'+(r.skipped?' (تخطّي '+r.skipped+' مكرر)':'')+' — إجمالي إنتاجك الآن '+r.total+' عملًا.';
+        S.items=S.items.map(function(p){if(p._on&&!p._dup){p._dup=true;p._on=false}return p});
+        render();
+        btn.disabled=false;btn.style.display='none';
+        try{window.IRSHAD_ME&&IRSHAD_ME.refresh&&IRSHAD_ME.refresh()}catch(e){}
+        try{window.IRSHAD_MEMBERS&&IRSHAD_MEMBERS.refresh&&IRSHAD_MEMBERS.refresh()}catch(e){}
+      }catch(e){btn.disabled=false;msg.className='im-msg err';msg.textContent='تعذر الحفظ: '+(e&&e.message||e)}
+    };
+  }
+
+  window.IRSHAD_PUBS={open:open,fetchOrcid:fetchOrcid,crossref:crossref,parseBibtex:parseBibtex,parseRis:parseRis,pubLine:pubLine,keyOf:keyOf,savePubs:savePubs,stats:stats,authorsText:authorsText};
 })();
 
 </script>
