@@ -9691,7 +9691,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     const qq = s => body().querySelector(s);
     if (qq('#cnNew')) qq('#cnNew').onclick = () => { S.showNew = true; S.newNo = null; render() };
     if (qq('#cnImportDoc')) qq('#cnImportDoc').onclick = () => {
-      try { if (window.IRSHAD_DATA && IRSHAD_DATA.tools.openCouncilImport) IRSHAD_DATA.tools.openCouncilImport(); else alert('وحدة الاستيراد غير محمّلة — أعد تحميل الصفحة.'); }
+      try { if (window.IRSHAD_DATA && IRSHAD_DATA.openCouncilImport) IRSHAD_DATA.openCouncilImport(); else alert('وحدة الاستيراد غير محمّلة — أعد تحميل الصفحة.'); }
       catch (e) { alert('تعذر فتح الاستيراد: ' + (e && e.message || e)); }
     };
     if (qq('#cnImport')) qq('#cnImport').onclick = () => { const b = document.getElementById('iaOpen'); if (b) b.click(); else alert('وحدة الاستيراد غير محمّلة.') };
@@ -10431,6 +10431,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     acts+='<button type="button" class="me-b" data-act="myreq">طلباتي ومتابعتها</button>';
     if(D.fac.length)acts+='<button type="button" class="me-b" data-act="cv">سيرتي الذاتية</button>';
     if(D.fac.length)acts+='<button type="button" class="me-b" data-act="ach">ملف إنجازي</button>';
+    acts+='<button type="button" class="me-b" data-act="pubs">استيراد الإنتاج العلمي</button>';
     if(p.role==='admin')acts+='<button type="button" class="me-b" data-act="members">ملف العضو (كل الأعضاء)</button>';
     if(canDo('councils','view')||p.role==='admin')acts+='<button type="button" class="me-b" data-act="councils">مجالس القسم</button>';
     h+=card('إجراءاتي','<div class="me-row" style="margin-top:4px">'+acts+'</div>');
@@ -10452,6 +10453,27 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     ].join('');
     h+=card('بياناتي',kvHtml?'<table class="me-kv">'+kvHtml+'</table>':'<div class="me-mu">لا توجد بيانات بعد — ابدأ من «تعديل ملفي الشخصي».</div>',
       '<button type="button" class="me-b" data-act="profile">تعديل</button>');
+
+    var pubs=(pr.publications||[]);
+    if(pubs.length){
+      var st=(window.IRSHAD_PUBS&&IRSHAD_PUBS.stats)?IRSHAD_PUBS.stats(pubs):{count:pubs.length,citations:0,cited:0,minYear:null,maxYear:null};
+      var sorted=pubs.slice().sort(function(a,b){return (parseInt(b.year,10)||0)-(parseInt(a.year,10)||0)});
+      h+=card('إنتاجي العلمي',
+        '<div class="me-row" style="gap:16px;margin:2px 0 8px;font-size:13px">'+
+          '<span><b style="font-size:16px">'+st.count+'</b> <span class="me-mu">عملًا</span></span>'+
+          '<span><b style="font-size:16px">'+st.citations+'</b> <span class="me-mu">استشهادًا'+(st.cited?'':' — غير متاح')+'</span></span>'+
+          '<span class="me-mu">'+(st.minYear?('من '+st.minYear+' إلى '+st.maxYear):'بلا سنوات مسجّلة')+'</span>'+
+        '</div>'+
+        sorted.slice(0,5).map(function(x){
+          var line=(window.IRSHAD_PUBS&&IRSHAD_PUBS.pubLine)?IRSHAD_PUBS.pubLine(x):String(x.title||'');
+          return rowItem(esc(x.title||''),esc([x.journal,x.year].filter(Boolean).join(' · ')),(typeof x.citations==='number'?('<span style="color:#1b7a3d;font-weight:700">'+x.citations+'</span> استشهاد'):''));
+        }).join('')+
+        (pubs.length>5?'<div class="me-mu">+ '+(pubs.length-5)+' عملًا آخر</div>':'')+
+        '<div class="me-row" style="margin-top:8px"><button type="button" class="me-b" data-act="pubs">إضافة/تحديث من ORCID</button></div>');
+    } else {
+      h+=card('إنتاجي العلمي','<div class="me-mu">لا يوجد إنتاج علمي مسجّل بعد — اسحبه من ORCID أو ارفع ملف BibTeX/RIS.</div>'+
+        '<div class="me-row" style="margin-top:8px"><button type="button" class="me-b" data-act="pubs">استيراد الإنتاج العلمي</button></div>');
+    }
 
     var reqRows=(D.requests||[]).slice().sort(function(a,b){return String(b.created_at||'')<String(a.created_at||'')?-1:1}).slice(0,6);
     h+=card('طلباتي',(reqRows.length?reqRows.map(function(r){
@@ -10492,6 +10514,12 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       if(a==='newreq'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('new'); return }
       if(a==='myreq'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('mine'); return }
       if(a==='members'){ if(window.IRSHAD_MEMBERS)IRSHAD_MEMBERS.open(); return }
+      if(a==='pubs'){
+        var pr2=(S.data||{}).profile||{};
+        if(!window.IRSHAD_PUBS){alert('وحدة استيراد الإنتاج العلمي غير محمّلة — أعد تحميل الصفحة.');return}
+        IRSHAD_PUBS.open({uid:myUid(),name:(pr2.name_ar||''),orcid:pr2.orcid||''});
+        return;
+      }
       if(a==='councils'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('councils'); else alert('شاشة المجالس غير محمّلة.'); return }
       if(a==='cv'||a==='ach'){
         var D=S.data||{}, p=me()||{}, pr=D.profile||{};
