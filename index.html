@@ -1197,7 +1197,7 @@ async function saveCouncils(parsed){
     const bad=parsed.filter(p=>p&&p.include&&!p.err&&p.date&&!IRSHAD_DATE_CHECK(p.date).ok);
     if(bad.length)throw Error('تاريخ غير منطقي في: '+bad.map(p=>p.name||'').join('، ')+' — صحّحه في شاشة المراجعة قبل الحفظ.');
   }
-  const existing=new Set((await modRecords('councils')).map(r=>String((r.data||{}).number||'')));
+  const existing=new Set((await modRecords('councils')).filter(r=>!r.archived).map(r=>String((r.data||{}).number||'')));
   const ops=[];let nc=0,na=0,nd=0,skipped=[];
   const t=now();let _k=0;const tick=()=>new Date(Date.now()+(_k++)).toISOString();
   parsed.forEach(p=>{
@@ -1281,7 +1281,7 @@ function councilImportUI(initial){
   }
   $('#ciFiles').onchange=async e=>{
     parsed=[]; $('#ciMsg').hidden=false; $('#ciMsg').className='im-msg'; $('#ciMsg').textContent='جارٍ قراءة الملفات…'; render();
-    let ex=new Set();try{ex=new Set((await modRecords('councils')).map(r=>String((r.data||{}).number||'')))}catch(_){}
+    let ex=new Set();try{ex=new Set((await modRecords('councils')).filter(r=>!r.archived).map(r=>String((r.data||{}).number||'')))}catch(_){}
     for(const f of e.target.files){
       try{
         const p=parseCouncil(await mammothText(f),f.name); p.name=f.name; p.include=true;
@@ -3136,7 +3136,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-22-r42';
+window.IRSHAD_BUILD='2026-12-22-r43';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
