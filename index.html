@@ -3180,7 +3180,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-22-r45';
+window.IRSHAD_BUILD='2026-12-22-r46';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -10901,30 +10901,68 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     main.querySelectorAll('[data-act]').forEach(function(b){b.onclick=function(){act(b.getAttribute('data-act'))}});
   }
 
+  /* فتح وحدة من «صفحتي»: نتحقق أن الوحدة حُمّلت، ونرفع شاشتها فوق «صفحتي»، ونتأكد أنها ظهرت فعلًا.
+     سبب الخلل السابق: شاشات الوحدات تُبنى بطبقة .ovl بارتفاع 99990، و«صفحتي» بارتفاع 2147481000،
+     فكانت الشاشة تُفتح تحت «صفحتي» ولا يرى المستخدم شيئًا. */
+  function hubLayer(name,sel,launch){
+    if(typeof launch!=='function'){alert('وحدة «'+name+'» غير محمّلة — أعد تحميل الصفحة ثم أعد المحاولة.');return false}
+    var err=null;
+    try{launch()}catch(e){err=e}
+    var el=document.querySelector(sel);
+    if(!el){alert(err?'تعذر فتح «'+name+'»: '+msg(err):'تعذر فتح «'+name+'» — لم تظهر شاشتها. أعد تحميل الصفحة.');return false}
+    el.style.zIndex='2147481100';
+    var cs=window.getComputedStyle(el),r=el.getBoundingClientRect();
+    if(cs.display==='none'||cs.visibility==='hidden'||r.width<40||r.height<40){
+      alert(err?'تعذر فتح «'+name+'»: '+msg(err):'تعذر فتح «'+name+'» — الشاشة لم تظهر. أعد تحميل الصفحة.');
+      return false;
+    }
+    return true;
+  }
+  function buildPerson(){
+    var D=S.data||{},p=me()||{},pr=D.profile||{};
+    var fac=Array.isArray(D.fac)?D.fac.filter(Boolean):[];
+    var first=(fac[0]&&fac[0].data)||{};
+    return {
+      name:pr.name_ar||p.name||p.email||'', nameEn:pr.name_en||'',
+      profile:Object.assign({uid:myUid()},pr), fac:fac,
+      links:Array.isArray(D.links)?D.links:[],
+      nid:String(first.nid||''), rankN:pr.rank||'', pct:0, kindN:0, names:[]
+    };
+  }
   function act(a){
     try{
-      if(a==='profile'){ if(window.IRSHAD_DATA&&IRSHAD_DATA.tools&&IRSHAD_DATA.tools.openTools)IRSHAD_DATA.tools.openTools('profile'); else alert('استمارة الملف الشخصي غير محمّلة — أعد تحميل الصفحة.'); return }
-      if(a==='newreq'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('new'); return }
-      if(a==='myreq'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('mine'); return }
-      if(a==='members'){ if(window.IRSHAD_MEMBERS)IRSHAD_MEMBERS.open(); return }
+      if(a==='profile'){
+        var tools=window.IRSHAD_DATA&&IRSHAD_DATA.tools;
+        if(!tools||typeof tools.openTools!=='function'){alert('وحدة «الملف الشخصي» غير محمّلة — أعد تحميل الصفحة.');return}
+        hubLayer('الملف الشخصي','#irshadTools',function(){tools.openTools('profile')});
+        return;
+      }
+      if(a==='newreq'||a==='myreq'||a==='councils'){
+        var names={newreq:'تقديم طلب / اقتراح',myreq:'طلباتي ومتابعتها',councils:'المجالس'};
+        if(!window.IRSHAD_REQ||typeof IRSHAD_REQ.open!=='function'){alert('وحدة «الطلبات والمقترحات» غير محمّلة — أعد تحميل الصفحة.');return}
+        hubLayer(names[a],'#rqHub',function(){IRSHAD_REQ.open(a==='councils'?'councils':a==='newreq'?'new':'mine')});
+        return;
+      }
+      if(a==='members'){
+        if(!window.IRSHAD_MEMBERS||typeof IRSHAD_MEMBERS.open!=='function'){alert('وحدة «ملف العضو» غير محمّلة — أعد تحميل الصفحة.');return}
+        hubLayer('ملف العضو','#impOvl',function(){IRSHAD_MEMBERS.open()});
+        return;
+      }
       if(a==='pubs'){
+        if(!window.IRSHAD_PUBS||typeof IRSHAD_PUBS.open!=='function'){alert('وحدة «استيراد الإنتاج العلمي» غير محمّلة — أعد تحميل الصفحة.');return}
         var pr2=(S.data||{}).profile||{};
-        if(!window.IRSHAD_PUBS){alert('وحدة استيراد الإنتاج العلمي غير محمّلة — أعد تحميل الصفحة.');return}
-        IRSHAD_PUBS.open({uid:myUid(),name:(pr2.name_ar||''),orcid:pr2.orcid||''});
+        hubLayer('استيراد الإنتاج العلمي','.im-ovl',function(){IRSHAD_PUBS.open({uid:myUid(),name:(pr2.name_ar||''),orcid:pr2.orcid||''})});
         return;
       }
-      if(a==='councils'){ if(window.IRSHAD_REQ)IRSHAD_REQ.open('councils'); else alert('شاشة المجالس غير محمّلة.'); return }
       if(a==='cv'||a==='ach'){
-        var D=S.data||{}, p=me()||{}, pr=D.profile||{};
-        var person={
-          name:pr.name_ar||p.name||p.email||'', nameEn:pr.name_en||'',
-          profile:Object.assign({uid:myUid()},pr), fac:D.fac||[], links:D.links||[],
-          nid:(D.fac[0]||{}).data&&((D.fac[0]||{}).data||{}).nid||'',
-          rankN:pr.rank||'', pct:0, kindN:0, names:[]
-        };
-        if(window.IRSHAD_REPORTS)IRSHAD_REPORTS.open(person,a); else alert('وحدة التقارير لم تُحمّل — أعد تحميل الصفحة.');
+        var title=a==='ach'?'ملف الإنجاز':'السيرة الذاتية';
+        if(!window.IRSHAD_REPORTS||typeof IRSHAD_REPORTS.open!=='function'){alert('وحدة «التقارير» غير محمّلة — أعد تحميل الصفحة.');return}
+        var person=buildPerson();
+        if(IRSHAD_REPORTS.can&&!IRSHAD_REPORTS.can(person)){alert('«'+title+'» متاح لمدير النظام، وللعضو لملفه الشخصي فقط.');return}
+        hubLayer(title,'#rptOvl',function(){IRSHAD_REPORTS.open(person,a)});
         return;
       }
+      alert('إجراء غير معروف: '+String(a));
     }catch(e){alert('تعذر تنفيذ الإجراء: '+msg(e))}
   }
 
