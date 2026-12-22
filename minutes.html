@@ -1,6 +1,54 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head>
+<head><meta charset="utf-8"><script id="irshad-export-typography">
+/* IRSHAD export typography. Same embedded definition in the two standalone pages. */
+(()=>{
+  'use strict';
+  const body=14,heading=16,foot=10,after=6,before=9,leading=1.35;
+  const dept='قسم الإرشاد السياحي • كلية السياحة والفنادق • جامعة الأقصر';
+  const fonts='Arial,Tahoma,"Segoe UI",sans-serif';
+  const paper='size:A4;margin:18mm 16mm';
+  const normal='body,body *', scope='.rd-doc,.rd-doc *';
+  const headingSel='h1,h2,h3,h4,h5,h6,.rd-sub,.rd-name,[data-print-heading]';
+  const headKids=headingSel.split(',').flatMap(s=>[s,s+' *']).join(',');
+  const footerSel='.rd-foot,.rd-foot *,.pf,.pf *,.ftr,.ftr *,.ft,.ft *,.irshad-endnote,.irshad-endnote *';
+  const q=(s,sel)=>sel.split(',').map(x=>s?s+' '+x:x).join(',');
+  function css(selector='',page=true){
+    const all=selector?selector+','+selector+' *':normal;
+    const h=q(selector,headKids),f=q(selector,footerSel),p=q(selector,'p,.rd-p,.irshad-para'),t=q(selector,'td p,th p'), footer=q(selector,'.pf,.rd-foot,.ft,.ftr,.irshad-endnote');
+    return (page?`@page{${paper};@bottom-right{content:"إرشاد";font-family:${fonts};font-size:${foot}pt;color:#536174}@bottom-left{content:counter(page);font-family:${fonts};font-size:${foot}pt;color:#536174}}`:'')+
+      `${all}{font-family:${fonts}!important;font-size:${body}pt!important;line-height:${leading}!important}`+
+      `${h}{font-size:${heading}pt!important;font-weight:700;line-height:${leading}!important}`+
+      `${q(selector,headingSel)}{break-after:avoid;page-break-after:avoid;orphans:2;widows:2}`+
+      `${p}{margin:0 0 ${after}pt!important;line-height:${leading}!important;orphans:2;widows:2}${t}{margin:0!important}`+
+      `${f}{font-size:${foot}pt!important;line-height:1.25!important}${footer}{position:static!important;margin-top:10pt;break-inside:avoid;page-break-inside:avoid}`+
+      `@media print{${q(selector,'table')}{max-width:100%!important}${q(selector,'thead')}{display:table-header-group}${q(selector,'tr')}{break-inside:avoid}${q(selector,'.rd-item,.rd-kv')}{break-inside:auto!important;page-break-inside:auto!important}${q(selector,'.rd-kv td,.rd-kv th,.rd-att td,.rd-att th')}{padding:.6pt 5pt!important}${q(selector,'.rd-doc .rd-hd')}{padding-bottom:3pt}${q(selector,'.rd-doc .rd-title')}{margin:5pt 0 2pt}${q(selector,'.rd-item')}{margin-bottom:4pt}${q(selector,'.rd-sec')}{margin-bottom:4pt}${q(selector,'.rd-sign')}{margin-top:5pt}${q(selector,'.rd-sign td')}{height:auto;padding:4pt}${q(selector,'.rd-sign-line')}{margin-top:14pt}${q(selector,'.rd-doc .rd-foot')}{margin-top:6pt}}`;
+  }
+  function html(s){
+    s=String(s||''); if(s.includes('id="irshad-export-type"'))return s;
+    const style='<style id="irshad-export-type">'+css()+'</style>';
+    return /<\/head>/i.test(s)?s.replace(/<\/head>/i,style+'</head>'):'<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">'+style+'</head><body>'+s+'</body></html>';
+  }
+  const x=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+  const XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const LR='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const fontsXML='<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/>';
+  const spacing=(afterPt=after,beforePt=0,line=leading)=>`<w:spacing w:before="${Math.round(beforePt*20)}" w:after="${Math.round(afterPt*20)}" w:line="${Math.round(line*240)}" w:lineRule="auto"/>`;
+  const rp=(size,bold)=>`${fontsXML}${bold?'<w:b/><w:bCs/>':''}<w:sz w:val="${size*2}"/><w:szCs w:val="${size*2}"/>`;
+  const style=(id,name,sz,o={})=>`<w:style w:type="paragraph" ${id==='Normal'?'w:default="1" ':''}w:styleId="${id}"><w:name w:val="${name}"/>${id!=='Normal'?'<w:basedOn w:val="Normal"/><w:next w:val="Normal"/>':''}<w:qFormat/><w:pPr>${o.level!=null?'<w:keepNext/><w:keepLines/>':''}<w:widowControl/><w:bidi/>${spacing(o.after,o.before,o.line)}${o.level!=null?`<w:outlineLvl w:val="${o.level}"/>`:''}</w:pPr><w:rPr>${rp(sz,o.level!=null)}<w:lang w:val="en-US" w:bidi="ar-EG"/></w:rPr></w:style>`;
+  const styles=XML+`<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>${rp(body,false)}<w:lang w:val="en-US" w:bidi="ar-EG"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:bidi/>${spacing()}</w:pPr></w:pPrDefault></w:docDefaults>`+style('Normal','Normal',body)+style('Heading1','heading 1',heading,{level:0,before})+style('Heading2','heading 2',heading,{level:1,before})+style('Footer','footer',foot,{after:0,line:1.25})+'</w:styles>';
+  const part=(id,type,target)=>`<Relationship Id="${id}" Type="${LR}/${type}" Target="${target}"/>`;
+  const parts=part('rIdSt','styles','styles.xml')+part('rIdFt','footer','footer1.xml');
+  const overrides=['styles','footer'].map((t,i)=>`<Override PartName="/word/${i?'footer1':t}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${t}+xml"/>`).join('');
+  const sect='<w:sectPr><w:footerReference w:type="default" r:id="rIdFt"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="907" w:bottom="1020" w:left="907" w:header="450" w:footer="450" w:gutter="0"/><w:bidi/></w:sectPr>';
+  const ps=id=>`<w:pStyle w:val="${id||'Normal'}"/>`;
+  const footer=XML+`<w:ftr xmlns:w="${W}"><w:p><w:pPr>${ps('Footer')}<w:bidi/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rtl/></w:rPr><w:t xml:space="preserve">${x(dept)}  |  صفحة </w:t></w:r><w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`;
+  window.IRSHAD_PRINT=Object.freeze({body,heading,foot,after,before,leading,dept,css,html,styles,parts,overrides,sect,ps,spacing,footer});
+})();
+
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#102b55">
@@ -290,6 +338,69 @@ $('#vPrint').onclick=function(){
   try{var w=f.contentWindow;w.focus();w.print()}catch(e){alert('تعذر بدء الطباعة. جرّب فتح الصفحة في Chrome أو Safari.')}
 };
 
+  var DOC_CSS = [
+    '@page{size:A4;margin:18mm 16mm}',
+    '.rd-doc{width:210mm;max-width:100%;min-height:297mm;margin:0 auto;background:#fff;padding:18mm 16mm;box-shadow:0 4px 18px #0002;color:#14213a;font-family:IRSHADArabic,Tahoma,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.75;direction:rtl;box-sizing:border-box}',
+    '.rd-doc *{box-sizing:border-box}',
+    '.rd-hd{display:flex;align-items:center;gap:10px;border-bottom:2.5px solid #102b55;padding-bottom:8px}',
+    '.rd-hd-side{flex:0 0 62px;text-align:center}.rd-logo{max-height:62px;max-width:62px}',
+    '.rd-hd-mid{flex:1;text-align:center;line-height:1.5}.rd-univ{font-size:10.5pt;font-weight:700;color:#102b55}.rd-fac{font-size:11.5pt;font-weight:700}.rd-dept{font-size:10.5pt;color:#3b4a63}',
+    '.rd-title{text-align:center;margin:10px 0 4px}.rd-title h1{margin:0;font-size:17pt;color:#102b55;letter-spacing:.2px}.rd-sub-t{font-size:10pt;color:#5a6a82;margin-top:2px}',
+    '.rd-who{display:flex;align-items:center;gap:12px;border:1px solid #c9d3e0;border-inline-start:4px solid #c5a15a;background:#f7f9fc;border-radius:6px;padding:8px 12px;margin:8px 0 14px}',
+    '.rd-photo{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #c9d3e0;flex:none}',
+    '.rd-who-t{flex:1;min-width:0}.rd-name{font-size:14.5pt;font-weight:700;color:#102b55;line-height:1.35}.rd-name-en{font-size:9.5pt;color:#5a6a82;direction:ltr;text-align:right}.rd-who-m{font-size:10pt;color:#3b4a63;margin-top:2px}',
+    '.rd-who-d{flex:none;min-width:76px;text-align:center;font-size:8.5pt;color:#5a6a82;border-inline-start:1px solid #d6dee9;padding-inline-start:12px;line-height:1.7;white-space:nowrap}.rd-who-d b{display:block;font-size:10pt;color:#14213a}',
+    '.rd-sec{margin:0 0 12px}',
+    '.rd-sec h2{font-size:12pt;color:#102b55;margin:0 0 5px;padding-bottom:3px;border-bottom:1.4px solid #102b55;break-after:avoid;page-break-after:avoid}',
+    '.rd-sec-b{break-before:avoid;page-break-before:avoid}',
+    '.rd-sec.rd-isempty h2{border-bottom-color:#d9c08a}',
+    '.rd-num{color:#a8843c}',
+    '.rd-kv{width:100%;border-collapse:collapse;margin:0 0 4px;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-kv th{width:34%;text-align:right;vertical-align:top;font-weight:700;font-size:10pt;color:#26364f;background:#f2f5f9;border:1px solid #c9d3e0;padding:3px 8px}',
+    '.rd-kv td{border:1px solid #c9d3e0;padding:3px 8px;vertical-align:top;word-break:break-word}',
+    '.rd-kv tr{break-inside:avoid;page-break-inside:avoid}',
+    '.rd-kv a{color:#1d4ed8;text-decoration:none;word-break:break-all}',
+    '.rd-kv tr.rd-empty td{background:#fffdf7}',
+    '.rd-miss{display:inline-block;font-size:8.5pt;font-weight:700;color:#9a5b00;background:#fff3dc;border:1px dashed #e0b978;border-radius:4px;padding:0 6px;line-height:1.6}',
+    '.rd-none{font-size:10pt;color:#8a6a24;background:#fffdf7;border:1px dashed #e3cd9d;border-radius:5px;padding:5px 10px}',
+    '.rd-ok{font-size:10pt;color:#1a7f4b;background:#eefaf2;border:1px solid #b7e3c9;border-radius:5px;padding:5px 10px}',
+    '.rd-list{margin:0;padding-inline-start:18px}.rd-list li{margin:3px 0;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-list .rd-it{font-weight:700;color:#1d2733}',
+    '.rd-mp{display:inline-block;max-width:100%;margin-inline-start:14px;color:#5a6a82;font-size:9.5pt;unicode-bidi:isolate}',
+    '.rd-idl{font-size:9pt;color:#3b4a63;word-break:break-all;text-align:left}',
+    '.rd-hid{color:#667085;font-size:9.5pt}',
+    '.rd-list .rd-ir{display:inline-block;font-size:8.5pt;background:#eef2f7;color:#344054;border-radius:99px;padding:0 7px;margin-inline-start:5px}',
+    '.rd-ol{margin:0;padding-inline-start:20px}.rd-ol li{margin:3px 0;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-p{margin:0 0 5px;line-height:1.85}',
+    '.rd-sub{font-size:9.5pt;font-weight:700;color:#5a6a82;margin:7px 0 3px}',
+    '.rd-inline{font-size:9.5pt;color:#3b4a63;word-break:break-all}',
+    '.rd-sign{width:100%;border-collapse:collapse;margin-top:16px}.rd-sign td{border:1px solid #c9d3e0;padding:8px;text-align:center;font-size:9.5pt;color:#3b4a63;height:74px;vertical-align:top;width:33.33%}',
+    '.rd-sign-line{display:block;margin-top:34px;border-top:1px dotted #8a97ab}',
+    '.rd-miss-t{width:100%;border-collapse:collapse}.rd-miss-t th{background:#102b55;color:#fff;font-size:9.5pt;padding:3px 8px;text-align:right;border:1px solid #102b55}.rd-miss-t td{border:1px solid #c9d3e0;padding:3px 8px;font-size:9.5pt}.rd-miss-t tr{break-inside:avoid}',
+    '.rd-missbox h2{border-bottom-color:#c5a15a}',
+    '.rd-missid{font-size:9pt;color:#5a6a82;border-bottom:1px solid #e2e8f0;padding-bottom:4px;margin-bottom:6px}',
+    '.rd-foot{margin-top:14px;border-top:1px solid #d6dee9;padding-top:5px;font-size:8pt;color:#8a97ab;text-align:center}',
+    '.rd-form .rd-sec{margin-bottom:11px}',
+    '.rd-keep{break-inside:avoid;page-break-inside:avoid}',
+    '.rd-cn-state{text-align:center;margin:4px 0 8px}',
+    '.rd-cn-draft{display:inline-block;font-size:9.5pt;font-weight:700;color:#a22d26;border:1.5px solid #a22d26;border-radius:5px;padding:0 10px}',
+    '.rd-att{width:100%;border-collapse:collapse;margin:0 0 6px}',
+    '.rd-att th{background:#102b55;color:#fff;font-size:9.5pt;padding:3px 8px;text-align:right;border:1px solid #102b55}',
+    '.rd-att td{border:1px solid #c9d3e0;padding:3px 8px;font-size:10pt;vertical-align:top}',
+    '.rd-att tr{break-inside:avoid;page-break-inside:avoid}',
+    '.rd-att td.rd-c{text-align:center;color:#5a6a82;width:34px}',
+    '.rd-att .rd-st-a{color:#1a7f4b;font-weight:700;white-space:nowrap}',
+    '.rd-att .rd-st-x{color:#9a5b00;font-weight:700;white-space:nowrap}',
+    '.rd-item{border:1px solid #c9d3e0;border-inline-start:4px solid #c5a15a;border-radius:5px;padding:6px 10px;margin:0 0 7px;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-item h3{margin:0 0 4px;font-size:11pt;color:#102b55;line-height:1.5;break-after:avoid;page-break-after:avoid}',
+    '.rd-item p{margin:2px 0;line-height:1.8}',
+    '.rd-item .rd-num{color:#a8843c;font-weight:700}',
+    '.rd-dec{background:#f7f3e8;border-inline-start:3px solid #c5a15a;padding:3px 9px;margin-top:5px;break-inside:avoid;page-break-inside:avoid}',
+    '.rd-sign td.rd-sg{width:33.33%}',
+    '.rd-sign .rd-sg-n{display:block;margin-top:6px;font-weight:700;color:#14213a;font-size:9.5pt}',
+    '@media print{.rd-doc{box-shadow:none;width:auto;padding:0;margin:0}}',
+    '@media screen and (max-width:760px){.rd-doc{font-size:10.5pt}.rd-who{flex-wrap:wrap}.rd-who-d{display:none}}'
+  ].join('\n');
 async function minuteDoc(x){
   var c=x.r,d=x.d||{},items=x.items||[],decs=x.decs||[];
   var wd=x.date?new Date(x.date+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long'}):'';
@@ -325,6 +436,7 @@ async function minuteDoc(x){
     '.rd-doc{box-shadow:0 6px 24px #0003;border:1px solid #dfe5ee;margin:0 auto 8mm}'+
     '@page{size:A4;margin:18mm 16mm}'+
     '@media print{html,body{background:#fff!important;padding:0!important}.rd-doc{box-shadow:none!important;border:0!important;margin:0!important;width:auto!important;min-height:0!important;padding:0!important}}'+
+    window.IRSHAD_PRINT.css()+
     '</style></head><body>'+
     '<div class="rd-doc">'+
       '<div class="rd-hd">'+
@@ -339,11 +451,7 @@ async function minuteDoc(x){
       '<div class="rd-sec"><h2>الحضور والغياب</h2>'+attTable+'</div>'+
       '<div class="rd-sec"><h2>جدول الأعمال والقرارات</h2>'+(itemsH||'<div class="rd-none">لا توجد بنود مسجّلة في جدول أعمال هذا المجلس.</div>')+'</div>'+
       '<div class="rd-keep"><p class="rd-p" style="text-align:center;margin-top:10px">والله ولي التوفيق،،،</p>'+
-        '<table class="rd-sign"><tr>'+
-          '<td class="rd-sg"><b>رئيس المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+esc(d.chair||st.signatory||'')+'</span></td>'+
-          '<td class="rd-sg"><b>أمين المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+esc(d.secretary||st.sec_name||'')+'</span></td>'+
-          '<td class="rd-sg"><b>عميد الكلية</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+esc(st.dean||'')+'</span></td>'+
-        '</tr></table>'+
+        '<table class="rd-sign"><tr><td class="rd-sg" style="width:50%"><b>أمين المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+esc(d.secretary||st.sec_name||'')+'</span></td>      <td class="rd-sg" style="width:50%"><b>رئيس المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+esc(d.chair||st.signatory||'')+'</span></td></tr></table>'+
         '<div class="rd-foot">'+esc(st.faculty||'كلية السياحة والفنادق')+' — '+esc(st.name||'')+(st.academic_year?' — العام الجامعي '+esc(st.academic_year):'')+' — محضر رقم '+(num?esc(num):'—')+'<br>رقم الوثيقة: '+esc(dcode)+(c.version?' — الإصدار '+esc(c.version):'')+' — '+esc(c.status)+' — بصمة المحتوى SHA-256: <span style="direction:ltr;unicode-bidi:embed">'+fp+'</span></div>'+
       '</div>'+
     '</div></body></html>';
