@@ -109,7 +109,9 @@ window.MAHDAR_LOGOS={univ:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2w
 @media print{
   @page{size:A4;margin:10mm 20mm 18mm;
     @bottom-center{content:"Page " counter(page) " of " counter(pages);font-family:"Times New Roman",Times,serif;font-size:12pt;color:#000}}
-  .mhd{padding:0;margin:0;box-shadow:none;min-height:0;width:auto}
+  .mhd{padding:0;margin:0;box-shadow:none;min-height:0;width:auto;transform:none!important;max-width:none!important}
+  html,body{height:auto!important;overflow:visible!important}
+
   .mhd-wrap>thead{display:table-header-group}
   .mhd-item,.mhd-att .r,.mhd-sign,.mhd-sigpage .r{break-inside:avoid;page-break-inside:avoid}
   .mhd-sigpage{break-before:page;page-break-before:always}
@@ -1612,6 +1614,18 @@ async function councilMinutesHtmlClassic(cid,opt){
     set: function (v) { try { localStorage.setItem(this.KEY, v === 'classic' ? 'classic' : 'official'); } catch (e) { } }
   };
   window.IRSHAD_MIN_STYLE = IRSHAD_MIN_STYLE;
+
+  /* ===== معاينة المحضر: مستند كامل يبقى كما هو، والمقطع يُغلَّف بصفحة A4 ===== */
+  function mahdarPreviewDoc(html, title) {
+    var s = String(html || '');
+    if (/^\s*<!doctype/i.test(s) || s.indexOf('data-mahdar="1"') >= 0) {
+      var extra = '<style id="irshad-preview-fit">@media print{.mhd{transform:none!important;width:auto!important;max-width:none!important}html,body{height:auto!important;overflow:visible!important}}</style>';
+      return s.replace('</head>', extra + '</head>');
+    }
+    return (window.IRSHAD_REPORTS && window.IRSHAD_REPORTS.wrapPage) ? window.IRSHAD_REPORTS.wrapPage(s, title || 'محضر') : s;
+  }
+  window.IRSHAD_MIN_PREVIEW = mahdarPreviewDoc;
+
   async function councilMinutesHtml(cid, opt) {
     opt = opt || {};
     var style = opt.style || IRSHAD_MIN_STYLE.get();
@@ -3338,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-22-r48';
+window.IRSHAD_BUILD='2026-12-23-r49';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -7582,6 +7596,20 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
       '@media print{.rpt-switch{display:none!important}}';
     document.head.appendChild(st);
   }
+
+  function fitInlineDoc(body) {
+    try {
+      var root = body && body.querySelector('.mhd'); if (!root) return;
+      var w = body.clientWidth || 360, W = 794, k = Math.min(1, w / W);
+      if (k > 0.995) { root.style.transform = ''; root.style.transformOrigin = ''; root.style.width = ''; root.style.marginBottom = ''; return; }
+      root.style.transformOrigin = 'top right';
+      root.style.transform = 'scale(' + k + ')';
+      root.style.width = W + 'px';
+      var hh = root.getBoundingClientRect().height;
+      root.style.marginBottom = (-(hh * (1 - k))) + 'px';
+    } catch (e) { }
+  }
+
   function renderSwitch(opts) {
     var sw = S.root && S.root.querySelector('#rptSwitch');
     if (!sw) return;
@@ -7634,6 +7662,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
     S.root.querySelector('.rpt-body').innerHTML = inner;
     var main = S.root.querySelector('.rpt-main'); if (main) main.scrollTop = 0;
     renderSwitch(opts);
+    fitInlineDoc(S.root.querySelector('.rpt-body'));
   }
   window.IRSHAD_REPORTS = {
     open: open, close: close, can: can, showDoc: showDoc, buildDoc: buildDoc, buildModel: buildModel, css: DOC_CSS, wrapPage: wrapPage,
@@ -10433,9 +10462,14 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
 
     /* المحضر */
     h += '<div id="cSec-minutes"' + (sec === 'minutes' ? '' : ' hidden') + '>';
-    if (c) h += '<div class="card"><div class="row" style="justify-content:space-between"><b>المحضر الرسمي</b><div class="row">' +
-      '<button type="button" class="rq-b" id="mLoad">تحميل / تحديث المحضر</button>' +
-      '<button type="button" class="rq-b pri" id="mPrint">طباعة / حفظ PDF</button></div></div>' +
+    if (c) h += '<div class="card"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>المحضر الرسمي</b>' +
+      '<span class="mstyle" id="mStyle" role="group" aria-label="تنسيق المحضر">' +
+      '<span class="mstyle-l">تنسيق المحضر:</span>' +
+      '<button type="button" class="mstyle-b" data-v="official">تنسيق المحضر الرسمي (٧٤)</button>' +
+      '<button type="button" class="mstyle-b" data-v="classic">تنسيق إرشاد</button></span>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="rq-b pri" id="mPrint">طباعة / حفظ PDF</button>' +
+      '<button type="button" class="rq-b" id="mLoad">تحميل / تحديث المحضر</button></div></div>' +
       '<div class="mu">المحضر على ورق A4 بهوامش موحّدة — المعاينة والطباعة بنفس المقاس. زر الطباعة يفتح نافذة الطباعة، ومنها «حفظ كـ PDF».</div></div>' +
       '<iframe id="mFrame" style="width:100%;height:1120px;border:1px solid #cdd6e3;border-radius:10px;background:#e9edf3"></iframe>';
     else {
@@ -10467,6 +10501,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       SECTIONS.forEach(s => { const el = q('#cSec-' + s[0]); if (el) el.hidden = (s[0] !== S.csec) });
       $$('[data-sec]').forEach(x => x.classList.toggle('on', x.dataset.sec === S.csec));
       if (S.csec === 'minutes' && q('#mFrame') && !q('#mFrame').dataset.loaded) loadMinutes();
+    try { bindStyleSwitch(loadMinutes); } catch (err) { }
     });
     if (q('#cGoMod')) q('#cGoMod').onclick = () => {
       const b = [...document.querySelectorAll('.nav-item')].filter(x => /مجالس القسم/.test(x.textContent || ''))[0];
@@ -10517,6 +10552,62 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       toast('حُذف المجلس من الأرشيف');
       try { await load(); render(); } catch (err) { }
     });
+
+  /* ===== r49: معاينة المحضر بتنسيقيه + مقياس الصفحة ===== */
+  function previewCssOnce() {
+    if (document.getElementById('irshad-mstyle-css')) return;
+    var st = document.createElement('style');
+    st.id = 'irshad-mstyle-css';
+    st.textContent = '.mstyle{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#eef3fa;border:1px solid #cfdae8;border-radius:10px;padding:5px 8px}' +
+      '.mstyle-l{font-size:12px;color:#41556f;white-space:nowrap}' +
+      '.mstyle-b{font:inherit;font-size:12px;cursor:pointer;border:1px solid #b9c8db;background:#fff;color:#102b55;border-radius:8px;padding:6px 10px;white-space:nowrap;min-height:34px}' +
+      '.mstyle-b.on{background:#102b55;color:#fff;border-color:#102b55;font-weight:700}' +
+      '@media(max-width:420px){.mstyle{width:100%;justify-content:flex-start;gap:5px}.mstyle-b{font-size:11.5px;padding:6px 8px;flex:1 1 auto;text-align:center}}';
+    document.head.appendChild(st);
+  }
+  function fitPreviewFrame(f) {
+    try {
+      var d = f.contentDocument; if (!d) return;
+      var root = d.querySelector('.mhd') || d.querySelector('.rd-doc');
+      if (!root) return;
+      var w = f.clientWidth || 360, W = 794;
+      var k = Math.min(1, w / W);
+      if (k > 0.995) { root.style.transform = ''; root.style.transformOrigin = ''; root.style.width = ''; d.body.style.height = ''; f.style.height = '1120px'; return; }
+      root.style.transformOrigin = 'top right';
+      root.style.transform = 'scale(' + k + ')';
+      if (d.querySelector('.mhd')) root.style.width = W + 'px';
+      d.body.style.overflow = 'hidden';
+      d.body.style.margin = '0';
+      var hh = root.getBoundingClientRect().height;
+      d.body.style.height = hh + 'px';
+      f.style.height = Math.max(360, Math.round(hh + 18)) + 'px';
+    } catch (e) { }
+  }
+  function bindStyleSwitch(loadFn) {
+    var box = q('#mStyle'); if (!box) return;
+    previewCssOnce();
+    var ST = window.IRSHAD_MIN_STYLE;
+    var paint = function () {
+      var v = ST ? ST.get() : 'official';
+      $$('#mStyle [data-v]').forEach(function (b) { var on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    };
+    paint();
+    $$('#mStyle [data-v]').forEach(function (b) {
+      b.onclick = function () {
+        var v = b.dataset.v;
+        if (!ST || v === ST.get()) return;
+        ST.set(v); paint();
+        var f = q('#mFrame'); if (f) f.dataset.loaded = '';
+        try { loadFn(); } catch (err) { alert('تعذر تغيير تنسيق المحضر: ' + ((err && err.message) || err)); }
+      };
+    });
+    var f = q('#mFrame');
+    if (f && !f.dataset.fitBound) {
+      f.dataset.fitBound = '1';
+      f.addEventListener('load', function () { fitPreviewFrame(f); });
+      window.addEventListener('resize', function () { if (f.dataset.loaded === '1') fitPreviewFrame(f); });
+    }
+  }
     if (q('#mLoad')) q('#mLoad').onclick = loadMinutes;
     if (q('#mPrint')) q('#mPrint').onclick = () => {
       const f = q('#mFrame'); if (!f || !f.contentWindow) return;
@@ -10524,16 +10615,18 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       catch (err) { alert('تعذر بدء الطباعة من الإطار. افتح «كل المحاضر (PDF)» واطبع من هناك.'); }
     };
     if (S.csec === 'minutes' && q('#mFrame') && !q('#mFrame').dataset.loaded) loadMinutes();
+    try { bindStyleSwitch(loadMinutes); } catch (err) { }
     async function loadMinutes() {
       const f = q('#mFrame'); if (!f || !c) return;
       f.dataset.loaded = '1';
       f.srcdoc = '<div style="font-family:Tahoma;padding:14px;direction:rtl">جارٍ بناء المحضر…</div>';
       try {
         const html = await window.IRSHAD_DATA.tools.councilMinutesHtml(c.id, {});
-        const page = (window.IRSHAD_REPORTS && window.IRSHAD_REPORTS.wrapPage)
-          ? window.IRSHAD_REPORTS.wrapPage(html, 'محضر مجلس ' + (e.number || ''))
+        const page = window.IRSHAD_MIN_PREVIEW
+          ? window.IRSHAD_MIN_PREVIEW(html, 'محضر مجلس ' + (e.number || ''))
           : html;
         f.srcdoc = page;
+        f.onload = function () { fitPreviewFrame(f); };
       } catch (e) { f.srcdoc = '<div style="font-family:Tahoma;padding:14px;direction:rtl;color:#a22d26">تعذر بناء المحضر: ' + esc(e && e.message || e) + '</div>' }
     }
   }
