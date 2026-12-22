@@ -1375,11 +1375,7 @@ async function councilMinutesHtml(cid,opt){
    '<div class="rd-sec"><h2>الحضور والغياب</h2>'+attTable+'</div>'+
    '<div class="rd-sec"><h2>جدول الأعمال والقرارات</h2>'+(items||'<div class="rd-none">لا توجد بنود مسجّلة في جدول أعمال هذا المجلس.</div>')+'</div>'+
    '<div class="rd-keep"><p class="rd-p" style="text-align:center;margin-top:10px">والله ولي التوفيق،،،</p>'+
-   '<table class="rd-sign"><tr>'+
-     '<td class="rd-sg"><b>رئيس المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+(chair?esc(chair):'&nbsp;')+'</span></td>'+
-     '<td class="rd-sg"><b>أمين المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+(sec?esc(sec):'&nbsp;')+'</span></td>'+
-     '<td class="rd-sg"><b>عميد الكلية</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+(opt.dean||st.dean?esc(opt.dean||st.dean):'&nbsp;')+'</span></td>'+
-   '</tr></table>'+
+   '<table class="rd-sign"><tr><td class="rd-sg" style="width:50%"><b>أمين المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+(sec?esc(sec):'&nbsp;')+'</span></td>      <td class="rd-sg" style="width:50%"><b>رئيس المجلس</b><span class="rd-sign-line"></span><span class="rd-sg-n">'+(chair?esc(chair):'&nbsp;')+'</span></td></tr></table>'+
    '<div class="rd-foot">'+esc(st.faculty||'كلية السياحة والفنادق')+' — '+esc(st.name||'')+(st.academic_year?' — العام الجامعي '+esc(st.academic_year):'')+' — محضر رقم '+(num||'—')+' — أُنشئ آليًا من منصة «إرشاد»</div></div>'+
   '</div>';
 }
@@ -3136,7 +3132,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-22-r43';
+window.IRSHAD_BUILD='2026-12-22-r44';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
