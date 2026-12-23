@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-23-r49';
+window.IRSHAD_BUILD='2026-12-23-r50';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -9181,6 +9181,7 @@ window.IRSHAD_FOLLOW={open,strip};
   const canSubmit = () => can('requests', 'create');
   const canApprove = () => can('requests', 'approve');
   const canEditReq = () => can('requests', 'edit');
+  const canDelete = () => can('requests', 'archive');
   const canAgenda = () => can('agenda', 'create');
   const canCouncil = () => can('councils', 'create');
   const canDecide = () => can('decisions', 'create');
@@ -9266,6 +9267,35 @@ window.IRSHAD_FOLLOW={open,strip};
     bust(); return out;
   }
 
+  /* ---------- حذف الطلب: أرشفة قابلة للاسترجاع ----------
+     لا يوجد حذف نهائي في هذا النظام: قواعد Firestore تمنع المسح، وطبقة البيانات لا تعرف إلا
+     /record/:id/archive. فالزر يشيل الطلب من كل القوائم ويحفظه في الأرشيف، ويقدر مدير النظام يرجّعه. */
+  const delPending = new Set();
+  async function delRequest(rec) {
+    if (!rec || !rec.id || delPending.has(rec.id)) return false;
+    if (!canDelete()) { alert('ليست لديك صلاحية حذف الطلبات. اطلب من مدير النظام منحك «حذف / أرشفة» في وحدة الطلبات.'); return false; }
+    const d = D(rec), ref = String(d.ref || '').trim(), went = wentTo(rec);
+    const msg = 'حذف الطلب' + (ref ? ' ' + ref : '') + '؟\n' + String(rec.title || '').slice(0, 120) + '\n\n' +
+      'هيتشال من «طلباتي» ومن طابور الطلبات ومن كل القوائم.' +
+      (went ? '\n\nالطلب مُدرج في ' + went + ' — حذفه مش بيشيل البند من جدول الأعمال.' : '') +
+      '\n\nمفيش حذف نهائي: السجل بيفضل في الأرشيف، ومدير النظام يقدر يرجّعه.';
+    if (!confirm(msg)) return false;
+    delPending.add(rec.id);
+    try {
+      const cur = await api('/record/' + rec.id, 'GET');
+      if (!cur) throw Error('الطلب غير موجود.');
+      if (cur.archived) { bust(); S.open = ''; await load(); render(); return true; }
+      const out = await api('/record/' + rec.id + '/archive', 'POST', { version: cur.version, reason: 'حذف من شاشة الطلبات والمقترحات' });
+      if (!out || out.id !== rec.id || out.archived !== true) throw Error('لم يتأكد الحذف. حدّث القائمة وأعد المحاولة.');
+      bust(); S.open = '';
+      await load();
+      toast('تم حذف الطلب' + (ref ? ' ' + ref : '') + ' — محفوظ في الأرشيف ويمكن استرجاعه.');
+      render();
+      return true;
+    } catch (e) { alert('تعذر الحذف: ' + (e && e.message || e)); return false; }
+    finally { delPending.delete(rec.id); }
+  }
+
   /* ---------- غير المقروء: مؤشر محلي لكل مستخدم ---------- */
   const seenKey = () => 'irshad_rq_seen_' + (uid() || 'anon');
   const seenAt = () => { try { return localStorage.getItem(seenKey()) || '' } catch (e) { return '' } };
@@ -9277,7 +9307,7 @@ window.IRSHAD_FOLLOW={open,strip};
   }
   function unreadCount() {
     const s = seenAt();
-    return (CACHE.mine && CACHE.mine.v ? CACHE.mine.v : []).filter(r => {
+    return (CACHE.mine && CACHE.mine.v ? CACHE.mine.v : []).filter(r => !r.archived).filter(r => {
       const t = tl(r).filter(x => x.uid && x.uid !== uid() && (!s || String(x.at) > s));
       return t.length > 0;
     }).length;
@@ -9391,6 +9421,15 @@ window.IRSHAD_FOLLOW={open,strip};
 #rqHub th,#rqHub td{border-top:1px solid var(--line,#e3e8f0);padding:7px 6px;text-align:right;vertical-align:top}
 #rqHub th{background:var(--soft,#f1f4f8);font-size:12px}
 #rqHub .nowrap{white-space:nowrap}
+/* الطلبات على الموبايل: كروت بعرض الشاشة بدل جدول يتزحلق يمين وشمال، فالأزرار تبقى في الإيد */
+#rqHub .rq-mob{display:none}
+#rqHub .rq-item{border:1px solid var(--line,#e3e8f0);border-radius:12px;padding:10px;margin:0 0 8px;background:var(--card,#fff)}
+#rqHub .rq-item .top{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:3px}
+#rqHub .rq-item .top b{font-size:12.5px;font-weight:800}
+#rqHub .rq-item .t{font-weight:800;font-size:13.5px;line-height:1.6;margin-bottom:2px}
+#rqHub .rq-item .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+#rqHub .rq-item .acts .rq-b{flex:1 1 auto;min-width:72px;margin:0}
+@media(max-width:760px){#rqHub .rq-desk{display:none}#rqHub .rq-mob{display:block}}
 #rqHub .rq-tag{display:inline-block;padding:2px 9px;border-radius:99px;color:#fff;font-size:11.5px;font-weight:700;white-space:nowrap}
 #rqHub .mu{color:var(--muted,#5b6b82);font-size:12px;line-height:1.8}
 #rqHub .warn{background:#fff6dd;border:1px solid #e0c27a;border-radius:9px;padding:8px;font-size:12.5px;margin:6px 0;line-height:1.8}
@@ -9536,27 +9575,40 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
 
   /* ---------- ٢) طلباتي ---------- */
   async function tabMine() {
-    const mine = (await myRequests()).slice().sort(byNew);
+    const mine = (await myRequests()).filter(r => !r.archived).slice().sort(byNew);
     const cnt = {}; mine.forEach(r => cnt[r.status] = (cnt[r.status] || 0) + 1);
     if (S.open) return detail(S.open);
+    const isUnread = r => tl(r).some(x => x.uid && x.uid !== uid() && (!seenAt() || String(x.at) > seenAt()));
+    const mineActs = r => '<button type="button" class="rq-b" data-open="' + r.id + '">فتح</button>' +
+      (canDelete() ? '<button type="button" class="rq-b red" data-rm="' + r.id + '" title="حذف الطلب" aria-label="حذف الطلب">🗑 حذف</button>' : '');
     const rows = mine.length ? mine.map(r => {
-      const d = D(r), un = tl(r).some(x => x.uid && x.uid !== uid() && (!seenAt() || String(x.at) > seenAt()));
+      const d = D(r), un = isUnread(r);
       return '<tr><td class="nowrap"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b></td>' +
         '<td>' + esc(r.title) + '<div class="mu">' + esc(d.kind || '—') + (d.needs_decision ? ' · يحتاج قرار المجلس' : '') + '</div></td>' +
         '<td>' + fmtD(r.created_at) + '</td><td>' + tag(r.status) + '</td>' +
         '<td>' + (wentTo(r) ? esc(wentTo(r)) : '<span class="mu">—</span>') + '</td>' +
-        '<td>' + (un ? '<span class="rq-tag" style="background:#a22d26">تحديث</span>' : '') + ' <button type="button" class="rq-b" data-open="' + r.id + '">فتح</button></td></tr>';
+        '<td style="white-space:nowrap">' + (un ? '<span class="rq-tag" style="background:#a22d26">تحديث</span> ' : '') + mineActs(r) + '</td></tr>';
     }).join('') : '<tr><td colspan="6" class="mu">لم تقدّم طلبات بعد.</td></tr>';
+    const cards = mine.length ? mine.map(r => {
+      const d = D(r);
+      return '<div class="rq-item"><div class="top"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b>' + tag(r.status) + '</div>' +
+        '<div class="t">' + esc(r.title) + '</div>' +
+        '<div class="mu">' + esc(d.kind || '—') + (d.needs_decision ? ' · يحتاج قرار المجلس' : '') + ' · ' + fmtD(r.created_at) +
+        (wentTo(r) ? ' · ' + esc(wentTo(r)) : '') + (isUnread(r) ? ' · <b style="color:#a22d26">تحديث</b>' : '') + '</div>' +
+        '<div class="acts">' + mineActs(r) + '</div></div>';
+    }).join('') : '<div class="mu">لم تقدّم طلبات بعد.</div>';
     setBody('<div class="card"><div class="row" style="justify-content:space-between"><h4 style="margin:0">طلباتي ومقترحاتي</h4>' +
       (canSubmit() ? '<button type="button" class="rq-b pri" id="mNew">＋ تقديم طلب جديد</button>' : '') +
       (navHas('الطلبات الإدارية') ? '<button type="button" class="rq-b" id="mMod">فتح وحدة الطلبات</button>' : '') + '</div>' +
       '<div class="mu">' + (mine.length ? (mine.length + ' طلبًا — ' + Object.keys(cnt).map(k => stAr(k) + ': ' + cnt[k]).join(' · ')) : 'لا توجد طلبات.') + '</div></div>' +
       '<div class="card"><div class="grid"><div><label>تتبّع بالرقم المرجعي</label><input id="mRef" dir="ltr" placeholder="REQ-20261220-XXXX"></div><div style="display:flex;align-items:flex-end"><button type="button" class="rq-b" id="mGo">بحث</button></div></div><div id="mRm" class="mu"></div></div>' +
-      '<div style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>التقديم</th><th>الحالة</th><th>المجلس</th><th></th></tr>' + rows + '</table></div>');
+      '<div class="rq-desk" style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>التقديم</th><th>الحالة</th><th>المجلس</th><th></th></tr>' + rows + '</table></div>' +
+      '<div class="rq-mob">' + cards + '</div>');
     const q = s => body().querySelector(s);
     if (q('#mNew')) q('#mNew').onclick = () => { S.tab = 'new'; paintTabs(); render() };
     if (q('#mMod')) q('#mMod').onclick = () => { close(); window.IRSHAD_REQ.openModule('الطلبات الإدارية') };
     $$('[data-open]').forEach(b => b.onclick = () => { S.open = b.dataset.open; render() });
+    $$('[data-rm]', body()).forEach(b => b.onclick = () => { const r = mine.filter(x => x.id === b.dataset.rm)[0]; if (r) delRequest(r); });
     q('#mGo').onclick = async () => {
       const v = q('#mRef').value.trim().toUpperCase(), m = q('#mRm');
       if (!v) { m.textContent = 'اكتب الرقم المرجعي.'; return; }
@@ -9573,7 +9625,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   function detail(id) {
     const all = (CACHE.requests ? CACHE.requests.v : []).concat(CACHE.mine ? CACHE.mine.v : []);
     const r = all.filter(x => x.id === id)[0] || (CACHE.mine ? CACHE.mine.v.filter(x => x.id === id)[0] : null);
-    if (!r) { S.open = ''; return tabMine(); }
+    if (!r || r.archived) { S.open = ''; return tabMine(); }
     const d = D(r), ev = tl(r).slice().reverse();
     const atts = (d.attachments || []).filter(a => a && a.url);
     const steps = ['محال', 'قيد المراجعة', 'مُدرج في جدول أعمال', 'صدر قرار'];
@@ -9593,7 +9645,8 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       '<div class="card"><h4>سجل الموضوع</h4><div class="tl">' + (ev.length ? ev.map(x => '<div><b>' + esc(x.action === 'transition' ? (stAr(x.from || '') + ' ← ' + stAr(x.to || '')) : ({ create: 'تقديم', update: 'تحديث', note: 'ملاحظة', agenda: 'إدراج في جدول الأعمال', decision: 'قرار المجلس' }[x.action] || x.action)) + '</b>' +
         '<i>' + fmtAt(x.at) + (x.by ? ' — ' + esc(x.by) : '') + '</i>' + (x.text ? '<div>' + esc(x.text) + '</div>' : '') + (x.reason ? '<div class="mu">السبب: ' + esc(x.reason) + '</div>' : '') + '</div>').join('') : '<div class="mu">لا إجراءات مسجّلة.</div>') + '</div></div>' +
       '<div class="row"><button type="button" class="rq-b" id="dBack">← رجوع</button>' +
-      (canEditReq() && !CLOSED.includes(r.status) && r.created_by === uid() ? '<button type="button" class="rq-b red" id="dWd">سحب الطلب</button>' : '') +
+      (canEditReq() && !CLOSED.includes(r.status) && r.created_by === uid() ? '<button type="button" class="rq-b" id="dWd">سحب الطلب</button>' : '') +
+      (canDelete() ? '<button type="button" class="rq-b red" id="dRm">🗑 حذف الطلب</button>' : '') +
       (canApprove() && !CLOSED.includes(r.status) ? '<button type="button" class="rq-b gold" id="dAg">إدراج في جدول الأعمال</button>' : '') +
       '<button type="button" class="rq-b" id="dPr">طباعة / PDF</button></div>');
     const q = s => body().querySelector(s);
@@ -9604,6 +9657,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       try { await transition(r, 'مسحوب', why || 'سحب الطلب من صاحبه', {}, 'سحب الطلب'); toast('تم سحب الطلب.'); S.open = ''; await load(); render(); }
       catch (e) { alert('تعذر السحب: ' + (e && e.message || e)); }
     };
+    if (q('#dRm')) q('#dRm').onclick = () => delRequest(r);
     if (q('#dAg')) q('#dAg').onclick = () => { S.tab = 'council'; S.sel = new Set([r.id]); paintTabs(); render() };
     q('#dPr').onclick = () => printHtml('<div class="hd"><div>' + esc((window.IRSHAD_PREVIEW && IRSHAD_PREVIEW.state && IRSHAD_PREVIEW.state.settings ? IRSHAD_PREVIEW.state.settings.name : 'قسم الإرشاد السياحي')) + '</div><div>جامعة الأقصر — كلية السياحة والفنادق</div></div>' +
       '<h1>طلب / اقتراح موضوع</h1><h2 dir="ltr">' + esc(d.ref || '') + '</h2>' +
@@ -9621,23 +9675,35 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     const all = (await byModule('requests')).filter(r => !r.archived).sort(byNew);
     const q = all.filter(r => IN_QUEUE.includes(r.status));
     const rest = all.filter(r => !IN_QUEUE.includes(r.status));
+    const qActs = r => (CLOSED.includes(r.status) ? '' :
+        (r.status === 'محال' ? '<button type="button" class="rq-b" data-rev="' + r.id + '">قيد المراجعة</button>' : '') +
+        '<button type="button" class="rq-b gold" data-ag="' + r.id + '">إلى الجدول</button>' +
+        '<button type="button" class="rq-b red" data-rj="' + r.id + '">رفض</button>') +
+      '<button type="button" class="rq-b" data-open2="' + r.id + '">فتح</button>' +
+      (canDelete() ? '<button type="button" class="rq-b red" data-rm="' + r.id + '" title="حذف الطلب" aria-label="حذف الطلب">🗑 حذف</button>' : '');
     const row = r => {
       const d = D(r);
       return '<tr><td><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b></td>' +
         '<td>' + esc(r.title) + '<div class="mu">' + esc(d.kind || '') + (d.needs_decision ? ' · يحتاج قرارًا' : '') + (d.attachments && d.attachments.length ? ' · ' + d.attachments.length + ' مرفق' : '') + '</div></td>' +
         '<td>' + esc(d.applicant || '—') + '</td><td>' + fmtD(r.created_at) + '</td><td>' + tag(r.status) + (wentTo(r) ? '<div class="mu">' + esc(wentTo(r)) + '</div>' : '') + '</td>' +
-        '<td style="white-space:nowrap">' + (CLOSED.includes(r.status) ? '' :
-          (r.status === 'محال' ? '<button type="button" class="rq-b" data-rev="' + r.id + '">قيد المراجعة</button>' : '') +
-          '<button type="button" class="rq-b gold" data-ag="' + r.id + '">إلى الجدول</button>' +
-          '<button type="button" class="rq-b red" data-rj="' + r.id + '">رفض</button>') +
-        '<button type="button" class="rq-b" data-open2="' + r.id + '">فتح</button></td></tr>';
+        '<td style="white-space:nowrap">' + qActs(r) + '</td></tr>';
+    };
+    const card = r => {
+      const d = D(r);
+      return '<div class="rq-item"><div class="top"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b>' + tag(r.status) + '</div>' +
+        '<div class="t">' + esc(r.title) + '</div>' +
+        '<div class="mu">' + esc(d.kind || '') + (d.needs_decision ? ' · يحتاج قرارًا' : '') + (d.attachments && d.attachments.length ? ' · ' + d.attachments.length + ' مرفق' : '') +
+        ' · ' + esc(d.applicant || '—') + ' · ' + fmtD(r.created_at) + (wentTo(r) ? ' · ' + esc(wentTo(r)) : '') + '</div>' +
+        '<div class="acts">' + qActs(r) + '</div></div>';
     };
     setBody('<div class="card"><h4 style="margin:0">طابور الطلبات</h4><div class="mu">' + (q.length ? q.length + ' طلبًا بانتظار إجراء. ' : 'لا طلبات بانتظار إجراء. ') +
       'كل إجراء يُسجَّل باسمك في سجل الموضوع، ويظهر لصاحب الطلب داخل النظام.</div></div>' +
-      '<div style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>مقدّمه</th><th>التقديم</th><th>الحالة</th><th>إجراء</th></tr>' +
+      '<div class="rq-desk" style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>مقدّمه</th><th>التقديم</th><th>الحالة</th><th>إجراء</th></tr>' +
       (q.length ? q.map(row).join('') : '<tr><td colspan="6" class="mu">الطابور فارغ.</td></tr>') + '</table></div>' +
-      (rest.length ? '<div class="sec">طلبات خرجت من الطابور</div><div style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>مقدّمه</th><th>التقديم</th><th>الحالة</th><th></th></tr>' +
-        rest.slice(0, 40).map(row).join('') + '</table></div>' : ''));
+      '<div class="rq-mob">' + (q.length ? q.map(card).join('') : '<div class="mu">الطابور فارغ.</div>') + '</div>' +
+      (rest.length ? '<div class="sec">طلبات خرجت من الطابور</div><div class="rq-desk" style="overflow-x:auto"><table><tr><th>المرجع</th><th>الموضوع</th><th>مقدّمه</th><th>التقديم</th><th>الحالة</th><th></th></tr>' +
+        rest.slice(0, 40).map(row).join('') + '</table></div>' +
+        '<div class="rq-mob">' + rest.slice(0, 40).map(card).join('') + '</div>' : ''));
     const find = id => all.filter(r => r.id === id)[0];
     $$('[data-rev]').forEach(b => b.onclick = async () => {
       const r = find(b.dataset.rev); b.disabled = true;
@@ -9660,6 +9726,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       if (!S.cid && canCouncil()) { try { openNewCouncil(); } catch (e) { alert('تعذر فتح نموذج مجلس جديد: '+(e.message||e)); } }
     });
     $$('[data-open2]').forEach(b => b.onclick = () => { S.open = b.dataset.open2; render() });
+    $$('[data-rm]', body()).forEach(b => b.onclick = () => { const r = find(b.dataset.rm); if (r) delRequest(r); });
   }
 
   /* ---------- ٤) المجلس وجدول الأعمال ---------- */
@@ -10218,7 +10285,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     el.querySelector('#rqMCMine').onclick = () => open('mine');
     myRequests().then(rs => {
       const l = el.querySelector('#rqMCl'); if (!l) return;
-      const s = rs.slice().sort(byNew).slice(0, 3);
+      const s = rs.filter(r => !r.archived).slice().sort(byNew).slice(0, 3);
       l.innerHTML = s.length ? s.map(r => '<div style="margin:3px 0">' + tag(r.status) + ' ' + esc(r.title) + (D(r).ref ? ' <b dir="ltr" style="unicode-bidi:embed;font-weight:600">' + esc(D(r).ref) + '</b>' : '') + (wentTo(r) ? ' <span style="opacity:.85">— ' + esc(wentTo(r)) + '</span>' : '') + '</div>').join('') : 'لم تقدّم طلبات بعد.';
       paintBadge();
     }).catch(e => { const l = el.querySelector('#rqMCl'); if (l) l.textContent = 'تعذر تحميل طلباتك: ' + (e && e.message || e) });
