@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-24-r54';
+window.IRSHAD_BUILD='2026-12-24-r55';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -14357,7 +14357,10 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       if (ST.matrix) return paintMatrix();
       var body = tabBar()
         + head('أدوار القسم', 'اضبط مصفوفة الدور مرة واحدة، ثم طبّقها على كل من يحمله — بدل ضبط كل عضو على حدة.')
-        + '<div class="warn">اعتماد الحساب ≠ تطبيق الصلاحيات. «اعتماد الحساب» يغيّر حالة الحساب من «قيد المراجعة» إلى «معتمد» فقط. «تطبيق صلاحيات الدور» يمنح الوحدات والإجراءات. تعديل المصفوفة لا يغيّر حسابات قائمة حتى تضغط «تطبيق صلاحيات الدور».</div>';
+        + '<div class="warn">اعتماد الحساب ≠ تطبيق الصلاحيات. «اعتماد الحساب» يغيّر حالة الحساب من «قيد المراجعة» إلى «معتمد» فقط. «تطبيق صلاحيات الدور» يمنح الوحدات والإجراءات. تعديل المصفوفة لا يغيّر حسابات قائمة حتى تضغط «تطبيق صلاحيات الدور».</div>'
+        + '<div class="c navy"><div class="t"><div class="tm"><b>سيناريو جاهز: طلب عضو ← تحويل الأمين ← اعتماد رئيس القسم</b>'
+        + '<div class="dg">يضبط صف «الطلبات والمقترحات» في ثلاثة أدوار فقط: عضو هيئة تدريس (عرض + إضافة)، أمين المجلس (عرض + تعديل)، رئيس القسم (عرض + اعتماد). باقي الوحدات تُترك كما هي، ولا يُطبَّق على المستخدمين تلقائيًا.</div></div></div>'
+        + '<div class="ac"><button type="button" class="gd" data-scenario="requests">تنفيذ السيناريو</button></div></div>';
       (ST.roles || []).filter(function (r) { return r.id !== 'admin'; }).forEach(function (r) {
         var g = r.grants || {};
         var n = grantedCount(g), users = usersOfRole(r.id);
@@ -14377,6 +14380,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       wireTabs();
       var q = function (s) { return S.body.querySelectorAll(s); };
       q('[data-edit]').forEach(function (b) { b.onclick = function () { var r = ST.roles.filter(function (x) { return x.id === b.dataset.edit; })[0]; ST.matrix = { id: r.id, name: r.name, grants: JSON.parse(JSON.stringify(r.grants || presetGrants(r.id))) }; paint(); }; });
+      q('[data-scenario]').forEach(function (b) { b.onclick = function () { runScenario(); }; });
       q('[data-preset]').forEach(function (b) { b.onclick = function () { var id = b.dataset.preset; ST.matrix = { id: id, name: (ST.roles.filter(function (x) { return x.id === id; })[0] || {}).name || id, grants: presetGrants(id) }; paint(); }; });
       q('[data-approverole]').forEach(function (b) {
         b.onclick = function () {
@@ -14410,6 +14414,53 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
         };
       });
     }
+
+    /* ---------- سيناريو جاهز: صف «الطلبات» في ثلاثة أدوار ---------- */
+    var SCENARIO = [
+      { id: 'faculty', name: 'عضو هيئة تدريس', acts: ['view', 'create'], ar: 'عرض + إضافة' },
+      { id: 'secretary', name: 'أمين مجلس القسم', acts: ['view', 'edit'], ar: 'عرض + تعديل' },
+      { id: 'chair', name: 'رئيس القسم', acts: ['view', 'approve'], ar: 'عرض + اعتماد' }
+    ];
+    var MODKEY = 'requests';
+    function findRole(want) {
+      var list = ST.roles || [];
+      var byId = list.filter(function (r) { return r.id === want.id; })[0];
+      if (byId) return byId;
+      var w = nm(want.name);
+      return list.filter(function (r) { return nm(r.name) === w; })[0] || null;
+    }
+    function runScenario() {
+      var found = [], missing = [];
+      SCENARIO.forEach(function (s) { var r = findRole(s); if (r) found.push({ s: s, r: r }); else missing.push(s.name); });
+      if (missing.length) {
+        toast('السيناريو لم يُنفَّذ: لم أجد هذه الأدوار بالاسم أو بالمعرّف — ' + missing.join('، ') + '. أضف الدور أو صحّح اسمه ثم أعد المحاولة.', 'err');
+        return;
+      }
+      var lines = found.map(function (x) {
+        var cur = ((x.r.grants || {})[MODKEY] || []);
+        return '• ' + x.s.name + ': «الطلبات والمقترحات» ← ' + x.s.ar + ' (كانت: ' + (cur.length ? cur.map(function (a) { return ACTNAME(a); }).join(' + ') : 'بلا صلاحيات') + ')';
+      }).join('\n');
+      askConfirm('سيناريو الطلبات — 3 أدوار',
+        'سيُعدَّل صف «الطلبات والمقترحات» فقط في هذه الأدوار:\n' + lines + '\n\nباقي الوحدات تبقى كما هي، ولن يُطبَّق شيء على حسابات المستخدمين الآن.',
+        'تنفيذ السيناريو')
+        .then(function (yes) {
+          if (!yes) return;
+          var i = 0, done = 0, fails = [];
+          (function step() {
+            if (i >= found.length) {
+              toast('تم ضبط ' + done + ' من ' + found.length + ' أدوار' + (fails.length ? '، وتعذر ' + fails.length : '') + '.\nلم تُطبَّق على المستخدمين — اضغط «تطبيق صلاحيات الدور» لكل دور عند الحاجة.', fails.length ? 'err' : 'ok');
+              return loadAll();
+            }
+            var x = found[i];
+            var g = JSON.parse(JSON.stringify(x.r.grants || {}));
+            ALLMODS.forEach(function (m) { if (!Array.isArray(g[m])) g[m] = []; });
+            g[MODKEY] = x.s.acts.slice();
+            api('/roles/' + x.r.id, 'PUT', g).then(function () { done++; }, function (e) { fails.push(x.s.name + ': ' + msg(e)); })
+              .then(function () { i++; step(); });
+          })();
+        });
+    }
+    function ACTNAME(a) { var h = ACTS.filter(function (x) { return x[0] === a; })[0]; return h ? h[1] : a; }
 
     function paintMatrix() {
       var M = ST.matrix;
