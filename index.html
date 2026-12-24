@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-24-r53';
+window.IRSHAD_BUILD='2026-12-24-r54';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -14104,7 +14104,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   function open(startTab) {
     if (!isAdmin()) { toast('هذه الشاشة لمدير النظام فقط.', 'err'); return; }
     var S = screen('accScreen', 'إدارة الحسابات والصلاحيات', 'حسابات بالجملة · أدوار جاهزة · فصل الإدخال عن الاعتماد');
-    var ST = { tab: startTab || 'bulk', list: [], users: [], roles: [], sel: {}, role: 'faculty', mode: 'auto', shared: '', results: null, busy: '', policy: null, matrix: null, q: '' };
+    var ST = { tab: startTab || 'bulk', list: [], users: [], roles: [], sel: {}, asel: {}, role: 'faculty', mode: 'auto', shared: '', results: null, busy: '', policy: null, matrix: null, q: '' };
     var paint = function () { (ST.tab === 'bulk' ? paintBulk : ST.tab === 'roles' ? paintRoles : paintPolicy)(); };
 
     /* ---------- تحميل ---------- */
@@ -14214,10 +14214,21 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       }
 
       if (have.length) {
-        body += '<div class="c"><div class="t"><b>لهم حساب بالفعل</b><span class="bdg gr">' + have.length + '</span></div>'
+        var pend = have.filter(function (x) { return x.u.status !== 'approved'; });
+        var aselN = pend.filter(function (x) { return ST.asel[x.u.id]; }).length;
+        body += '<div class="c"><div class="t"><div class="tm"><b>لهم حساب بالفعل</b><div class="dg">اعتماد الحساب يعني فتحه بعد تغيير كلمة المرور — وليس منح الصلاحيات.</div></div><span class="bdg gr">' + have.length + '</span></div>'
+          + (pend.length ? '<div class="ac"><button type="button" data-aselall="1">تحديد المعلّقة (' + pend.length + ')</button>'
+            + '<button type="button" data-aselnone="1">إلغاء التحديد</button>'
+            + '<button type="button" class="pri" data-approve="1"' + (aselN ? '' : ' disabled') + '>اعتماد الحساب للمحددين (' + aselN + ')</button></div>'
+            : '<div class="dg">كل الحسابات معتمدة.</div>')
           + have.map(function (x) {
-            return '<div class="rw"><div class="nm">' + esc(x.m.name) + '<div class="mini mono" style="direction:ltr">' + esc(x.u.email || '') + ' · ' + esc(roleName(x.u.role)) + '</div></div>'
-              + '<span class="st ' + (x.u.status === 'approved' ? 'ok' : '') + '">' + esc(x.u.status === 'approved' ? 'مفعّل' : (x.u.status === 'disabled' ? 'معطّل' : 'قيد المراجعة')) + '</span></div>';
+            var canPick = x.u.status !== 'approved';
+            return '<div class="rw">'
+              + (canPick ? '<input type="checkbox" data-asel="' + esc(x.u.id) + '"' + (ST.asel[x.u.id] ? ' checked' : '') + '>' : '<span style="width:14px;flex:none"></span>')
+              + '<div class="nm">' + esc(x.m.name) + '<div class="mini mono" style="direction:ltr">' + esc(x.u.email || '') + ' · ' + esc(roleName(x.u.role)) + '</div></div>'
+              + '<span class="st ' + (x.u.status === 'approved' ? 'ok' : '') + '">' + esc(x.u.status === 'approved' ? 'معتمد' : (x.u.status === 'disabled' ? 'معطّل' : 'قيد المراجعة')) + '</span>'
+              + (canPick ? '<button type="button" data-approve1="' + esc(x.u.id) + '">اعتماد الحساب</button>' : '')
+              + '</div>';
           }).join('')
           + '</div>';
       }
@@ -14236,6 +14247,11 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       var sq = S.body.querySelector('#accQ');
       if (sq) sq.oninput = function () { ST.q = sq.value; clearTimeout(sq._t); sq._t = setTimeout(function () { var v = sq.value; paint(); var el = S.body.querySelector('#accQ'); if (el) { el.focus(); try { el.setSelectionRange(v.length, v.length); } catch (e) { } } }, 260); };
       q1('[data-create]').forEach(function (b) { b.onclick = function () { createBulk(ready.filter(function (m) { return ST.sel[m.key]; })); }; });
+      q1('[data-asel]').forEach(function (c) { c.onchange = function () { if (c.checked) ST.asel[c.dataset.asel] = 1; else delete ST.asel[c.dataset.asel]; paint(); }; });
+      q1('[data-aselall]').forEach(function (b) { b.onclick = function () { have.forEach(function (x) { if (x.u.status !== 'approved') ST.asel[x.u.id] = 1; }); paint(); }; });
+      q1('[data-aselnone]').forEach(function (b) { b.onclick = function () { ST.asel = {}; paint(); }; });
+      q1('[data-approve]').forEach(function (b) { b.onclick = function () { var ids = have.filter(function (x) { return ST.asel[x.u.id] && x.u.status !== 'approved'; }).map(function (x) { return x.u.id; }); approveAccounts(ids, b); }; });
+      q1('[data-approve1]').forEach(function (b) { b.onclick = function () { approveAccounts([b.dataset.approve1], b); }; });
       q1('[data-savemail]').forEach(function (b) {
         b.onclick = function () {
           var k = b.dataset.savemail;
@@ -14254,6 +14270,30 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
         };
       });
       if (ST.results) wireResults();
+    }
+
+    /* اعتماد الحساب = تغيير حالة الحساب إلى «معتمد» (لا يمسّ مصفوفة الصلاحيات) */
+    function askConfirm(title, text, okText) {
+      try { if (window.IRSHAD_PLUS && IRSHAD_PLUS.confirm) return IRSHAD_PLUS.confirm(title, text, okText || 'تنفيذ'); } catch (e) { }
+      return Promise.resolve(window.confirm(title + '\n\n' + text));
+    }
+    function approveAccounts(ids, btn) {
+      ids = (ids || []).filter(Boolean);
+      if (!ids.length) return;
+      askConfirm('اعتماد ' + ids.length + ' حسابًا', 'سيصبح حالة الحساب «معتمد» لهذه الحسابات (' + ids.length + '). هذا لا يغيّر صلاحيات أي دور.', 'اعتماد الحساب')
+        .then(function (yes) {
+          if (!yes) return;
+          if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الاعتماد…'; }
+          var i = 0, done = 0, fails = [];
+          (function step() {
+            if (i >= ids.length) {
+              toast('اعتُمد ' + done + ' حسابًا' + (fails.length ? '، وتعذر ' + fails.length : '') + '.', fails.length ? 'err' : 'ok');
+              ST.asel = {};
+              return loadAll();
+            }
+            api('/users/' + ids[i], 'PUT', { active: true }).then(function () { done++; }, function (e) { fails.push(msg(e)); }).then(function () { i++; step(); });
+          })();
+        });
     }
 
     function createBulk(targets) {
@@ -14317,22 +14357,48 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       if (ST.matrix) return paintMatrix();
       var body = tabBar()
         + head('أدوار القسم', 'اضبط مصفوفة الدور مرة واحدة، ثم طبّقها على كل من يحمله — بدل ضبط كل عضو على حدة.')
-        + '<div class="warn">الصلاحيات الفعلية تأتي من الدور عند إنشاء الحساب أو تطبيقه. تعديل المصفوفة لا يغيّر حسابات قائمة حتى تضغط «تطبيق على المستخدمين».</div>';
+        + '<div class="warn">اعتماد الحساب ≠ تطبيق الصلاحيات. «اعتماد الحساب» يغيّر حالة الحساب من «قيد المراجعة» إلى «معتمد» فقط. «تطبيق صلاحيات الدور» يمنح الوحدات والإجراءات. تعديل المصفوفة لا يغيّر حسابات قائمة حتى تضغط «تطبيق صلاحيات الدور».</div>';
       (ST.roles || []).filter(function (r) { return r.id !== 'admin'; }).forEach(function (r) {
         var g = r.grants || {};
         var n = grantedCount(g), users = usersOfRole(r.id);
+        var pend = users.filter(function (u) { return u.status !== 'approved'; });
         body += '<div class="c ' + (n ? '' : 'warm') + '"><div class="t"><div class="tm"><b>' + esc(r.name) + '</b><div class="dg">' + esc(PRESET_AR[r.id] || 'دور مخصص.') + '</div></div>'
           + '<span class="bdg ' + (n ? 'gr' : 'am') + '">' + n + ' صلاحية</span></div>'
-          + '<div class="ac"><button type="button" data-edit="' + esc(r.id) + '">تحرير المصفوفة</button>'
+          + '<div class="ac">'
+          + '<button type="button" data-edit="' + esc(r.id) + '">تحرير المصفوفة</button>'
           + '<button type="button" data-preset="' + esc(r.id) + '">تعبئة بالمقترح</button>'
-          + '<button type="button" data-apply="' + esc(r.id) + '"' + (n ? '' : ' disabled') + '>تطبيق على المستخدمين (' + users.length + ')</button>'
-          + '</div></div>';
+          + '<button type="button" class="pri" data-apply="' + esc(r.id) + '"' + (n ? '' : ' disabled') + '>تطبيق صلاحيات الدور (' + users.length + ')</button>'
+          + (pend.length ? '<button type="button" data-approverole="' + esc(r.id) + '">اعتماد الحساب لكل من يحمل الدور (' + pend.length + ')</button>' : '')
+          + '</div>'
+          + '<div class="mini" style="margin-top:6px">«اعتماد الحساب» يفتح الحسابات المعلّقة فقط · «تطبيق صلاحيات الدور» يمنح الوحدات لهذه الحسابات (' + users.length + ').</div>'
+          + '</div>';
       });
       S.body.innerHTML = body;
       wireTabs();
       var q = function (s) { return S.body.querySelectorAll(s); };
       q('[data-edit]').forEach(function (b) { b.onclick = function () { var r = ST.roles.filter(function (x) { return x.id === b.dataset.edit; })[0]; ST.matrix = { id: r.id, name: r.name, grants: JSON.parse(JSON.stringify(r.grants || presetGrants(r.id))) }; paint(); }; });
       q('[data-preset]').forEach(function (b) { b.onclick = function () { var id = b.dataset.preset; ST.matrix = { id: id, name: (ST.roles.filter(function (x) { return x.id === id; })[0] || {}).name || id, grants: presetGrants(id) }; paint(); }; });
+      q('[data-approverole]').forEach(function (b) {
+        b.onclick = function () {
+          var id = b.dataset.approverole;
+          var pend = usersOfRole(id).filter(function (u) { return u.status !== 'approved'; });
+          var ids = pend.map(function (u) { return u.id; });
+          if (!ids.length) { toast('لا حسابات معلّقة في هذا الدور.', 'ok'); return; }
+          askConfirm('اعتماد ' + ids.length + ' حسابًا في دور «' + roleName(id) + '»', 'سيصبح حالة هذه الحسابات «معتمد». لن تتغير صلاحيات أي دور.', 'اعتماد الحساب')
+            .then(function (yes) {
+              if (!yes) return;
+              b.disabled = true; b.textContent = 'جارٍ الاعتماد…';
+              var i = 0, done = 0, fails = [];
+              (function step() {
+                if (i >= ids.length) {
+                  toast('اعتُمد ' + done + ' حسابًا في «' + roleName(id) + '»' + (fails.length ? '، وتعذر ' + fails.length : '') + '.', fails.length ? 'err' : 'ok');
+                  return loadAll();
+                }
+                api('/users/' + ids[i], 'PUT', { active: true }).then(function () { done++; }, function (e) { fails.push(msg(e)); }).then(function () { i++; step(); });
+              })();
+            });
+        };
+      });
       q('[data-apply]').forEach(function (b) {
         b.onclick = function () {
           var id = b.dataset.apply, n = usersOfRole(id).length;
@@ -14519,4 +14585,33 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
 })();
 
 </script>
+
+<style id="irshad-fix-r54">
+/* ===== r54: نوافذ لا تتجاوز الشاشة على الموبايل ===== */
+#irshadAccessAdmin{overflow-y:auto!important;align-items:flex-start!important}
+#irshadAccessAdmin .ia-admin-card{
+  box-sizing:border-box!important;
+  display:flex!important;flex-direction:column;
+  max-height:calc(100vh - 16px)!important;
+  max-height:calc(100svh - 16px)!important;
+  overflow:hidden!important;
+  margin:0 auto;
+}
+#irshadAccessAdmin .ia-admin-head{flex:0 0 auto;border-bottom:1px solid #eef1f6;padding-bottom:8px;background:#fff}
+#iaAdminUsers{flex:1 1 auto;min-height:0;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+#irshad-addon .ia-card,#xpOv .xp,#ac .box{box-sizing:border-box!important;max-height:calc(100vh - 16px)!important;max-height:calc(100svh - 16px)!important}
+@media(max-width:520px){
+  #irshadAccessAdmin .ia-admin-head{gap:6px}
+  #irshadAccessAdmin .ia-admin-tools{width:100%;justify-content:flex-start}
+  #irshadAccessAdmin .ia-admin-tools button{padding:7px 10px!important;font-size:12px!important;min-height:36px!important}
+  .ia-user-row{grid-template-columns:1fr!important}
+  .ia-user-row .ia-grants{grid-column:auto!important}
+}
+
+/* شبكة أمان للنوافذ الكاملة (ملف العضو، استيراد السيرة، شاشات r52): لا تتجاوز الشاشة وجسمها هو الذي يسكرول */
+.ovl,.ipovl{max-height:100vh;max-height:100svh}
+.ovl>main,.ipovl>main{min-height:0!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+.ovl>header,.ipovl>header{flex:0 0 auto}
+
+</style>
 </body></html>
