@@ -381,7 +381,7 @@ const APPCHECK_PLACEHOLDER='PUT_RECAPTCHA_V3_SITE_KEY_HERE';
 const APPCHECK_DEBUG_TOKEN='';
 const isLocalHost=()=>location.hostname==='localhost'||location.hostname==='127.0.0.1'||location.hostname==='[::1]';
 const appCheckKey=()=>{const k=String(window.IRSHAD_APPCHECK_KEY||APPCHECK_SITE_KEY||'').trim();return (k&&k!==APPCHECK_PLACEHOLDER)?k:''};
-const MODULES={faculty:'أعضاء القسم',councils:'مجالس القسم',agenda:'جدول الأعمال والمحاضر',decisions:'القرارات والتكليفات',letters:'الخطابات الرسمية',students:'شؤون الطلاب',programs:'البرامج واللوائح',courses:'المقررات والأعباء',rooms:'القاعات',timetables:'الجداول الدراسية',research:'الدراسات العليا والبحث',trips:'الرحلات والزيارات',quality:'الجودة والاعتماد',committees:'اللجان والتكليفات',archive:'الأرشيف الرقمي',events:'التقويم والإشعارات',requests:'الطلبات الإدارية',settings:'الإعدادات',users:'المستخدمون',audit:'سجل المراجعة',ai:'مساعد الذكاء الاصطناعي'};
+const MODULES={faculty:'أعضاء القسم',councils:'مجالس القسم',agenda:'جدول الأعمال والمحاضر',decisions:'القرارات والتكليفات',letters:'الخطابات الرسمية',students:'شؤون الطلاب',programs:'البرامج واللوائح',courses:'المقررات والأعباء',rooms:'القاعات',timetables:'الجداول الدراسية',research:'الدراسات العليا والبحث',trips:'الرحلات والزيارات',quality:'الجودة والاعتماد',committees:'اللجان والتكليفات',archive:'الأرشيف الرقمي',events:'التقويم والإشعارات',requests:'الطلبات الإدارية',settings:'الإعدادات',users:'المستخدمون',audit:'سجل المراجعة',ai:'مساعد الذكاء الاصطناعي',dashboard:'لوحة القيادة',reports:'التقارير',minutes:'محاضر المجالس',memberProfile:'ملف العضو',memberCv:'السيرة الذاتية وملف الإنجاز',pubs:'الإنتاج العلمي واستيراده',outreach:'رسالة للجميع',topics:'موضوعات المجلس',inbox:'الوارد العام',dailyOps:'التشغيل اليومي',import:'استيراد البيانات',readiness:'جاهزية النظام'};
 const ACTIONS={view:'عرض',create:'إضافة',edit:'تعديل',archive:'أرشفة',approve:'اعتماد',export:'تصدير'};
 let app,auth,db,currentProfile=null;
 let waiters=[],needsReload=false;
@@ -520,7 +520,7 @@ const SEED=window.IRSHAD_PREVIEW||{meta:{modules:{},roles:{}},state:{records:[],
 const MODS=SEED.meta.modules||{}, ROLES=SEED.meta.roles||{};
 const ALL=['view','create','edit','archive','approve','export'];
 const RECMODS=Object.keys(MODS);
-const ALLMODS=["faculty", "councils", "agenda", "decisions", "letters", "students", "programs", "courses", "rooms", "timetables", "research", "trips", "quality", "committees", "archive", "events", "requests", "settings", "users", "audit", "ai"];
+const ALLMODS=["faculty", "councils", "agenda", "decisions", "letters", "students", "programs", "courses", "rooms", "timetables", "research", "trips", "quality", "committees", "archive", "events", "requests", "settings", "users", "audit", "ai","dashboard","reports","minutes","memberProfile","memberCv","pubs","outreach","topics","inbox","dailyOps","import","readiness"];
 const FINAL=['معتمد','صادر','مؤرشف'];
 const auth=()=>A.auth(), db=()=>A.db();
 const uid=()=>auth().currentUser.uid;
@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-24-r55';
+window.IRSHAD_BUILD='2026-12-24-r56';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -6486,7 +6486,7 @@ window.IRSHAD_SEARCH={open:openGlobalSearch};
 
   var ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
   function nav() {
-    if (!isAdmin()) return;
+    if (!isAdmin() && !(window.IRSHAD_PERMS && IRSHAD_PERMS.can('memberProfile','view'))) return;
     var navs = document.querySelectorAll('.sidebar nav');
     for (var i = 0; i < navs.length; i++) {
       var nv = navs[i];
@@ -13942,7 +13942,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   function screen(id, title, sub) { if (KT.screen) return KT.screen(id, title, sub); var r = document.createElement('div'); r.className = 'ipovl'; r.id = id; r.innerHTML = '<header><b>' + esc(title) + '</b><button class="ox" data-x>إغلاق ✕</button></header><main><div class="ipx iox" data-body></div></main>'; document.body.append(r); r.querySelector('[data-x]').onclick = function () { r.remove(); }; return { root: r, body: r.querySelector('[data-body]') }; }
   function head(t, s, x) { return '<h3>' + esc(t) + '</h3>' + (s ? '<p class="sub">' + s + '</p>' : '') + (x || ''); }
 
-  var MODULES = [['faculty', 'أعضاء القسم'], ['councils', 'المجالس'], ['agenda', 'جدول الأعمال'], ['decisions', 'القرارات'], ['letters', 'الخطابات'], ['students', 'شؤون الطلاب'], ['programs', 'البرامج واللوائح'], ['courses', 'المقررات'], ['rooms', 'القاعات'], ['timetables', 'الجداول'], ['research', 'الدراسات العليا'], ['trips', 'الرحلات'], ['quality', 'الجودة'], ['committees', 'اللجان'], ['archive', 'الأرشيف'], ['events', 'المناسبات'], ['requests', 'الطلبات'], ['settings', 'الإعدادات'], ['users', 'المستخدمون'], ['audit', 'التدقيق'], ['ai', 'المساعد']];
+  var MODULES = [['faculty', 'أعضاء القسم'], ['councils', 'المجالس'], ['agenda', 'جدول الأعمال'], ['decisions', 'القرارات'], ['letters', 'الخطابات'], ['students', 'شؤون الطلاب'], ['programs', 'البرامج واللوائح'], ['courses', 'المقررات'], ['rooms', 'القاعات'], ['timetables', 'الجداول'], ['research', 'الدراسات العليا'], ['trips', 'الرحلات'], ['quality', 'الجودة'], ['committees', 'اللجان'], ['archive', 'الأرشيف'], ['events', 'المناسبات'], ['requests', 'الطلبات'], ['settings', 'الإعدادات'], ['users', 'المستخدمون'], ['audit', 'التدقيق'], ['ai', 'المساعد'],['dashboard', 'لوحة القيادة'],['reports', 'التقارير'],['minutes', 'محاضر المجالس'],['memberProfile', 'ملف العضو'],['memberCv', 'السيرة الذاتية وملف الإنجاز'],['pubs', 'الإنتاج العلمي واستيراده'],['outreach', 'رسالة للجميع'],['topics', 'موضوعات المجلس'],['inbox', 'الوارد العام'],['dailyOps', 'التشغيل اليومي'],['import', 'استيراد البيانات'],['readiness', 'جاهزية النظام']];
   var ACTS = [['view', 'عرض'], ['create', 'إضافة'], ['edit', 'تعديل'], ['archive', 'أرشفة'], ['approve', 'اعتماد'], ['export', 'تصدير']];
   var ALLMODS = MODULES.map(function (m) { return m[0]; });
 
@@ -14665,4 +14665,568 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
 .ovl>header,.ipovl>header{flex:0 0 auto}
 
 </style>
+<script id="irshad-perms-r56">
+/* ==========================================================================
+   IRSHAD SIMPLE PERMISSIONS (r56)
+   صفحة صلاحيات كاملة: ثلاث خانات بدل شبكة ٣٣×٦، والحسابات، والمتقدم.
+   إضافي فوق r55: لا يلمس مسار الدخول ولا مصفوفة الأدوار القديمة.
+   ========================================================================== */
+(function () {
+  'use strict';
+  if (window.IRSHAD_PERMS) return;
+  var A = window.IRSHADAccess || {};
+  function prof() { try { return A.getProfile() || {}; } catch (e) { return {}; } }
+  function isAdmin() { return prof().role === 'admin'; }
+  function api(p, m, b) { return window.IRSHAD_DATA.api(p, m, b); }
+  function db() { try { return A.db(); } catch (e) { return null; } }
+  function me() { try { return A.auth().currentUser; } catch (e) { return null; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function msg(e) { return String((e && (e.message || e.code)) || e || ''); }
+
+  var ROLES = [['chair', 'رئيس القسم'], ['deputy', 'وكيل القسم / المفوض'], ['secretary', 'أمين مجلس القسم'], ['faculty', 'عضو هيئة تدريس'], ['assistant', 'الهيئة المعاونة'], ['staff', 'موظف إداري'], ['postgraduate', 'مسؤول الدراسات العليا'], ['quality', 'مسؤول الجودة'], ['viewer', 'قراءة فقط']];
+  var CONTENT = ['faculty', 'councils', 'agenda', 'decisions', 'letters', 'students', 'programs', 'courses', 'rooms', 'timetables', 'research', 'trips', 'quality', 'committees', 'archive', 'events', 'requests'];
+  var EXTRA = ['dashboard', 'reports', 'minutes', 'memberProfile', 'memberCv', 'pubs', 'outreach', 'topics', 'inbox', 'dailyOps', 'import', 'readiness'];
+  var SYSTEM = ['users', 'settings', 'audit', 'ai'];
+  var ACTS = [['view', 'عرض'], ['create', 'إضافة'], ['edit', 'تعديل'], ['archive', 'أرشفة'], ['approve', 'اعتماد'], ['export', 'تصدير']];
+  var LAB = {
+    faculty: 'أعضاء القسم', councils: 'مجالس القسم', agenda: 'جدول الأعمال والمحاضر', decisions: 'القرارات والتكليفات', letters: 'الخطابات الرسمية', students: 'شؤون الطلاب', programs: 'البرامج واللوائح', courses: 'المقررات والأعباء', rooms: 'القاعات', timetables: 'الجداول الدراسية', research: 'الدراسات العليا والبحث', trips: 'الرحلات والزيارات', quality: 'الجودة والاعتماد', committees: 'اللجان والتكليفات', archive: 'الأرشيف الرقمي', events: 'التقويم والإشعارات', requests: 'الطلبات والمقترحات',
+    settings: 'الإعدادات', users: 'المستخدمون', audit: 'سجل المراجعة', ai: 'مساعد الذكاء الاصطناعي',
+    dashboard: 'لوحة القيادة', reports: 'التقارير', minutes: 'محاضر المجالس (PDF)', memberProfile: 'ملف العضو', memberCv: 'السيرة الذاتية وملف الإنجاز', pubs: 'الإنتاج العلمي واستيراده', outreach: 'رسالة للجميع', topics: 'موضوعات المجلس', inbox: 'الوارد العام', dailyOps: 'التشغيل اليومي', import: 'استيراد البيانات', readiness: 'جاهزية النظام'
+  };
+  var ALL = CONTENT.concat(EXTRA, SYSTEM);
+  var VIEW_FOR_ALL = CONTENT.concat(['dashboard', 'reports', 'minutes']);
+  var WRITE_FOR_ALL = CONTENT;
+
+  var CSS = ''
+    + '#permPage{position:fixed;top:0;right:0;left:auto;width:100vw;max-width:100vw;height:100vh;height:100dvh;z-index:2147482000;background:#f3f6fb;display:flex;flex-direction:column;direction:rtl;font-family:Tahoma,Arial,"Segoe UI",sans-serif;color:#102b55}'
+    + '#permPage.pp-hidden{display:none}'
+    + '#permPage .pp-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:11px 13px;background:#102b55;color:#fff}'
+    + '#permPage .pp-head b{flex:1;font-size:15px;line-height:1.4}'
+    + '#permPage .pp-head small{display:block;font-size:11px;font-weight:400;color:#b9c8dd;margin-top:2px}'
+    + '#permPage .pp-x{border:0;background:#ffffff1f;color:#fff;border-radius:9px;padding:7px 12px;font:700 12.5px inherit;cursor:pointer}'
+    + '#permPage .pp-tabs{flex:0 0 auto;display:flex;gap:6px;padding:8px 10px;background:#fff;border-bottom:1px solid #e3e8f0;overflow-x:auto;-webkit-overflow-scrolling:touch}'
+    + '#permPage .pp-tabs button{flex:0 0 auto;border:1px solid #d6deea;background:#fff;color:#33445f;border-radius:999px;padding:7px 13px;font:700 12.5px inherit;cursor:pointer}'
+    + '#permPage .pp-tabs button.on{background:#102b55;border-color:#102b55;color:#fff}'
+    + '#permPage .pp-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:10px 11px 16px}'
+    + '#permPage .pp-foot{flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:9px 11px calc(9px + env(safe-area-inset-bottom,0px));background:#fff;border-top:1px solid #dde5ef;box-shadow:0 -6px 18px #102b5512}'
+    + '#permPage .pp-foot .pp-note{flex:1;font-size:10.5px;color:#6b7c93;line-height:1.5}'
+    + '#permPage .pp-foot button{border:0;border-radius:11px;padding:11px 15px;font:700 13px inherit;cursor:pointer;min-height:44px}'
+    + '#permPage .pp-foot .pp-pri{background:#0f6b5c;color:#fff;flex:0 0 auto}'
+    + '#permPage .pp-foot .pp-sec{background:#eef2f8;color:#102b55;border:1px solid #d6deea;flex:0 0 auto}'
+    + '#permPage .pp-foot button[disabled]{opacity:.55}'
+    + '#permPage .pp-card{background:#fff;border:1px solid #e3e8f0;border-radius:14px;padding:11px 12px;margin:0 0 10px}'
+    + '#permPage .pp-card h3{margin:0 0 3px;font-size:14px;display:flex;align-items:center;gap:7px}'
+    + '#permPage .pp-card h3 i{width:22px;height:22px;border-radius:50%;background:#102b55;color:#fff;font:700 11.5px inherit;display:flex;align-items:center;justify-content:center;flex:none;font-style:normal}'
+    + '#permPage .pp-card p{margin:0 0 8px;font-size:11.5px;color:#5b6b82;line-height:1.7}'
+    + '#permPage .pp-seg{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}'
+    + '#permPage .pp-seg button{border:1px solid #d6deea;background:#f7f9fc;color:#33445f;border-radius:10px;padding:9px 12px;font:700 12px inherit;cursor:pointer;min-height:40px}'
+    + '#permPage .pp-seg button.on{background:#102b55;border-color:#102b55;color:#fff}'
+    + '#permPage .pp-chips{display:flex;flex-wrap:wrap;gap:6px}'
+    + '#permPage .pp-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid #d6deea;background:#fff;border-radius:999px;padding:7px 11px;font:700 12px inherit;cursor:pointer;min-height:38px}'
+    + '#permPage .pp-chip.on{background:#0f6b5c;border-color:#0f6b5c;color:#fff}'
+    + '#permPage .pp-chip .n{font-weight:400;font-size:10.5px;opacity:.75}'
+    + '#permPage .pp-kpi{display:flex;gap:7px;flex-wrap:wrap;margin-top:6px}'
+    + '#permPage .pp-kpi div{flex:1 1 90px;background:#f7f9fc;border:1px solid #e3e8f0;border-radius:10px;padding:7px 9px;text-align:center}'
+    + '#permPage .pp-kpi b{display:block;font-size:17px}'
+    + '#permPage .pp-kpi span{font-size:10.5px;color:#5b6b82}'
+    + '#permPage .pp-warn{background:#fff7e8;border:1px solid #f0d9a8;color:#7a5a12;border-radius:12px;padding:9px 11px;font-size:11.5px;line-height:1.8;margin:0 0 10px}'
+    + '#permPage .pp-ok{background:#eefaf4;border:1px solid #b8e3ce;color:#0f6b5c;border-radius:12px;padding:9px 11px;font-size:11.5px;line-height:1.8;margin:0 0 10px}'
+    + '#permPage .pp-user{border:1px solid #e3e8f0;border-radius:12px;padding:9px 10px;margin:0 0 8px;background:#fff}'
+    + '#permPage .pp-user .top{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}'
+    + '#permPage .pp-user .who{flex:1 1 140px;min-width:0}'
+    + '#permPage .pp-user .who b{font-size:13px;display:block}'
+    + '#permPage .pp-user .who small{font-size:10.5px;color:#6b7c93;direction:ltr;display:block;word-break:break-all}'
+    + '#permPage .pp-user select{font:inherit!important;font-size:12.5px!important;color:#102b55!important;background:#fff!important;background-image:none!important;appearance:auto!important;-webkit-appearance:auto!important;border:1px solid #d6deea!important;border-radius:9px!important;padding:8px 10px!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;min-height:40px!important;height:auto!important;line-height:1.5!important;display:block!important;margin:0!important}'
+    + '#permPage .pp-user .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}'
+    + '#permPage .pp-user .acts button{border:1px solid #d6deea;background:#f7f9fc;color:#102b55;border-radius:9px;padding:8px 11px;font:700 11.5px inherit;cursor:pointer;min-height:38px}'
+    + '#permPage .pp-user .acts button.pri{background:#102b55;border-color:#102b55;color:#fff}'
+    + '#permPage .pp-user .acts button.grn{background:#0f6b5c;border-color:#0f6b5c;color:#fff}'
+    + '#permPage .pp-mx{margin-top:8px;border-top:1px dashed #dde5ef;padding-top:8px}'
+    + '#permPage .pp-mx table{width:100%;border-collapse:collapse;font-size:11px}'
+    + '#permPage .pp-mx th,#permPage .pp-mx td{border-bottom:1px solid #eef1f6;padding:5px 3px;text-align:center}'
+    + '#permPage .pp-mx th:first-child,#permPage .pp-mx td:first-child{text-align:right;white-space:nowrap}'
+    + '#permPage .pp-mx input{width:18px;height:18px}'
+    + '#permPage .pp-badge{display:inline-block;border-radius:999px;padding:2px 8px;font:700 10.5px inherit}'
+    + '#permPage .pp-badge.ok{background:#e6f6ee;color:#0f6b5c}'
+    + '#permPage .pp-badge.pd{background:#fff3d6;color:#8a6413}'
+    + '#permPage .pp-badge.off{background:#fdeaea;color:#a22d26}'
+    + '#permPage .pp-muted{color:#6b7c93;font-size:11.5px;line-height:1.8}'
+    + 'body.pp-open{overflow:hidden}'
+    + '@media(max-width:820px){#irshadAccessAdmin,#irshadAccessAdmin.ia-fullpage,.ovl,.ipovl{width:100vw!important;max-width:100vw!important;right:0!important;left:auto!important;box-sizing:border-box}#irshadAccessAdmin .ia-admin-card{width:100%!important;max-width:100%!important;box-sizing:border-box}}'
+    + '@media(max-width:520px){#permPage .pp-foot{flex-wrap:wrap}#permPage .pp-foot .pp-note{flex:1 1 100%;order:-1;margin-bottom:2px}#permPage .pp-foot button{flex:1 1 auto}}';
+  try { document.head.append(Object.assign(document.createElement('style'), { id: 'permCss', textContent: CSS })); } catch (e) { }
+
+  var ST = { tab: 'simple', roles: [], users: [], members: [], q: '', view: { mode: 'all', set: {} }, write: { mode: 'all', set: {} }, approve: { roles: {}, users: {} }, open: {}, dirty: {}, busy: '', ready: false, note: '' };
+  var root = null;
+
+  function build() {
+    if (root) return root;
+    root = document.createElement('div'); root.id = 'permPage'; root.className = 'pp-hidden';
+    root.innerHTML = '<div class="pp-head"><b>الصلاحيات والحسابات<small id="ppSub">ثلاث خانات فقط: مين يشوف · مين يضيف · مين يعتمد</small></b><button type="button" class="pp-x" id="ppClose">إغلاق ✕</button></div>'
+      + '<div class="pp-tabs" id="ppTabs"></div><div class="pp-body" id="ppBody"></div><div class="pp-foot" id="ppFoot"></div>';
+    document.body.append(root);
+    root.querySelector('#ppClose').onclick = close;
+    return root;
+  }
+  function open(tab) {
+    if (!isAdmin()) { alert('هذه الصفحة لمدير النظام فقط.'); return; }
+    build();
+    if (tab) ST.tab = tab;
+    root.classList.remove('pp-hidden');
+    document.body.classList.add('pp-open');
+    if (!ST.ready) { paint(); load(); } else paint();
+  }
+  function close() { if (root) root.classList.add('pp-hidden'); document.body.classList.remove('pp-open'); }
+
+  function tabsBar() {
+    var t = function (id, label) { return '<button type="button" data-tab="' + id + '" class="' + (ST.tab === id ? 'on' : '') + '">' + label + '</button>'; };
+    return t('simple', 'الصلاحيات') + t('accounts', 'الحسابات') + t('advanced', 'متقدم');
+  }
+  function paint() {
+    var R = build();
+    R.querySelector('#ppTabs').innerHTML = tabsBar();
+    Array.prototype.forEach.call(R.querySelectorAll('[data-tab]'), function (b) { b.onclick = function () { ST.tab = b.dataset.tab; paint(); }; });
+    if (!ST.ready) { R.querySelector('#ppBody').innerHTML = '<div class="pp-card"><p>جارٍ التحميل…</p></div>'; R.querySelector('#ppFoot').innerHTML = ''; return; }
+    if (ST.tab === 'simple') paintSimple();
+    else if (ST.tab === 'accounts') paintAccounts();
+    else paintAdvanced();
+  }
+
+  function load() {
+    var d0 = db();
+    var extra = d0 ? d0.collection('irshad_users').get().then(function (sn) {
+      var m = {}; sn.forEach(function (doc) { var x = doc.data() || {}; m[doc.id] = { mustChangePassword: !!x.mustChangePassword }; }); return m;
+    }).catch(function () { return {}; }) : Promise.resolve({});
+    return Promise.all([
+      api('/roles').catch(function () { return []; }),
+      api('/user-grants').catch(function () { return []; }),
+      extra
+    ]).then(function (a) {
+      ST.roles = a[0] || []; ST.users = (a[1] || []).map(function (u) { var e = (a[2] || {})[u.id] || {}; return Object.assign({}, u, e); });
+      if (!ST.prefilled) { prefill(); ST.prefilled = 1; }
+      ST.ready = true; paint();
+    }).catch(function (e) {
+      ST.ready = true;
+      root.querySelector('#ppBody').innerHTML = '<div class="pp-warn">تعذر تحميل الصلاحيات: ' + esc(msg(e)) + '</div>';
+    });
+  }
+  function grantsOf(rid) { var r = ST.roles.filter(function (x) { return x.id === rid; })[0]; return (r && r.grants) || {}; }
+  function roleAllows(rid, m, a) { return (grantsOf(rid)[m] || []).indexOf(a) >= 0; }
+  function covers(rid, mods, acts) { return mods.every(function (m) { return acts.every(function (a) { return roleAllows(rid, m, a); }); }); }
+  function prefill() {
+    var vs = {}, ws = {}, as = {};
+    ROLES.forEach(function (r) {
+      if (covers(r[0], CONTENT, ['view'])) vs[r[0]] = 1;
+      if (covers(r[0], WRITE_FOR_ALL, ['create', 'edit'])) ws[r[0]] = 1;
+      if (CONTENT.some(function (m) { return roleAllows(r[0], m, 'approve'); })) as[r[0]] = 1;
+    });
+    var allV = ROLES.every(function (r) { return vs[r[0]]; });
+    var allW = ROLES.every(function (r) { return ws[r[0]]; });
+    ST.view = { mode: allV ? 'all' : 'set', set: allV ? {} : vs };
+    ST.write = { mode: allW ? 'all' : 'set', set: allW ? {} : ws };
+    ST.approve = { roles: Object.keys(as).length ? as : { chair: 1 }, users: {} };
+  }
+  function countSel(o) { return Object.keys(o).filter(function (k) { return o[k]; }).length; }
+  function usersOfRole(rid) { return ST.users.filter(function (u) { return u.role === rid; }); }
+  function grantedCount(g) { var n = 0; ALL.forEach(function (m) { n += ((g || {})[m] || []).length; }); return n; }
+  function roleName(id) { var r = ROLES.filter(function (x) { return x[0] === id; })[0]; return r ? r[1] : id; }
+
+  /* ---------- تبويب الصلاحيات: ثلاث خانات ---------- */
+  function stateLine() {
+    var vAll = ROLES.filter(function (r) { return covers(r[0], CONTENT, ['view']); }).length;
+    var wAll = ROLES.filter(function (r) { return covers(r[0], WRITE_FOR_ALL, ['create', 'edit']); }).length;
+    var ap = ROLES.filter(function (r) { return CONTENT.some(function (m) { return roleAllows(r[0], m, 'approve'); }); }).map(function (r) { return r[1]; });
+    return '<div class="pp-kpi"><div><b>' + vAll + '/' + ROLES.length + '</b><span>أدوار تشوف كل الوحدات</span></div>'
+      + '<div><b>' + wAll + '/' + ROLES.length + '</b><span>أدوار تضيف وتعدل</span></div>'
+      + '<div><b>' + (ap.length ? ap.length : 0) + '</b><span>أدوار تعتمد</span></div></div>'
+      + '<div class="pp-muted" style="margin-top:6px">' + (ap.length ? 'الاعتماد حاليًا: ' + esc(ap.join('، ')) : 'لا يوجد أي دور يعتمد حاليًا — أي اعتماد سيفشل.') + '</div>';
+  }
+  function fieldCard(n, key, title, desc) {
+    var f = ST[key];
+    var chips = ROLES.map(function (r) {
+      var on = f.mode === 'set' && f.set[r[0]];
+      var c = usersOfRole(r[0]).length;
+      return '<button type="button" class="pp-chip' + (on ? ' on' : '') + '" data-role="' + key + ':' + r[0] + '">' + esc(r[1]) + ' <span class="n">(' + c + ')</span></button>';
+    }).join('');
+    return '<div class="pp-card"><h3><i>' + n + '</i>' + esc(title) + '</h3><p>' + desc + '</p>'
+      + '<div class="pp-seg"><button type="button" data-mode="' + key + ':all" class="' + (f.mode === 'all' ? 'on' : '') + '">كل الأعضاء المعتمدين</button>'
+      + '<button type="button" data-mode="' + key + ':set" class="' + (f.mode === 'set' ? 'on' : '') + '">أدوار محددة</button></div>'
+      + (f.mode === 'set' ? '<div class="pp-chips">' + chips + '</div>' : '<div class="pp-muted">كل من حالته «معتمد» — بغض النظر عن دوره.</div>')
+      + '</div>';
+  }
+  function approveCard() {
+    var chips = ROLES.map(function (r) {
+      var on = ST.approve.roles[r[0]];
+      return '<button type="button" class="pp-chip' + (on ? ' on' : '') + '" data-ap="' + r[0] + '">' + esc(r[1]) + ' <span class="n">(' + usersOfRole(r[0]).length + ')</span></button>';
+    }).join('');
+    var q = String(ST.q || '').trim();
+    var people = ST.users.filter(function (u) {
+      if (u.role === 'admin') return false;
+      if (!q) return true;
+      return (String(u.name || '') + ' ' + String(u.email || '')).toLowerCase().indexOf(q.toLowerCase()) >= 0;
+    }).slice(0, 40);
+    var plist = people.map(function (u) {
+      var on = ST.approve.users[u.id];
+      var byRole = !!ST.approve.roles[u.role];
+      return '<button type="button" class="pp-chip' + (on || byRole ? ' on' : '') + '" data-apu="' + esc(u.id) + '"' + (byRole ? ' title="له اعتماد بدور ' + esc(roleName(u.role)) + '"' : '') + '>' + esc(u.name || u.email || u.id) + (byRole ? ' ✓' : '') + '</button>';
+    }).join('');
+    return '<div class="pp-card"><h3><i>3</i>مين يعتمد</h3><p>الاعتماد يعني قبول السجل نهائيًا. اختر الأدوار (زي رئيس القسم وأمين المجلس)، أو أشخاصًا بعينهم.</p>'
+      + '<div class="pp-chips">' + chips + '</div>'
+      + '<div style="margin:9px 0 5px;font-size:11.5px;font-weight:700">أشخاص بعينهم (اختياري)</div>'
+      + '<input id="ppQ" type="search" placeholder="ابحث بالاسم أو البريد…" value="' + esc(ST.q) + '" style="width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;padding:9px 10px;border:1px solid #d6deea;border-radius:10px;min-height:40px">'
+      + '<div class="pp-chips" style="margin-top:7px">' + (plist || '<div class="pp-muted">لا نتائج.</div>') + '</div>'
+      + '<div class="pp-muted" style="margin-top:7px">الاختيار الفردي يُحفظ في حساب الشخص نفسه، ويُعاد لمصفوفة دوره إذا ضغطت «تطبيق صلاحيات الدور» لاحقًا.</div>'
+      + '</div>';
+  }
+  function paintSimple() {
+    var R = root;
+    var body = '<div class="pp-card"><h3><i>•</i>الوضع الحالي</h3>' + stateLine() + '</div>'
+      + '<div class="pp-card" style="background:#102b55;border-color:#102b55;color:#fff"><h3 style="color:#fff"><i style="background:#c5a15a;color:#102b55">★</i>سيناريو جاهز</h3>'
+      + '<p style="color:#c9d6e8">الكل يدخل ويشوف ويضيف ويبعت — والاعتماد لرئيس القسم وأمين المجلس فقط.</p>'
+      + '<button type="button" id="ppScenario" style="border:0;border-radius:11px;padding:11px 15px;font:700 13px inherit;background:#c5a15a;color:#102b55;cursor:pointer;min-height:44px">تنفيذ السيناريو</button></div>'
+      + fieldCard(1, 'view', 'مين يدخل ويشوف', 'كل الوحدات الأساسية: المجالس، القرارات، الخطابات، الطلبات، الأعضاء، الطلاب، البحث… إلخ.')
+      + fieldCard(2, 'write', 'مين يضيف ويعدل', 'الإضافة والتعديل داخل الوحدات. لا تعني الاعتماد: السجل يفضل «مسودة/قيد المراجعة» لحد ما يعتمده صاحب صلاحية الاعتماد.')
+      + approveCard()
+      + '<div class="pp-warn">الوحدات الإدارية (المستخدمون، الإعدادات، سجل المراجعة، مساعد الذكاء، الاستيراد) لا تدخل في «كل الأعضاء» — تبقى للمدير. لضبطها وحدًا وحدًا استخدم تبويب «متقدم».</div>'
+      + (ST.note ? '<div class="pp-ok">' + ST.note + '</div>' : '');
+    R.querySelector('#ppBody').innerHTML = body;
+    R.querySelector('#ppFoot').innerHTML = '<div class="pp-note">الحفظ يكتب مصفوفة كل دور، ثم يطبّقها على حسابات أصحابها.</div>'
+      + '<button type="button" class="pp-sec" id="ppSaveOnly">حفظ فقط</button>'
+      + '<button type="button" class="pp-pri" id="ppSaveApply">حفظ وتطبيق على الحسابات</button>';
+    Array.prototype.forEach.call(R.querySelectorAll('[data-mode]'), function (b) {
+      b.onclick = function () { var p = b.dataset.mode.split(':'); ST[p[0]].mode = p[1]; if (p[1] === 'set' && !countSel(ST[p[0]].set)) { ST[p[0]].set = {}; } paint(); };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-role]'), function (b) {
+      b.onclick = function () { var p = b.dataset.role.split(':'); var f = ST[p[0]]; f.set[p[1]] = f.set[p[1]] ? 0 : 1; paint(); };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-ap]'), function (b) {
+      b.onclick = function () { var k = b.dataset.ap; ST.approve.roles[k] = ST.approve.roles[k] ? 0 : 1; paint(); };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-apu]'), function (b) {
+      b.onclick = function () { var k = b.dataset.apu; ST.approve.users[k] = ST.approve.users[k] ? 0 : 1; paint(); };
+    });
+    var q = R.querySelector('#ppQ');
+    if (q) q.oninput = function () { ST.q = q.value; clearTimeout(q._t); q._t = setTimeout(function () { var v = q.value; paint(); var el = root.querySelector('#ppQ'); if (el) { el.focus(); try { el.setSelectionRange(v.length, v.length); } catch (e) { } } }, 260); };
+    var sc = R.querySelector('#ppScenario'); if (sc) sc.onclick = runScenario;
+    R.querySelector('#ppSaveOnly').onclick = function () { saveSimple(false, this); };
+    R.querySelector('#ppSaveApply').onclick = function () { saveSimple(true, this); };
+  }
+
+  /* ---------- حساب المصفوفة من الخانات الثلاث ---------- */
+  function computeGrants(rid, base) {
+    var g = {};
+    ALL.forEach(function (m) { g[m] = (base && Array.isArray(base[m])) ? base[m].slice() : []; });
+    function setAct(m, a, on) {
+      var i = g[m].indexOf(a);
+      if (on && i < 0) g[m].push(a);
+      if (!on && i >= 0) g[m].splice(i, 1);
+    }
+    var viewOn = ST.view.mode === 'all' || !!ST.view.set[rid];
+    var writeOn = ST.write.mode === 'all' || !!ST.write.set[rid];
+    var apOn = !!ST.approve.roles[rid];
+    CONTENT.forEach(function (m) { setAct(m, 'view', viewOn); setAct(m, 'create', writeOn); setAct(m, 'edit', writeOn); setAct(m, 'approve', apOn); });
+    VIEW_FOR_ALL.forEach(function (m) { if (CONTENT.indexOf(m) < 0) setAct(m, 'view', viewOn); });
+    return g;
+  }
+  function planText() {
+    var vTxt = ST.view.mode === 'all' ? 'كل الأعضاء المعتمدين' : (countSel(ST.view.set) ? Object.keys(ST.view.set).filter(function (k) { return ST.view.set[k]; }).map(roleName).join('، ') : 'لا أحد');
+    var wTxt = ST.write.mode === 'all' ? 'كل الأعضاء المعتمدين' : (countSel(ST.write.set) ? Object.keys(ST.write.set).filter(function (k) { return ST.write.set[k]; }).map(roleName).join('، ') : 'لا أحد');
+    var aTxt = Object.keys(ST.approve.roles).filter(function (k) { return ST.approve.roles[k]; }).map(roleName).join('، ') || 'لا أحد';
+    var pu = Object.keys(ST.approve.users).filter(function (k) { return ST.approve.users[k]; }).length;
+    return 'يشوف: ' + vTxt + '\nيضيف ويعدل: ' + wTxt + '\nيعتمد: ' + aTxt + (pu ? ' + ' + pu + ' شخص' : '');
+  }
+  function runScenario() {
+    ST.view = { mode: 'all', set: {} };
+    ST.write = { mode: 'all', set: {} };
+    ST.approve = { roles: { chair: 1, secretary: 1 }, users: {} };
+    ST.note = 'السيناريو جهّز الخانات: الكل يشوف ويضيف، والاعتماد لرئيس القسم وأمين المجلس. اضغط «حفظ وتطبيق على الحسابات» لتنفيذه.';
+    paint();
+    if (window.confirm('سيناريو: الكل يضيف والاعتماد لرئيس القسم والأمين\n\n' + planText() + '\n\nأحفظ وأطبّق على الحسابات الآن؟')) saveSimple(true, null);
+  }
+  function saveSimple(apply, btn) {
+    var roles = ROLES.slice();
+    var changed = 0;
+    var jobs = [];
+    roles.forEach(function (r) {
+      var cur = grantsOf(r[0]);
+      var next = computeGrants(r[0], cur);
+      var same = ALL.every(function (m) { return (cur[m] || []).slice().sort().join() === next[m].slice().sort().join(); });
+      if (!same) { changed++; jobs.push({ id: r[0], grants: next, members: usersOfRole(r[0]).length }); }
+    });
+    if (ST.view.mode === 'set' && !countSel(ST.view.set)) { alert('اختر دورًا واحدًا على الأقل في «مين يدخل ويشوف» — بلا ذلك لن يرى أي عضو أي شاشة.'); return; }
+    var people = Object.keys(ST.approve.users).filter(function (k) { return ST.approve.users[k]; });
+    var covered = people.filter(function (id) { var u = ST.users.filter(function (x) { return x.id === id; })[0]; return u && ST.approve.roles[u.role]; });
+    var soloPeople = people.filter(function (id) { return covered.indexOf(id) < 0; });
+    if (!changed && !soloPeople.length) { ST.note = 'لا تغيير: الوضع الحالي مطابق للخانات المختارة.'; paint(); return; }
+    var totalUsers = jobs.reduce(function (n, j) { return n + j.members; }, 0);
+    var okTxt = 'سيُحدَّث ' + changed + ' دورًا' + (apply ? ' ويُطبَّق على ' + totalUsers + ' حسابًا' : ' (بدون تطبيق على الحسابات)') + (soloPeople.length ? '، ويُمنح الاعتماد فرديًا لـ' + soloPeople.length + ' شخص' : '') + '.';
+    if (!window.confirm('حفظ الصلاحيات\n\n' + planText() + '\n\n' + okTxt)) return;
+    var b1 = btn || root.querySelector('#ppSaveApply');
+    if (b1) { b1.disabled = true; b1.textContent = 'جارٍ الحفظ…'; }
+    ST.note = '';
+    var i = 0, done = 0, fails = [], applied = 0;
+    function step() {
+      if (i >= jobs.length) return afterRoles();
+      var j = jobs[i];
+      api('/roles/' + j.id, 'PUT', j.grants).then(function () {
+        done++;
+        if (!apply || !j.members) return null;
+        return api('/roles-apply/' + j.id, 'POST', {}).then(function (r) { applied += (r && r.count) || j.members; }, function () { });
+      }, function (e) { fails.push(roleName(j.id) + ': ' + msg(e)); }).then(function () { i++; step(); });
+    }
+    function afterRoles() {
+      var k = 0;
+      function nextPerson() {
+        if (k >= soloPeople.length) return finish();
+        var id = soloPeople[k]; k++;
+        var u = ST.users.filter(function (x) { return x.id === id; })[0] || {};
+        var g = {};
+        ALL.forEach(function (m) { g[m] = Array.isArray((u.grants || {})[m]) ? u.grants[m].slice() : []; });
+        CONTENT.forEach(function (m) { if (g[m].indexOf('approve') < 0) g[m].push('approve'); });
+        api('/user-grants/' + id, 'PUT', g).then(function () { done++; }, function (e) { fails.push((u.name || id) + ': ' + msg(e)); }).then(nextPerson);
+      }
+      nextPerson();
+    }
+    function finish() {
+      if (b1) { b1.disabled = false; b1.textContent = 'حفظ وتطبيق على الحسابات'; }
+      ST.note = 'تم حفظ ' + done + ' تعديلًا' + (apply ? ' وتطبيقه على ' + applied + ' حسابًا' : '') + (fails.length ? ' — وتعذر ' + fails.length + ': ' + esc(fails.slice(0, 3).join(' · ')) : '') + '.';
+      ST.prefilled = 0;
+      ST.ready = false;
+      load().then(function () { ST.note = ST.note; });
+    }
+    step();
+  }
+
+  /* ---------- تبويب الحسابات ---------- */
+  function statusBadge(s) {
+    if (s === 'approved') return '<span class="pp-badge ok">معتمد</span>';
+    if (s === 'disabled') return '<span class="pp-badge off">معطّل</span>';
+    if (s === 'rejected') return '<span class="pp-badge off">مرفوض</span>';
+    return '<span class="pp-badge pd">قيد المراجعة</span>';
+  }
+  function matrixHtml(u) {
+    var g = ST.open['m:' + u.id] || u.grants || {};
+    var rows = ALL.map(function (m) {
+      var acts = ACTS.map(function (a) {
+        return '<td><input type="checkbox" data-um="' + esc(u.id) + '" data-mod="' + m + '" data-act="' + a[0] + '"' + ((g[m] || []).indexOf(a[0]) >= 0 ? ' checked' : '') + '></td>';
+      }).join('');
+      return '<tr><td>' + esc(LAB[m] || m) + '</td>' + acts + '</tr>';
+    }).join('');
+    return '<div class="pp-mx"><table><thead><tr><th>الوحدة</th>' + ACTS.map(function (a) { return '<th>' + a[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table>'
+      + '<div class="pp-muted" style="margin-top:5px">هذه هي المصفوفة التفصيلية لهذا الحساب. تعديلها يجعله «مخصصًا» ولا يتأثر بتطبيق صلاحيات الدور لاحقًا.</div></div>';
+  }
+  function userRow(u) {
+    var n = grantedCount(u.grants);
+    var isOpen = !!ST.open[u.id];
+    var roles = [['admin', 'مدير النظام']].concat(ROLES).map(function (r) {
+      return '<option value="' + r[0] + '"' + (u.role === r[0] ? ' selected' : '') + '>' + esc(r[1]) + '</option>';
+    }).join('');
+    var st = [['pending', 'قيد المراجعة'], ['approved', 'معتمد'], ['rejected', 'مرفوض'], ['disabled', 'معطّل']].map(function (s) {
+      return '<option value="' + s[0] + '"' + (u.status === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
+    }).join('');
+    return '<div class="pp-user" data-uid="' + esc(u.id) + '">'
+      + '<div class="top"><div class="who"><b>' + esc(u.name || 'بدون اسم') + '</b><small>' + esc(u.email || '') + '</small></div>' + statusBadge(u.status) + '</div>'
+      + '<div class="top" style="margin-top:7px">'
+      + '<select data-ust="' + esc(u.id) + '" aria-label="حالة الحساب">' + st + '</select>'
+      + '<select data-url="' + esc(u.id) + '" aria-label="دور الحساب">' + roles + '</select>'
+      + '</div>'
+      + '<div class="acts">'
+      + (u.status !== 'approved' ? '<button type="button" class="grn" data-uap="' + esc(u.id) + '">اعتماد الحساب</button>' : '')
+      + (u.mustChangePassword ? '<button type="button" data-uun="' + esc(u.id) + '">🔓 تأكيد تغيير كلمة المرور</button>' : '')
+      + '<button type="button" data-umx="' + esc(u.id) + '">الصلاحيات (' + n + ') ' + (isOpen ? '▴' : '▾') + '</button>'
+      + '<button type="button" class="pri" data-usv="' + esc(u.id) + '">حفظ</button>'
+      + '</div>'
+      + (isOpen ? matrixHtml(u) : '')
+      + '</div>';
+  }
+  function paintAccounts() {
+    var R = root;
+    var users = ST.users.slice().sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || ''), 'ar'); });
+    var pend = users.filter(function (u) { return u.status !== 'approved'; });
+    var body = '<div class="pp-card"><h3><i>•</i>الحسابات (' + users.length + ')</h3>'
+      + '<p>«اعتماد الحساب» يفتح الحساب بعد تغيير كلمة المرور، وليس منح صلاحيات. الصلاحيات تُضبط من تبويب «الصلاحيات» للأدوار، أو من الزر «الصلاحيات» لكل شخص.</p>'
+      + '<div class="pp-kpi"><div><b>' + (users.length - pend.length) + '</b><span>معتمد</span></div><div><b>' + pend.length + '</b><span>معلّق</span></div></div>'
+      + (pend.length ? '<div class="acts" style="margin-top:8px"><button type="button" id="ppApproveAll" style="border:0;border-radius:10px;padding:10px 13px;font:700 12.5px inherit;background:#0f6b5c;color:#fff;cursor:pointer;min-height:42px">اعتماد كل المعلّقة (' + pend.length + ')</button></div>' : '')
+      + '</div>'
+      + (users.length ? users.map(userRow).join('') : '<div class="pp-card"><p>لا حسابات.</p></div>')
+      + (ST.note ? '<div class="pp-ok">' + ST.note + '</div>' : '');
+    R.querySelector('#ppBody').innerHTML = body;
+    R.querySelector('#ppFoot').innerHTML = '<div class="pp-note">تعديل الحالة أو الدور يحتاج حفظًا. زر الحفظ تحت يحفظ كل الصفوف المعدّلة مرة واحدة.</div>'
+      + '<button type="button" class="pp-sec" id="ppReload">تحديث</button>'
+      + '<button type="button" class="pp-pri" id="ppSaveAll">حفظ التعديلات</button>';
+    R.querySelector('#ppReload').onclick = function () { ST.ready = false; ST.open = {}; ST.dirty = {}; load(); };
+    var sa = R.querySelector('#ppSaveAll');
+    sa.textContent = 'حفظ التعديلات (' + Object.keys(ST.dirty).length + ')';
+    sa.disabled = !Object.keys(ST.dirty).length;
+    sa.onclick = function () { saveAll(sa); };
+    Array.prototype.forEach.call(R.querySelectorAll('[data-ust],[data-url]'), function (sel) {
+      sel.onchange = function () {
+        var k = sel.dataset.ust || sel.dataset.url;
+        ST.dirty[k] = 1;
+        var b = R.querySelector('#ppSaveAll');
+        if (b) { b.disabled = false; b.textContent = 'حفظ التعديلات (' + Object.keys(ST.dirty).length + ')'; }
+      };
+    });
+    var aa = R.querySelector('#ppApproveAll'); if (aa) aa.onclick = function () { approveMany(pend.map(function (u) { return u.id; }), aa); };
+    Array.prototype.forEach.call(R.querySelectorAll('[data-uap]'), function (b) { b.onclick = function () { approveMany([b.dataset.uap], b); }; });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-umx]'), function (b) {
+      b.onclick = function () {
+        var id = b.dataset.umx, u = ST.users.filter(function (x) { return x.id === id; })[0];
+        if (!ST.open[id] && u) { ST.open['m:' + id] = JSON.parse(JSON.stringify(u.grants || {})); }
+        ST.open[id] = !ST.open[id]; paint();
+      };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-um]'), function (c) {
+      c.onchange = function () {
+        var id = c.dataset.um, m = c.dataset.mod, a = c.dataset.act;
+        var g = ST.open['m:' + id] || (ST.open['m:' + id] = {});
+        var arr = g[m] || (g[m] = []);
+        var i = arr.indexOf(a);
+        if (c.checked && i < 0) arr.push(a);
+        if (!c.checked && i >= 0) arr.splice(i, 1);
+      };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-uun]'), function (b) {
+      b.onclick = function () {
+        if (!window.confirm('تأكيد أن المستخدم غيّر كلمة المرور المؤقتة؟ سيُفتح حسابه بعد التأكيد.')) return;
+        var d = db(); if (!d) return alert('لا اتصال بقاعدة البيانات.');
+        b.disabled = true;
+        d.collection('irshad_users').doc(b.dataset.uun).update({ mustChangePassword: false, updatedAt: ts() })
+          .then(function () { ST.note = 'تم فتح الحساب.'; ST.ready = false; load(); }, function (e) { b.disabled = false; alert('تعذر: ' + msg(e)); });
+      };
+    });
+    Array.prototype.forEach.call(R.querySelectorAll('[data-usv]'), function (b) { b.onclick = function () { saveUser(b.dataset.usv, b); }; });
+  }
+  function ts() { try { return firebase.firestore.FieldValue.serverTimestamp(); } catch (e) { return new Date().toISOString(); } }
+  function approveMany(ids, btn) {
+    if (!ids.length) return;
+    if (!window.confirm('اعتماد ' + ids.length + ' حسابًا؟ سيصبح حالة الحساب «معتمد». لن تتغير صلاحيات أي دور.')) return;
+    var d = db(); if (!d) return alert('لا اتصال بقاعدة البيانات.');
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الاعتماد…'; }
+    var i = 0, done = 0, fails = 0;
+    (function step() {
+      if (i >= ids.length) {
+        ST.note = 'اعتُمد ' + done + ' حسابًا' + (fails ? '، وتعذر ' + fails : '') + '.';
+        ST.ready = false; return load();
+      }
+      d.collection('irshad_users').doc(ids[i]).update({ status: 'approved', approvedBy: (me() && me().uid) || '', updatedAt: ts() })
+        .then(function () { done++; }, function () { fails++; }).then(function () { i++; step(); });
+    })();
+  }
+  function applyUser(id, btn) {
+    var u = ST.users.filter(function (x) { return x.id === id; })[0]; if (!u) return Promise.reject(new Error('حساب غير موجود'));
+    var stSel = root.querySelector('[data-ust="' + id + '"]');
+    var rlSel = root.querySelector('[data-url="' + id + '"]');
+    var status = stSel ? stSel.value : u.status;
+    var role = rlSel ? rlSel.value : u.role;
+    var cur = me();
+    if (cur && id === cur.uid && (status !== 'approved' || role !== 'admin')) return Promise.reject(new Error('لا يمكن لمدير النظام سحب اعتماده أو صلاحية الإدارة من حسابه الحالي.'));
+    var patch = { status: status, role: role, updatedAt: ts(), approvedBy: (cur && cur.uid) || '' };
+    var mx = ST.open['m:' + id];
+    if (mx) patch.grants = mx;
+    var d = db(); if (!d) return Promise.reject(new Error('لا اتصال بقاعدة البيانات.'));
+    if (btn) { btn.disabled = true; btn.textContent = 'جارٍ الحفظ…'; }
+    return d.collection('irshad_users').doc(id).update(patch).then(function () {
+      delete ST.dirty[id]; ST.open[id] = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; }
+    }, function (e) { if (btn) { btn.disabled = false; btn.textContent = 'حفظ'; } throw e; });
+  }
+  function saveUser(id, btn) {
+    applyUser(id, btn).then(function () { ST.note = 'حُفظ الحساب.'; ST.ready = false; load(); },
+      function (e) { alert('تعذر الحفظ: ' + msg(e)); });
+  }
+  function saveAll(btn) {
+    var ids = Object.keys(ST.dirty).filter(function (k) { return ST.dirty[k]; });
+    if (!ids.length) { ST.note = 'لا تعديلات غير محفوظة.'; paint(); return; }
+    btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
+    var i = 0, done = 0, fails = [];
+    (function step() {
+      if (i >= ids.length) {
+        ST.note = 'حُفظ ' + done + ' حسابًا' + (fails.length ? '، وتعذر ' + fails.length + ': ' + fails.slice(0, 2).join(' · ') : '') + '.';
+        ST.ready = false; return load();
+      }
+      applyUser(ids[i], null).then(function () { done++; }, function (e) { fails.push(msg(e)); }).then(function () { i++; step(); });
+    })();
+  }
+
+  /* ---------- تبويب متقدم: الأدوار والمصفوفة والسياسة + الجرد ---------- */
+  function inventoryCard() {
+    var groups = [['الوحدات الأساسية (' + CONTENT.length + ')', CONTENT], ['شاشات إضافية (' + EXTRA.length + ')', EXTRA], ['إدارة النظام (' + SYSTEM.length + ')', SYSTEM]];
+    var rows = groups.map(function (g) {
+      return '<tr><td style="text-align:right;font-weight:700;white-space:normal">' + esc(g[0]) + '</td><td style="text-align:right;white-space:normal">' + g[1].map(function (m) { return esc(LAB[m] || m); }).join('، ') + '</td></tr>';
+    }).join('');
+    return '<div class="pp-card"><h3><i>•</i>جرد الوحدات</h3><p>كل شاشة في النظام لها مفتاح في المصفوفة. المجموع: ' + ALL.length + ' وحدة × 6 إجراءات.</p>'
+      + '<div class="pp-mx" style="border:0;padding-top:0"><table><tbody>' + rows + '</tbody></table></div>'
+      + '<div class="pp-muted" style="margin-top:6px">الوحدات الإدارية محمية بقواعد Firestore نفسها: تعديل المستخدمين والإعدادات لا يمر إلا لمدير النظام حتى لو مُنح المفتاح.</div></div>';
+  }
+  function paintAdvanced() {
+    var R = root;
+    var body = '<div class="pp-card"><h3><i>•</i>متقدم</h3><p>للتحكم الدقيق: مصفوفة كل دور وحدةً وحدة، وفصل الإدخال عن الاعتماد، وإنشاء الحسابات بالجملة.</p>'
+      + '<div class="acts" style="display:flex;gap:7px;flex-wrap:wrap">'
+      + '<button type="button" data-adv="roles" style="border:1px solid #d6deea;background:#f7f9fc;border-radius:10px;padding:10px 13px;font:700 12px inherit;cursor:pointer;min-height:42px">مصفوفة الأدوار</button>'
+      + '<button type="button" data-adv="policy" style="border:1px solid #d6deea;background:#f7f9fc;border-radius:10px;padding:10px 13px;font:700 12px inherit;cursor:pointer;min-height:42px">فصل الإدخال عن الاعتماد</button>'
+      + '<button type="button" data-adv="bulk" style="border:1px solid #d6deea;background:#f7f9fc;border-radius:10px;padding:10px 13px;font:700 12px inherit;cursor:pointer;min-height:42px">إنشاء حسابات بالجملة</button>'
+      + '</div></div>'
+      + inventoryCard();
+    R.querySelector('#ppBody').innerHTML = body;
+    R.querySelector('#ppFoot').innerHTML = '<div class="pp-note">المصفوفة التفصيلية هي المرجع؛ الخانات الثلاثة تكتب فيها.</div><button type="button" class="pp-sec" id="ppBackSimple">رجوع للصلاحيات</button>';
+    R.querySelector('#ppBackSimple').onclick = function () { ST.tab = 'simple'; paint(); };
+    Array.prototype.forEach.call(R.querySelectorAll('[data-adv]'), function (b) {
+      b.onclick = function () {
+        try {
+          if (window.IRSHAD_ACCOUNTS && IRSHAD_ACCOUNTS.open) IRSHAD_ACCOUNTS.open(b.dataset.adv);
+          else alert('شاشة الأدوار غير متاحة الآن.');
+        } catch (e) { alert('تعذر فتح الشاشة: ' + msg(e)); }
+      };
+    });
+  }
+
+  /* ---------- حارس ناعم للشاشات التي كانت بلا مفتاح ----------
+     المفتاح الغائب يعني «لم يُضبط بعد» فلا نسحب صلاحية أحد؛ وبمجرد ضبطه في الشاشة يصبح ملزمًا. */
+  function soft(m, a) {
+    var p = prof(); if (!p || p.role === 'admin') return true;
+    var g = p.grants || {};
+    if (!(m in g)) return true;
+    return (g[m] || []).indexOf(a) >= 0;
+  }
+  var NAVKEY = { 'رسالة للجميع': 'outreach', 'موضوعات المجلس': 'topics', 'الوارد العام': 'inbox', 'محاضر المجالس (PDF)': 'minutes', 'إرسال اليوم': 'dailyOps', 'طابور الاعتماد': 'dailyOps', 'اجتماع المجلس': 'dailyOps', 'أرشيف المجالس': 'dailyOps', 'متابعة طلب': 'dailyOps', 'إضافة سريعة': 'dailyOps', 'حسابات الأعضاء': 'dailyOps', 'قراءات اليوم': 'dailyOps' };
+  function enforceNav() {
+    var items = document.querySelectorAll('.sidebar nav .nav-item');
+    Array.prototype.forEach.call(items, function (b) {
+      var sp = b.querySelector('span'); if (!sp) return;
+      var t = String(sp.textContent || '').replace(/\s+/g, ' ').trim();
+      var k = NAVKEY[t]; if (!k) return;
+      var ok = soft(k, 'view');
+      if (!ok && b.style.display !== 'none') { b.style.display = 'none'; b.dataset.permHidden = '1'; }
+      if (ok && b.dataset.permHidden === '1') { b.style.display = ''; delete b.dataset.permHidden; }
+    });
+  }
+  function navSync() {
+    if (!isAdmin()) return;
+    var nav = document.querySelector('.sidebar nav'); if (!nav) return;
+    if (!document.getElementById('permNavG')) {
+      var g = document.createElement('div'); g.className = 'nav-group'; g.id = 'permNavG';
+      var cap = document.createElement('div'); cap.className = 'nav-caption'; cap.textContent = 'إدارة النظام';
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'nav-item'; b.id = 'permNav'; b.title = 'الصلاحيات: مين يشوف، مين يضيف، مين يعتمد';
+      b.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.4 8.4-8 9-4.6-.6-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span>الصلاحيات</span>';
+      b.onclick = function (ev) { ev.preventDefault(); ev.stopPropagation(); var sc = document.querySelector('.nav-scrim'); if (sc) { try { sc.click(); } catch (e) { } } open('simple'); };
+      g.appendChild(cap); g.appendChild(b); nav.appendChild(g);
+    }
+    if (A.openAdmin && !A.__permWrapped) {
+      A.__permWrapped = 1;
+      var legacy = A.openAdmin;
+      A.openAdmin = function () { try { open('simple'); } catch (e) { return legacy.apply(A, arguments); } };
+    }
+    var top = document.querySelector('.ia-top-admin');
+    if (top && top.dataset.permHooked !== '1') { top.dataset.permHooked = '1'; top.onclick = function () { open('simple'); }; }
+    enforceNav();
+  }
+  try { document.head.append(Object.assign(document.createElement('style'), { id: 'permCss2', textContent: '#irshadAccessAdmin.ia-fullpage{inset:0;padding:0;display:flex;align-items:stretch}#irshadAccessAdmin.ia-fullpage .ia-admin-card{max-height:none!important;height:100%;width:100%;border-radius:0;box-shadow:none}#irshadAccessAdmin.ia-fullpage .ia-admin-head{padding-top:calc(9px + env(safe-area-inset-top,0px))}' })); } catch (e) { }
+
+  window.IRSHAD_PERMS = { open: open, close: close, can: soft, version: 'r56', labels: LAB, modules: ALL };
+  [0, 600, 1500, 2500, 4000].forEach(function (ms) { try { setTimeout(function () { try { navSync(); } catch (e) { } }, ms); } catch (e) { } });
+  try { setInterval(function () { try { navSync(); } catch (e) { } }, 3000); } catch (e) { }
+})();
+
+</script>
 </body></html>
