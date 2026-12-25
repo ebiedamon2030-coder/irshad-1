@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-24-r57';
+window.IRSHAD_BUILD='2026-12-25-r58';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -5296,12 +5296,13 @@ function startInboxWatch(){
   }catch(e){console.warn('irshad: inbox watch',e)}
 }
 function startReqWatch(){
-  if(reqUnsub||!isAdmin())return;
+  if(reqUnsub||!can('requests','approve'))return;
   try{
     reqUnsub=db().collection('irshad_records').where('module','==','requests').onSnapshot(sn=>{
       const rs=sn.docs.map(d=>Object.assign({id:d.id},d.data())).filter(r=>!r.archived);
       const pend=rs.filter(r=>['محال','قيد المراجعة','استكمال'].includes(r.status));
       ALERTS.requests=pend.length;
+      try{window.IRSHAD_REQ&&window.IRSHAD_REQ.queueCount&&window.IRSHAD_REQ.queueCount(pend.length)}catch(e){}
       const newest=rs.reduce((m,x)=>Math.max(m,tsMs(x.created_at)),0);
       const last=seenGet('irshad_seen_requests');
       if(!last){seenSet('irshad_seen_requests',newest);return}
@@ -5310,7 +5311,7 @@ function startReqWatch(){
         const f=fresh[0]||{};
         const t='طلب إداري جديد من عضو'+(fresh.length>1?' (+'+(fresh.length-1)+')':'');
         notify(t,f.title||'','irshad-req-new');
-        alertBox(t,f.title||'',()=>{try{IRSHAD_DATA.tools.openTools('requests')}catch(e){}});
+        alertBox(t,f.title||'',()=>{try{if(window.IRSHAD_REQ&&window.IRSHAD_REQ.open){window.IRSHAD_REQ.open('queue')}else{IRSHAD_DATA.tools.openTools('requests')}}catch(e){}});
         seenSet('irshad_seen_requests',newest);
       }
     },e=>console.warn('irshad: تعذر متابعة الطلبات',e&&e.code));
@@ -9315,6 +9316,7 @@ window.IRSHAD_FOLLOW={open,strip};
     'محال': { ar: 'جديد', c: '#b07a12' },
     'قيد المراجعة': { ar: 'قيد المراجعة', c: '#1c5d99' },
     'مُدرج في جدول أعمال': { ar: 'مُدرج في جدول أعمال', c: '#6b4fa8' },
+    'قرار مبدئي': { ar: 'قرار مبدئي — بانتظار الاعتماد', c: '#b07a12' },
     'صدر قرار': { ar: 'صدر قرار', c: '#1b7a3d' },
     'مرفوض': { ar: 'مرفوض', c: '#a22d26' },
     'مسحوب': { ar: 'مسحوب', c: '#5b6b82' }
@@ -9323,6 +9325,10 @@ window.IRSHAD_FOLLOW={open,strip};
   const stCol = s => (ST[s] ? ST[s].c : '#5b6b82');
   const CLOSED = ['صدر قرار', 'مرفوض', 'مسحوب'];
   const IN_QUEUE = ['محال', 'قيد المراجعة'];
+  /* قرار مبدئي = القرار مسجَّل والطلب مع صاحبه، لكن المجلس لسه مش معتمد */
+  const PROVISIONAL = ['قرار مبدئي'];
+  /* حالات لا يُعاد فيها الطلب للطابور ولا يُسحب منها */
+  const NOT_ACTIONABLE = ['مُدرج في جدول أعمال', 'قرار مبدئي', 'صدر قرار', 'مرفوض', 'مسحوب'];
   const SEC = ['أولاً: موضوعات تنظيم العملية التعليمية والامتحانات', 'ثانيًا: موضوعات التطوير العلمي والبحثي', 'ثالثًا: موضوعات منح الدرجات العلمية', 'رابعًا: موضوعات الدراسات العليا والبحوث', 'خامسًا: ما يستجد من أعمال'];
   const STANDING = [
     ['التصديق على محضر الجلسة السابقة', 'استعراض محضر الجلسة السابقة والتصديق عليه.', 'التصديق على المحضر.', 0],
@@ -9433,10 +9439,23 @@ window.IRSHAD_FOLLOW={open,strip};
       return t.length > 0;
     }).length;
   }
-  let badgeN = 0;
+  var badgeN = 0, queueN = 0;
+  /* عدّاد الطابور: الطلبات المستنية إجراء — يظهر لصاحب صلاحية الاعتماد */
+  function queuePending() {
+    const rs = (CACHE.requests && CACHE.requests.v) ? CACHE.requests.v : [];
+    return rs.filter(r => !r.archived && IN_QUEUE.includes(r.status)).length;
+  }
+  function queueCount(n) {
+    queueN = (typeof n === 'number' && n >= 0) ? n : queuePending();
+    paintBadge();
+    try { paintTabs() } catch (e) { }
+    return queueN;
+  }
   function paintBadge() {
-    const n = unreadCount(); badgeN = n;
-    $$('[data-rqbadge]').forEach(b => { b.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; b.style.display = n ? 'inline-block' : 'none' });
+    const approver = canApprove();
+    const n = approver ? queueN : unreadCount(); badgeN = n;
+    const tip = approver ? 'طلبات في الطابور بانتظار إجراء' : 'تحديثات على طلباتك';
+    $$('[data-rqbadge]').forEach(b => { b.textContent = n ? (n > 99 ? '99+' : String(n)) : ''; b.style.display = n ? 'inline-block' : 'none'; b.title = tip; });
   }
 
   /* ---------- الأدوات المشتركة للواجهة ---------- */
@@ -9626,12 +9645,12 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   }
   function paintTabs() {
     const tb = root && root.querySelector('#rqTabs'); if (!tb) return;
-    tb.innerHTML = TABS().map(t => '<button type="button" data-t="' + t[0] + '" class="' + (t[0] === S.tab ? 'on' : '') + '">' + esc(t[1]) + '</button>').join('');
+    tb.innerHTML = TABS().map(t => '<button type="button" data-t="' + t[0] + '" class="' + (t[0] === S.tab ? 'on' : '') + '">' + esc(t[1]) + (t[0] === 'queue' && queueN ? ' <span class="rq-tag" style="background:#b07a12">' + queueN + '</span>' : '') + '</button>').join('');
     $$('[data-t]', tb).forEach(b => b.onclick = () => { S.tab = b.dataset.t; S.sel.clear(); S.open = ''; if (S.tab === 'mine') markSeen(); paintTabs(); render(); });
   }
   const body = () => root && root.querySelector('#rqBody');
   const setBody = h => { const b = body(); if (b) b.innerHTML = h; };
-  const load = async () => { await Promise.all([byModule('requests', true), myRequests(true)]); };
+  const load = async () => { await Promise.all([byModule('requests', true), myRequests(true)]); if (canApprove()) queueCount(); };
 
   async function render() {
     const b = body(); if (!b) return;
@@ -9749,14 +9768,14 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     if (!r || r.archived) { S.open = ''; return tabMine(); }
     const d = D(r), ev = tl(r).slice().reverse();
     const atts = (d.attachments || []).filter(a => a && a.url);
-    const steps = ['محال', 'قيد المراجعة', 'مُدرج في جدول أعمال', 'صدر قرار'];
+    const steps = ['محال', 'قيد المراجعة', 'مُدرج في جدول أعمال', 'قرار مبدئي', 'صدر قرار'];
     const si = steps.indexOf(r.status);
     const pipe = steps.map((s, i) => '<span class="rq-tag" style="background:' + (i <= si ? stCol(s) : '#c8cfda') + '">' + esc(stAr(s)) + '</span>').join(' <span class="mu">←</span> ');
     setBody('<div class="card"><div class="row" style="justify-content:space-between"><b dir="ltr" style="unicode-bidi:embed">' + esc(d.ref || '—') + '</b>' + tag(r.status) + '</div>' +
       '<h4 style="margin:8px 0 4px">' + esc(r.title) + '</h4><div class="mu">' + esc(d.kind || '') + ' · مقدّمه: ' + esc(d.applicant || '') + ' · ' + fmtD(r.created_at) + '</div>' +
       '<div style="margin:8px 0">' + pipe + '</div>' +
       (wentTo(r) ? '<div class="mu" style="margin:-4px 0 8px">الوجهة: <b>' + esc(wentTo(r)) + '</b></div>' : '') +
-      (d.council_decision ? '<div class="ok"><b>قرار المجلس:</b> ' + esc(d.council_decision) + (d.decided_at ? '<div class="mu">' + fmtAt(d.decided_at) + '</div>' : '') + '</div>' : '') +
+      (d.council_decision ? '<div class="' + (PROVISIONAL.includes(r.status) ? 'warn' : 'ok') + '"><b>' + (PROVISIONAL.includes(r.status) ? 'قرار مبدئي — في انتظار اعتماد المجلس:' : 'قرار المجلس:') + '</b> ' + esc(d.council_decision) + (d.decided_at ? '<div class="mu">' + fmtAt(d.decided_at) + '</div>' : '') + '</div>' : '') +
       (d.reason && CLOSED.includes(r.status) ? '<div class="warn"><b>السبب:</b> ' + esc(d.reason) + '</div>' : '') +
       '</div>' +
       '<div class="card"><h4>التفاصيل</h4><div style="white-space:pre-wrap;font-size:13px;line-height:1.9">' + esc(d.details || '—') + '</div>' +
@@ -9766,9 +9785,9 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       '<div class="card"><h4>سجل الموضوع</h4><div class="tl">' + (ev.length ? ev.map(x => '<div><b>' + esc(x.action === 'transition' ? (stAr(x.from || '') + ' ← ' + stAr(x.to || '')) : ({ create: 'تقديم', update: 'تحديث', note: 'ملاحظة', agenda: 'إدراج في جدول الأعمال', decision: 'قرار المجلس' }[x.action] || x.action)) + '</b>' +
         '<i>' + fmtAt(x.at) + (x.by ? ' — ' + esc(x.by) : '') + '</i>' + (x.text ? '<div>' + esc(x.text) + '</div>' : '') + (x.reason ? '<div class="mu">السبب: ' + esc(x.reason) + '</div>' : '') + '</div>').join('') : '<div class="mu">لا إجراءات مسجّلة.</div>') + '</div></div>' +
       '<div class="row"><button type="button" class="rq-b" id="dBack">← رجوع</button>' +
-      (canEditReq() && !CLOSED.includes(r.status) && r.created_by === uid() ? '<button type="button" class="rq-b" id="dWd">سحب الطلب</button>' : '') +
+      (canEditReq() && !NOT_ACTIONABLE.includes(r.status) && r.created_by === uid() ? '<button type="button" class="rq-b" id="dWd">سحب الطلب</button>' : '') +
       (canDelete() ? '<button type="button" class="rq-b red" id="dRm">🗑 حذف الطلب</button>' : '') +
-      (canApprove() && !CLOSED.includes(r.status) ? '<button type="button" class="rq-b gold" id="dAg">إدراج في جدول الأعمال</button>' : '') +
+      (canApprove() && !NOT_ACTIONABLE.includes(r.status) ? '<button type="button" class="rq-b gold" id="dAg">إدراج في جدول الأعمال</button>' : '') +
       '<button type="button" class="rq-b" id="dPr">طباعة / PDF</button></div>');
     const q = s => body().querySelector(s);
     q('#dBack').onclick = () => { S.open = ''; render() };
@@ -9795,8 +9814,9 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     if (S.open) return detail(S.open);
     const all = (await byModule('requests')).filter(r => !r.archived).sort(byNew);
     const q = all.filter(r => IN_QUEUE.includes(r.status));
+    queueCount(q.length);
     const rest = all.filter(r => !IN_QUEUE.includes(r.status));
-    const qActs = r => (CLOSED.includes(r.status) ? '' :
+    const qActs = r => (NOT_ACTIONABLE.includes(r.status) ? '' :
         (r.status === 'محال' ? '<button type="button" class="rq-b" data-rev="' + r.id + '">قيد المراجعة</button>' : '') +
         '<button type="button" class="rq-b gold" data-ag="' + r.id + '">إلى الجدول</button>' +
         '<button type="button" class="rq-b red" data-rj="' + r.id + '">رفض</button>') +
@@ -10017,16 +10037,31 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
       ap.disabled = true;
       try {
         await api('/record/' + c.id + '/transition', 'POST', { status: 'معتمد', version: c.version, reason: 'اعتماد المجلس بعد انتهاء تاريخ انعقاده' });
-        bust('councils'); toast('تم اعتماد المجلس.'); await load(); render();
-      } catch (e) { ap.disabled = false; alert('تعذر الاعتماد: ' + (e && e.message || e)); }
+      } catch (e) { ap.disabled = false; return alert('تعذر الاعتماد: ' + (e && e.message || e)); }
+      let pub = { published: 0, failed: 0, errors: [] };
+      try { pub = await publishCouncilDecisions(c); } catch (e) { pub.errors.push(e && e.message || String(e)); }
+      bust('councils'); bust('requests');
+      try { await load(); } catch (e) { }
+      render();
+      let msg = 'تم اعتماد المجلس.';
+      if (pub.published) msg += ' ونُشر ' + pub.published + ' قرارًا لصحاب الطلبات (صارت «صدر قرار»).';
+      if (pub.failed) { msg += '\n\n' + pub.failed + ' طلب لم يتحدّث: ' + pub.errors.slice(0, 3).join(' | '); alert(msg); }
+      else toast(msg);
     };
     $$('[data-save-dec]').forEach(b => b.onclick = async () => {
       const id = b.dataset.saveDec, it = G.filter(x => x.id === id)[0]; if (!it) return;
       const dis = q('[data-dis="' + id + '"]').value.trim(), dec = q('[data-dec="' + id + '"]').value.trim();
       if (!dec) return alert('اكتب نص القرار أولًا.');
       b.disabled = true;
-      try { await recordDecision(c, it, dis, dec); toast('سُجّل القرار وأُرسل إلى صاحب الطلب.'); bust('agenda'); bust('decisions'); bust('requests'); await load(); render(); }
-      catch (e) { b.disabled = false; alert('تعذر تسجيل القرار: ' + (e && e.message || e)); }
+      let res = null;
+      try { res = await recordDecision(c, it, dis, dec); }
+      catch (e) { b.disabled = false; return alert('تعذر تسجيل القرار: ' + (e && e.message || e)); }
+      bust('agenda'); bust('decisions'); bust('requests');
+      try { await load(); } catch (e) { }
+      render();
+      if (!res.hasRequest) toast('سُجّل القرار. البند غير مربوط بطلب عضو، فلا يوجد صاحب طلب يُبلَّغ.');
+      else if (res.requestUpdated) toast(res.provisional ? 'سُجّل القرار. الطلب عند صاحبه الآن «قرار مبدئي» لحد ما تعتمد المجلس.' : 'سُجّل القرار وأُرسل إلى صاحب الطلب.');
+      else alert('القرار اتسجل على بند المجلس، لكن طلب العضو لم يتحدّث.\n\nالسبب: ' + res.requestError + '\n\nصلّح الصلاحية ثم اضغط «تسجيل القرار» لنفس البند مرة أخرى.');
     });
   }
   function move(i, dir) {
@@ -10071,15 +10106,50 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
         data: { text: decision, discussion, source_agenda_id: it.id, council_number: cn, council_date: cd, request_id: d.request_id || '', ref: d.ref || '', decided_at: nowI() }
       });
     }
-    if (d.request_id) {
-      const req = (await byModule('requests', true)).filter(x => x.id === d.request_id)[0];
-      if (req) {
-        try {
-          await transition(req, 'صدر قرار', '', { council_decision: decision, decided_at: nowI(), decision_council: cn, agenda_id: it.id }, 'قرار المجلس: ' + decision.slice(0, 180));
-        } catch (e) { console.warn('request outcome not saved', e); }
-      }
+    /* نتيجة القرار لصاحب الطلب — بلا فشل صامت: كل سبب رجوع واضح للّي بيسجّل القرار */
+    const out = { saved: true, hasRequest: !!d.request_id, requestUpdated: false, requestError: '', provisional: false };
+    if (!d.request_id) return out;
+    const councilApproved = ['معتمد', 'مؤرشف'].includes(String(c.status || ''));
+    out.provisional = !councilApproved;
+    if (!can('requests', 'edit')) {
+      out.requestError = 'محتاج صلاحية «تعديل» في وحدة الطلبات عشان حالة الطلب تتغيّر.';
+      return out;
     }
-    return true;
+    let req = null;
+    try { req = (await byModule('requests', true)).filter(x => x.id === d.request_id)[0]; }
+    catch (e) { out.requestError = 'تعذر قراءة الطلبات: ' + (e && e.message || e); return out; }
+    if (!req) { out.requestError = 'الطلب المرتبط بالبند غير موجود أو مؤرشف.'; return out; }
+    const target = councilApproved ? 'صدر قرار' : 'قرار مبدئي';
+    try {
+      await transition(req, target, '', { council_decision: decision, decided_at: nowI(), decision_council: cn, agenda_id: it.id },
+        councilApproved ? ('قرار المجلس ' + cn + ': ' + decision.slice(0, 180)) : ('قرار مبدئي من مجلس ' + cn + ' — في انتظار اعتماد المجلس: ' + decision.slice(0, 160)));
+      out.requestUpdated = true;
+    } catch (e) {
+      out.requestError = (e && e.message || String(e));
+    }
+    return out;
+  }
+
+  /* نشر قرارات المجلس لصحاب الطلبات بعد اعتماده: «قرار مبدئي» ← «صدر قرار» */
+  async function publishCouncilDecisions(c) {
+    const out = { published: 0, failed: 0, errors: [] };
+    let reqs = [];
+    try { reqs = await byModule('requests', true); }
+    catch (e) { out.errors.push('تعذر قراءة الطلبات: ' + (e && e.message || e)); return out; }
+    const cn = String((c.data || {}).number || '');
+    const list = reqs.filter(r => {
+      if (r.archived || !PROVISIONAL.includes(r.status)) return false;
+      const rid = String(D(r).council_id || '');
+      if (rid) return rid === c.id;                       /* الطلب مربوط بمجلس معيّن: لا نعتمد على الرقم وحده */
+      return !!(cn && String(D(r).decision_council || '') === cn);
+    });
+    for (const r of list) {
+      try {
+        await transition(r, 'صدر قرار', '', { decision_published_at: nowI() }, 'اعتماد المجلس ' + (cn || '') + ' — صار القرار نهائيًا');
+        out.published++;
+      } catch (e) { out.failed++; out.errors.push((D(r).ref || r.title) + ': ' + (e && e.message || e)); }
+    }
+    return out;
   }
 
   /* ---------- مستند جدول الأعمال ---------- */
@@ -10298,6 +10368,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     paintDealTabs();
     tidyAddons();
     if (!CACHE.mine) myRequests().then(() => paintBadge()).catch(() => { });
+    if (canApprove()) byModule('requests').then(() => queueCount()).catch(() => { });
   }
   /* ---------- مجموعات الإضافات الأحادية تُدمج في مجموعات النشاط ---------- */
   function groupByCaption(prefix) {
@@ -10819,7 +10890,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     }
   }
   /* ---------- التشغيل ---------- */
-  window.IRSHAD_REQ = { open, close, memberCard, openModule: openDup, refresh: () => { bust(); myRequests(true).then(paintBadge).catch(() => { }) } };
+  window.IRSHAD_REQ = { open, close, memberCard, openModule: openDup, queueCount, refresh: () => { bust(); myRequests(true).then(paintBadge).catch(() => { }) } };
   /* المداخل القديمة تصل إلى الشاشة الموحّدة: عنصر «مجالس القسم» في القائمة الجانبية */
   document.addEventListener('click', function (e) {
     const b = e.target && e.target.closest ? e.target.closest('.nav-item') : null;
