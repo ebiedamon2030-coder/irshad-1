@@ -3352,7 +3352,7 @@ async function checkAndNotify(){
 })();
 
 /* ---- بصمة الإصدار (للتأكد أن النسخة الجديدة هي المعروضة) ---- */
-window.IRSHAD_BUILD='2026-12-25-r59';
+window.IRSHAD_BUILD='2026-12-25-r60';
 (function(){const b=document.createElement('div');b.id='irshadBuild';const upd=()=>{b.textContent='إصدار '+window.IRSHAD_BUILD+(window.IRSHAD_APPCHECK_ON?' · App Check ✓':' · App Check ✗')};upd();setTimeout(upd,3000);setTimeout(upd,9000);b.style.cssText='position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));right:10px;z-index:99998;font-size:10px;color:#8a97ab;pointer-events:none;direction:rtl;background:var(--card,#fff);border:1px solid var(--line,#e3e8f0);border-radius:8px;padding:3px 7px;transition:opacity .8s';document.body.append(b);setTimeout(function(){b.style.opacity='0'},14000)})();
 window.IRSHAD_SORTDOC=byDocDate;
 
@@ -15855,6 +15855,565 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   setInterval(inject, 2000);
   setTimeout(inject, 1200);
   window.IRSHAD_FACULTY_IMPORT = { open };
+})();
+</script>
+
+<script id="irshad-r60-courses-import">
+/* IRSHAD r60 — استيراد المقررات من Excel/Word بمراجعة قبل الحفظ، وتوزيعها على الأعضاء.
+   لا حفظ تلقائي. كل القراءة داخل المتصفح. */
+(() => {
+  'use strict';
+  const API = (p, m, b) => window.IRSHAD_DATA.api(p, m, b);
+  const CAN = (m, a) => !!(window.IRSHAD_CAN && window.IRSHAD_CAN(m, a));
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ARD = '٠١٢٣٤٥٦٧٨٩';
+  function norm(v) {
+    return String(v == null ? '' : v)
+      .replace(/[٠-٩]/g, c => ARD.indexOf(c))
+      .replace(/[\u064B-\u0652\u0640]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  const hk = v => norm(v).replace(/[^\u0600-\u06FFa-z0-9]/g, '');
+
+  const COLS = [
+    ['code', 'رمز المقرر', ['رمزالمقرر', 'الكود', 'الرمز', 'code']],
+    ['name', 'اسم المقرر', ['اسمالمقرر', 'اسمالنمادة', 'اسمالادة', 'المقرر', 'المادة', 'name', 'course']],
+    ['level', 'المرحلة', ['المرحلة', 'المستوى', 'level']],
+    ['dept', 'القسم', ['القسم', 'department', 'dept']],
+    ['program', 'البرنامج / اللائحة', ['البرنامج', 'اللائحة', 'program']],
+    ['year', 'الفرقة', ['الفرقة', 'السنة', 'year']],
+    ['sem', 'الفصل', ['الفصل', 'semester', 'term']],
+    ['th', 'ساعات نظري', ['ساعاتنظري', 'نظري', 'theory']],
+    ['pr', 'ساعات عملي', ['ساعاتعملي', 'عملي', 'practical']],
+    ['cr', 'الساعات المعتمدة', ['الساعاتالمعتمدة', 'المعتمدة', 'معتمدة', 'credits']],
+    ['type', 'نوع المقرر', ['نوعالمقرر', 'النوع', 'type']],
+    ['pre', 'المتطلب السابق', ['المتطلب', 'prerequisite']],
+    ['fac', 'عضو هيئة التدريس', ['عضوهيئةالتدريس', 'عضو', 'المدرس', 'faculty']],
+    ['groups', 'عدد المجموعات', ['عددالمجموعات', 'المجموعات', 'groups']]
+  ];
+  const AL = COLS.map(c => [c[0], c[2].map(hk)]);
+  function mapHeader(headerRow) {
+    const map = {}, used = {};
+    headerRow.forEach((cell, j) => {
+      const h = hk(cell); if (!h) return;
+      let best = null, bestLen = 0;
+      AL.forEach(([key, aliases]) => {
+        if (used[key]) return;
+        aliases.forEach(a => { if (a && h.includes(a) && a.length > bestLen) { best = key; bestLen = a.length; } });
+      });
+      if (best && !used[best]) { map[best] = j; used[best] = 1; }
+    });
+    return map;
+  }
+  function parseDelimited(text) {
+    const t = String(text || '').replace(/^\uFEFF/, '');
+    const first = (t.split(/\r?\n/).find(l => l.trim()) || '');
+    const counts = { ',': 0, ';': 0, '\t': 0 };
+    let q = false;
+    for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch in counts) counts[ch]++; }
+    const d = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || ',';
+    const rows = []; let row = [], cell = '', inQ = false, i = 0;
+    while (i < t.length) {
+      const c = t[i];
+      if (inQ) {
+        if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i += 2; continue; } inQ = false; i++; continue; }
+        cell += c; i++; continue;
+      }
+      if (c === '"') { inQ = true; i++; continue; }
+      if (c === d) { row.push(cell); cell = ''; i++; continue; }
+      if (c === '\r') { i++; continue; }
+      if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; i++; continue; }
+      cell += c; i++;
+    }
+    row.push(cell); rows.push(row);
+    return rows.filter(r => r.some(x => String(x).trim() !== ''));
+  }
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, no) => {
+      const x = document.createElement('script');
+      x.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      x.onload = ok;
+      x.onerror = () => no(Error('تعذر تحميل مكتبة قراءة Excel — تحقق من الاتصال، أو استخدم CSV.'));
+      document.head.append(x);
+    });
+  }
+  async function unzipEntry(buf, want) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw Error('الملف ليس مستند Word صالحًا (ZIP).');
+    let p = dv.getUint32(eocd + 16, true);
+    const n = dv.getUint16(eocd + 10, true);
+    const dec = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true);
+      const csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const lo = dv.getUint32(p + 42, true);
+      const fn = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+      if (fn === want) {
+        const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+        const data = u8.subarray(start, start + csize);
+        if (method === 0) return data;
+        if (method !== 8) throw Error('نوع ضغط غير مدعوم داخل الملف.');
+        if (typeof DecompressionStream === 'undefined') throw Error('المتصفح لا يدعم فك ضغط Word — استخدم Excel أو CSV.');
+        const out = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+        return new Uint8Array(out);
+      }
+      p += 46 + nlen + elen + clen;
+    }
+    throw Error('لم أجد محتوى المستند داخل الملف.');
+  }
+  async function docxRows(file) {
+    const xml = new TextDecoder().decode(await unzipEntry(await file.arrayBuffer(), 'word/document.xml'));
+    const rows = [];
+    const trs = xml.split(/<w:tr[ >]/).slice(1);
+    trs.forEach(tr => {
+      const cells = tr.split(/<w:tc[ >]/).slice(1).map(tc =>
+        (tc.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g) || []).map(x => x.replace(/<[^>]+>/g, '')).join(' ')
+          .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+          .replace(/\s+/g, ' ').trim());
+      if (cells.length) rows.push(cells);
+    });
+    if (rows.length) return rows;
+    /* مستند بلا جدول: كل سطر فقرة، والأعمدة مفصولة بفاصلة أو شرطة */
+    return xml.split(/<\/w:p>/).map(p => (p.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g) || []).map(x => x.replace(/<[^>]+>/g, '')).join('').trim())
+      .filter(Boolean).map(line => line.split(/\s*[|\t;]\s*|\s{2,}/).map(s => s.trim()));
+  }
+  async function readTable(file) {
+    const nm = String(file.name || '').toLowerCase();
+    if (nm.endsWith('.docx')) return { rows: await docxRows(file), kind: 'word' };
+    if (nm.endsWith('.csv') || nm.endsWith('.tsv') || nm.endsWith('.txt')) return { rows: parseDelimited(await file.text()), kind: 'csv' };
+    if (nm.endsWith('.doc')) throw Error('صيغة .doc القديمة غير مدعومة — احفظ الملف .docx أو Excel.');
+    await loadXlsx();
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const sn = wb.SheetNames.find(x => !/تعليمات|قوالب/.test(x)) || wb.SheetNames[0];
+    return { rows: XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' }), kind: 'excel' };
+  }
+
+  const normLevel = v => { const t = norm(v); return /دكتور/.test(t) ? 'دكتوراه' : /ماجستير/.test(t) ? 'ماجستير' : /دبلوم/.test(t) ? 'دبلوم' : /بكالوريوس|ليسانس/.test(t) ? 'بكالوريوس' : ''; };
+  const numOf = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[٠-٩]/g, c => ARD.indexOf(c))); return isNaN(n) ? 0 : n; };
+
+  function parseCourses(rows) {
+    let hi = -1, map = {};
+    for (let i = 0; i < Math.min(rows.length, 15); i++) {
+      const m = mapHeader(rows[i] || []);
+      if (m.name !== undefined) { hi = i; map = m; break; }
+    }
+    if (hi < 0) return { items: [], map: null };
+    const out = [];
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const g = k => (map[k] === undefined ? '' : String(r[map[k]] == null ? '' : r[map[k]]).replace(/\s+/g, ' ').trim());
+      const name = g('name');
+      if (!name && !g('code')) continue;
+      const th = numOf(g('th')), pr = numOf(g('pr')), crT = g('cr');
+      out.push({
+        code: g('code').toUpperCase(), name, level: normLevel(g('level')) || 'بكالوريوس',
+        dept: g('dept'), program: g('program'), year: g('year'), sem: g('sem'),
+        th, pr, cr: crT !== '' ? numOf(crT) : (th + pr),
+        type: g('type'), pre: g('pre'), facName: g('fac'), facId: '',
+        groups: g('groups') === '' ? '' : numOf(g('groups')), row: i + 1
+      });
+    }
+    return { items: out, map };
+  }
+
+  async function loadRefs() {
+    const [progs, facs, crs] = await Promise.all([API('/records/programs'), API('/records/faculty'), API('/records/courses')]);
+    return {
+      programs: (progs.items || []).filter(x => !x.archived),
+      faculty: (facs.items || []).filter(x => !x.archived),
+      courses: (crs.items || []).filter(x => !x.archived)
+    };
+  }
+  const progKey = (level, program) => norm(level) + '|' + norm(program);
+  function markCourses(items, refs) {
+    const progMap = new Map();
+    refs.programs.forEach(p => {
+      const d = p.data || {};
+      progMap.set(progKey(d.level, p.title), p.id);
+      if (d.regulations) progMap.set(progKey(d.level, d.regulations), p.id);
+    });
+    const facMap = new Map();
+    refs.faculty.forEach(f => { facMap.set(hk(f.title), f.id); const d = f.data || {}; if (d.name_en) facMap.set(hk(d.name_en), f.id); });
+    const codeMap = new Map();
+    refs.courses.forEach(c => { const d = c.data || {}; if (d.code) codeMap.set(String(d.code).toUpperCase() + '|' + String(d.program_id || ''), 1); });
+    const usedCodes = new Set(refs.courses.map(c => String((c.data || {}).code || '').toUpperCase()));
+    const yy = String(new Date().getFullYear()).slice(-2);
+    const seq = {};
+    items.forEach(it => {
+      it.program_id = progMap.get(progKey(it.level, it.program)) || '';
+      it.status = 'new'; it.why = '';
+      if (!it.name) { it.status = 'bad'; it.why = 'بلا اسم'; }
+      if (it.facName) {
+        const id = facMap.get(hk(it.facName));
+        if (id) it.facId = id; else { it.status = 'facmiss'; it.why = 'عضو غير موجود: ' + it.facName; }
+      }
+      if (it.status === 'new' || it.status === 'facmiss') {
+        if (!it.code) {
+          const dep = (String(it.dept).match(/[A-Za-z]{2,}/) || ['DEP'])[0].toUpperCase().slice(0, 3);
+          let code;
+          do {
+            const k = it.program_id || norm(it.program) || 'x';
+            seq[k] = (seq[k] || 0) + 1;
+            code = dep + '-' + yy + '-' + String(seq[k]).padStart(2, '0');
+          } while (usedCodes.has(code));
+          it.code = code; it.codeAuto = true;
+          usedCodes.add(code);
+        }
+        const dupKey = it.code + '|' + it.program_id;
+        if (codeMap.has(dupKey)) { it.status = 'dup'; it.why = 'مكرر — نفس الرمز في نفس البرنامج'; }
+        else codeMap.set(dupKey, 1);
+      }
+    });
+  }
+
+  const CSS = `
+.r60-ovl{position:fixed;inset:0;z-index:2147481550;background:#07172bcc;display:flex;align-items:center;justify-content:center;padding:10px;direction:rtl;font-family:inherit}
+.r60-box{background:#fff;color:#102b55;border-radius:16px;max-width:1180px;width:100%;max-height:calc(100dvh - 20px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px #0006}
+.r60-hd{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#102b55;color:#fff;flex-shrink:0}
+.r60-hd b{flex:1;font-size:14.5px}
+.r60-hd button{background:none;border:1px solid #ffffff66;color:#fff;border-radius:9px;padding:6px 10px;font:700 12px inherit;cursor:pointer}
+.r60-bd{flex:1;overflow:auto;padding:12px 14px;font-size:13px;line-height:1.9}
+.r60-ft{flex-shrink:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid #e3e8f0;background:#f6f8fb}
+.r60-b{border:1px solid #cdd6e3;background:#fff;color:#102b55;border-radius:10px;padding:9px 12px;font:700 12.5px inherit;cursor:pointer}
+.r60-b.pri{background:#102b55;color:#fff;border-color:#102b55}
+.r60-b.gold{background:#c5a15a;color:#102b55;border-color:#c5a15a}
+.r60-b:disabled{opacity:.55;cursor:default}
+.r60-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.r60-t th,.r60-t td{border-bottom:1px solid #e6ebf2;padding:5px 4px;text-align:right;vertical-align:top}
+.r60-t th{background:#f2f5fa;position:sticky;top:0;z-index:1;font-size:12px}
+.r60-t input[type=text],.r60-t input[type=number],.r60-t select{width:100%;border:1px solid #d7dfea;border-radius:7px;padding:4px 5px;font:inherit;box-sizing:border-box;background:#fff}
+.r60-t input[type=number]{max-width:58px}
+.r60-tag{display:inline-block;border-radius:999px;padding:2px 8px;font-size:11px;color:#fff;white-space:nowrap}
+.r60-note{background:#f4f7fc;border:1px solid #e3e8f0;border-radius:10px;padding:8px 10px;font-size:12px;color:#5b6b82;margin-bottom:8px}
+.r60-sum{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px;font-size:12.5px}
+.r60-sum span{background:#f2f5fa;border:1px solid #e3e8f0;border-radius:999px;padding:3px 10px}
+.r60-msg{font-size:12.5px;color:#5b6b82}
+.r60-mstat{display:none;margin-top:3px}
+.r60-rep th:first-child,.r60-rep td:first-child{position:sticky;right:0;background:#fff;box-shadow:-1px 0 0 #e6ebf2;z-index:2}
+.r60-rep th:first-child{background:#f2f5fa}
+@media(max-width:760px){.r60-box{border-radius:12px;max-height:calc(100dvh - 12px)}.r60-bd{padding:10px}.r60-t{font-size:11.5px}.r60-hide-m{display:none}.r60-mstat{display:block}.r60-ft{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}}
+`;
+  function installCss() {
+    if (document.getElementById('r60Css')) return;
+    const st = document.createElement('style'); st.id = 'r60Css'; st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+  let ov = null, ST = { items: [], refs: null, busy: false, kind: '' };
+  const close = () => { if (ov) { ov.remove(); ov = null; } };
+
+  function openImport() {
+    installCss();
+    if (ov) return;
+    ov = document.createElement('div');
+    ov.className = 'r60-ovl'; ov.id = 'r60Ov';
+    ov.innerHTML = '<div class="r60-box"><div class="r60-hd"><b>استيراد المقررات وتوزيعها</b><button type="button" id="r60X">إغلاق ✕</button></div><div class="r60-bd" id="r60Bd"></div><div class="r60-ft" id="r60Ft"></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#r60X').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    stepUpload();
+  }
+  function stepUpload() {
+    ST = { items: [], refs: null, busy: false, kind: '' };
+    ov.querySelector('#r60Bd').innerHTML =
+      '<div class="r60-note">الملف يُقرأ داخل المتصفح فقط ولا يُرفع لأي جهة. لن يُحفظ أي مقرر قبل المراجعة، ولا يوجد حفظ تلقائي.</div>' +
+      '<p><b>الأعمدة:</b> رمز المقرر، اسم المقرر، المرحلة، القسم، البرنامج/اللائحة، الفرقة، الفصل، ساعات نظري، ساعات عملي، الساعات المعتمدة، نوع المقرر، المتطلب السابق، عضو هيئة التدريس، عدد المجموعات.</p>' +
+      '<p>لو الملف بدون أكواد، النظام يقترح كودًا بصيغة <b>DEP-YY-NN</b> وتقدر تعدّله في المراجعة. لو عمود الساعات المعتمدة فاضي تُحسب = نظري + عملي.</p>' +
+      '<p>المقبول: xlsx / xls / csv / tsv / txt / docx. <b>Word:</b> يصلح لجدول بسيط (صف لكل مقرر) — الجداول المعقّدة أو المدمجة مش مضمونة، ولو الملف مش جدول بيتقرأ سطرًا لكل مقرر.</p>' +
+      '<input type="file" id="r60File" accept=".xlsx,.xls,.csv,.tsv,.txt,.docx" style="display:block;margin:10px 0;max-width:100%">';
+    ov.querySelector('#r60Ft').innerHTML =
+      '<button type="button" class="r60-b gold" id="r60Tpl">⬇ تنزيل القالب (Excel)</button>' +
+      '<button type="button" class="r60-b" id="r60TplCsv">⬇ قالب CSV</button>' +
+      '<span class="r60-msg" id="r60Msg"></span>';
+    ov.querySelector('#r60Tpl').onclick = () => template('xlsx');
+    ov.querySelector('#r60TplCsv').onclick = () => template('csv');
+    ov.querySelector('#r60File').onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      const msg = ov.querySelector('#r60Msg');
+      msg.textContent = 'جارٍ قراءة الملف…';
+      try {
+        const t = await readTable(f);
+        const p = parseCourses(t.rows);
+        if (!p.items.length) { msg.textContent = 'لم أجد صفوف مقررات. تأكد أن الصف الأول فيه عمود «اسم المقرر».'; return; }
+        msg.textContent = 'جارٍ مطابقة البرامج والأعضاء…';
+        const refs = await loadRefs();
+        markCourses(p.items, refs);
+        ST.items = p.items; ST.refs = refs; ST.kind = t.kind;
+        stepReview();
+      } catch (err) { msg.textContent = 'تعذر قراءة الملف: ' + ((err && err.message) || err); }
+    };
+  }
+
+  const tagOf = x => x.status === 'new' ? '<span class="r60-tag" style="background:#1b7a3d">جديد</span>' :
+    x.status === 'dup' ? '<span class="r60-tag" style="background:#a22d26">' + esc(x.why) + '</span>' :
+      x.status === 'facmiss' ? '<span class="r60-tag" style="background:#b07a12">' + esc(x.why) + '</span>' :
+        '<span class="r60-tag" style="background:#8a93a3">' + esc(x.why || 'غير صالح') + '</span>';
+
+  function stepReview() {
+    const it = ST.items, facs = (ST.refs && ST.refs.faculty) || [];
+    const cnt = s => it.filter(x => x.status === s).length;
+    it.forEach(x => { x.pick = x.status === 'new' || x.status === 'facmiss'; });
+    const opts = id => '<option value="">بلا</option>' + facs.map(f => '<option value="' + f.id + '"' + (f.id === id ? ' selected' : '') + '>' + esc(f.title) + '</option>').join('');
+    const rows = it.map((x, i) =>
+      '<tr><td><input type="checkbox" data-i="' + i + '"' + (x.pick ? ' checked' : '') + (x.status === 'bad' || x.status === 'dup' ? ' disabled' : '') + '></td>' +
+      '<td style="width:96px"><input type="text" data-k="code" data-i="' + i + '" value="' + esc(x.code) + '" style="direction:ltr"></td>' +
+      '<td><input type="text" data-k="name" data-i="' + i + '" value="' + esc(x.name) + '"><div class="r60-mstat">' + tagOf(x) + '</div></td>' +
+      '<td class="r60-hide-m">' + esc(x.program || '—') + (x.program_id ? '' : (x.program ? ' <span class="r60-tag" style="background:#1c5d99">برنامج جديد</span>' : '')) + '</td>' +
+      '<td class="r60-hide-m"><input type="number" data-k="th" data-i="' + i + '" value="' + x.th + '"></td>' +
+      '<td class="r60-hide-m"><input type="number" data-k="pr" data-i="' + i + '" value="' + x.pr + '"></td>' +
+      '<td><input type="number" data-k="cr" data-i="' + i + '" value="' + x.cr + '"></td>' +
+      '<td class="r60-hide-m"><select data-k="facId" data-i="' + i + '">' + opts(x.facId) + '</select></td>' +
+      '<td class="r60-hide-m"><input type="number" data-k="groups" data-i="' + i + '" value="' + (x.groups === '' ? '' : x.groups) + '"></td>' +
+      '<td class="r60-hide-m">' + tagOf(x) + '</td></tr>').join('');
+    ov.querySelector('#r60Bd').innerHTML =
+      '<div class="r60-sum"><span>صفوف: ' + it.length + '</span><span>جديد: ' + cnt('new') + '</span><span>مكرر: ' + cnt('dup') + '</span><span>عضو غير موجود: ' + cnt('facmiss') + '</span><span>غير صالح: ' + cnt('bad') + '</span><span>أكواد مقترحة: ' + it.filter(x => x.codeAuto).length + '</span></div>' +
+      '<div class="r60-note">الكود المقترح (DEP-YY-NN) قابل للتعديل، والمكرر مش متعَلَّم. راجع كل صف ثم «حفظ المحدد». المقرر بيتحفظ بحالة «مسودة».</div>' +
+      '<table class="r60-t"><thead><tr><th style="width:28px"></th><th>الرمز</th><th>اسم المقرر</th><th class="r60-hide-m">البرنامج</th><th class="r60-hide-m">نظري</th><th class="r60-hide-m">عملي</th><th>معتمدة</th><th class="r60-hide-m">عضو هيئة التدريس</th><th class="r60-hide-m">مجموعات</th><th class="r60-hide-m">الحالة</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    ov.querySelector('#r60Ft').innerHTML =
+      '<button type="button" class="r60-b pri" id="r60Save">حفظ المحدد (0)</button>' +
+      '<button type="button" class="r60-b" id="r60Back">ملف آخر</button>' +
+      '<button type="button" class="r60-b" id="r60Cancel">إلغاء</button>' +
+      '<span class="r60-msg" id="r60Msg2"></span>';
+    const saveBtn = ov.querySelector('#r60Save');
+    const refresh = () => {
+      const n = it.filter(x => x.pick && x.status !== 'bad' && x.status !== 'dup').length;
+      saveBtn.textContent = 'حفظ المحدد (' + n + ')';
+      saveBtn.disabled = !n || ST.busy;
+    };
+    ov.querySelectorAll('[data-i][type=checkbox]').forEach(b => b.onchange = () => { it[+b.dataset.i].pick = b.checked; refresh(); });
+    ov.querySelectorAll('[data-k]').forEach(el => el.oninput = () => {
+      const x = it[+el.dataset.i], k = el.dataset.k;
+      x[k] = (k === 'th' || k === 'pr' || k === 'cr' || k === 'groups') ? (el.value === '' ? '' : numOf(el.value)) : el.value;
+    });
+    ov.querySelectorAll('select[data-k]').forEach(el => el.onchange = () => { it[+el.dataset.i].facId = el.value; });
+    ov.querySelector('#r60Back').onclick = stepUpload;
+    ov.querySelector('#r60Cancel').onclick = close;
+    saveBtn.onclick = save;
+    refresh();
+  }
+
+  async function save() {
+    const it = ST.items.filter(x => x.pick && x.status !== 'bad' && x.status !== 'dup');
+    if (!it.length) return;
+    if (!confirm('حفظ ' + it.length + ' مقررًا؟')) return;
+    ST.busy = true;
+    const msg = ov.querySelector('#r60Msg2');
+    const btn = ov.querySelector('#r60Save'); if (btn) btn.disabled = true;
+    const by = (window.IRSHAD_CURRENT_USER && (window.IRSHAD_CURRENT_USER.name || window.IRSHAD_CURRENT_USER.email)) || '';
+    const acYear = (() => { const d = new Date(); return d.getFullYear() + '/' + String(d.getFullYear() + 1).slice(-2); })();
+    let ok = 0; const fail = [];
+    /* ١) البرامج الناقصة */
+    const needProg = new Map();
+    it.forEach(x => { if (x.program && !x.program_id) needProg.set(progKey(x.level, x.program), x); });
+    for (const [k, x] of needProg) {
+      if (msg) msg.textContent = 'جارٍ إنشاء البرنامج: ' + x.program;
+      try {
+        const rec = await API('/records/programs', 'POST', { title: x.program, data: { level: x.level, department: x.dept, academic_year: acYear } });
+        x.program_id = rec.id; ok += 0;
+      } catch (e) { fail.push('برنامج ' + x.program + ': ' + ((e && e.message) || e)); }
+    }
+    /* ٢) المقررات */
+    let saved = 0;
+    for (let i = 0; i < it.length; i++) {
+      const x = it[i];
+      if (msg) msg.textContent = 'جارٍ حفظ ' + (i + 1) + ' من ' + it.length + '…';
+      try {
+        await API('/records/courses', 'POST', {
+          title: x.name,
+          data: {
+            code: String(x.code || '').trim().toUpperCase(), program_id: x.program_id || '',
+            year: x.year, semester: x.sem, hours: numOf(x.cr), hours_theory: numOf(x.th), hours_practical: numOf(x.pr),
+            course_type: x.type, prerequisite: x.pre, department: x.dept, level: x.level,
+            faculty_id: x.facId || '', groups: x.groups === '' ? '' : numOf(x.groups),
+            academic_year: acYear, imported: true, imported_at: new Date().toISOString(), imported_by: by
+          }
+        });
+        saved++; x.status = 'done';
+      } catch (e) { fail.push(x.name + ': ' + ((e && e.message) || e)); }
+    }
+    ST.busy = false;
+    stepDone(saved, fail);
+  }
+
+  function stepDone(saved, fail) {
+    ov.querySelector('#r60Bd').innerHTML =
+      '<div class="r60-note">تم حفظ ' + saved + ' مقررًا بحالة «مسودة»، ومربوطة بالبرامج وبأعضاء هيئة التدريس اللي اخترتهم.</div>' +
+      (fail.length ? '<p><b>تعذر ' + fail.length + ':</b></p><ul>' + fail.slice(0, 20).map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '');
+    ov.querySelector('#r60Ft').innerHTML =
+      '<button type="button" class="r60-b pri" id="r60Reload">تحديث الصفحة لرؤية المقررات</button>' +
+      '<button type="button" class="r60-b" id="r60More">ملف آخر</button>' +
+      '<button type="button" class="r60-b" id="r60Close2">إغلاق</button>';
+    ov.querySelector('#r60Reload').onclick = () => location.reload();
+    ov.querySelector('#r60More').onclick = stepUpload;
+    ov.querySelector('#r60Close2').onclick = close;
+  }
+  function download(blob, name) {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 1500);
+  }
+  function csvBlob(rows) {
+    const cell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    return new Blob(['\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  }
+  function templateRows() {
+    return [
+      COLS.map(c => c[1]),
+      ['', 'مقدمة في الإرشاد السياحي', 'بكالوريوس', 'الإرشاد السياحي', 'لائحة الإرشاد السياحي', 'الأولى', 'الأول', 2, 1, 3, 'إجباري', '', 'د. مثال عبد الرحمن', 2]
+    ];
+  }
+  function template(kind) {
+    const rows = templateRows();
+    if (kind === 'csv') { download(csvBlob(rows), 'قالب-استيراد-المقررات.csv'); return; }
+    loadXlsx().then(() => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'المقررات');
+      download(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }), 'قالب-استيراد-المقررات.xlsx');
+    }).catch(() => { download(csvBlob(rows), 'قالب-استيراد-المقررات.csv'); });
+  }
+
+  /* ---------- تقرير «بيان الأعضاء والأعباء» ---------- */
+  const RPT = { rows: [], years: [], year: '', sem: '' };
+  async function buildReport() {
+    const [facRes, crsRes, decRes, comRes, resRes, triRes] = await Promise.all([
+      API('/records/faculty'), API('/records/courses'), API('/records/decisions'),
+      API('/records/committees').catch(() => ({ items: [] })),
+      API('/records/research').catch(() => ({ items: [] })),
+      API('/records/trips').catch(() => ({ items: [] }))
+    ]);
+    const facs = (facRes.items || []).filter(x => !x.archived);
+    const crsAll = (crsRes.items || []).filter(x => !x.archived);
+    RPT.allSems = [...new Set(crsAll.map(c => (c.data || {}).semester).filter(Boolean))];
+    const crs = crsAll.filter(c => (!RPT.year || (c.data || {}).academic_year === RPT.year) && (!RPT.sem || (c.data || {}).semester === RPT.sem));
+    const decs = (decRes.items || []).filter(x => !x.archived);
+    const coms = (comRes.items || []).filter(x => !x.archived);
+    const rss = (resRes.items || []).filter(x => !x.archived);
+    const trs = (triRes.items || []).filter(x => !x.archived);
+    const CLOSED_DEC = ['منفذ', 'مكتمل', 'ملغى', 'مؤرشف', 'مغلق', 'مرفوض'];
+    const coreName = v => norm(v)
+      .replace(/(^|\s)(ا\.?د\.?|أ\.?د\.?|د\.?|ا\.?|م\.?|dr\.?|prof\.?)(?=\s|$)/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    const has = (txt, name) => {
+      const n = coreName(name); if (!n) return false;
+      return norm(txt).indexOf(n) >= 0 || coreName(txt).indexOf(n) >= 0;
+    };
+    RPT.years = [...new Set(crsAll.map(c => (c.data || {}).academic_year).filter(Boolean))].sort().reverse();
+    RPT.rows = facs.map(f => {
+      const d = f.data || {};
+      const mine = crs.filter(c => (c.data || {}).faculty_id === f.id);
+      const sum = k => mine.reduce((a, c) => a + (parseFloat((c.data || {})[k]) || 0), 0);
+      return {
+        id: f.id, name: f.title, rank: d.rank || '', role: d.role || '', spec: d.specialty || '',
+        email: d.email || '', phone: d.phone || '',
+        courses: mine.length, th: sum('hours_theory'), pr: sum('hours_practical'),
+        total: sum('hours') || (sum('hours_theory') + sum('hours_practical')),
+        com: coms.filter(c => has((c.data || {}).members, f.title)).length,
+        tasks: decs.filter(c => (c.data || {}).assignee_id === f.id && !CLOSED_DEC.some(s => String(c.status || '').indexOf(s) >= 0)).length,
+        sup: rss.filter(r => has((r.data || {}).supervisors, f.title)).length,
+        trips: trs.filter(t => has((t.data || {}).supervisors, f.title)).length
+      };
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+    return RPT.rows;
+  }
+  const HEAD = ['العضو', 'الدرجة', 'الدور بالقسم', 'التخصص العام', 'البريد المؤسسي', 'الهاتف', 'عدد المقررات', 'ساعات نظري', 'ساعات عملي', 'إجمالي الساعات', 'عدد اللجان', 'تكليفات مفتوحة', 'رسائل مشرف عليها', 'رحلات'];
+  const toArr = r => [r.name, r.rank, r.role, r.spec, r.email, r.phone, r.courses, r.th, r.pr, r.total, r.com, r.tasks, r.sup, r.trips];
+  function openReport() {
+    installCss();
+    if (ov) return;
+    ov = document.createElement('div');
+    ov.className = 'r60-ovl'; ov.id = 'r60Ov';
+    ov.innerHTML = '<div class="r60-box"><div class="r60-hd"><b>بيان الأعضاء والأعباء</b><button type="button" id="r60X">إغلاق ✕</button></div><div class="r60-bd" id="r60Bd"><div class="r60-note">جارٍ التحميل…</div></div><div class="r60-ft" id="r60Ft"></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#r60X').onclick = close;
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    drawReport();
+  }
+
+  function renderReport() {
+    const rows = RPT.rows;
+    const opt = (list, cur, all) => '<option value="">' + all + '</option>' + list.map(v => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    const cell = (v, c) => '<td' + (c ? ' style="text-align:center"' : '') + '>' + esc(v == null ? '' : v) + '</td>';
+    const table = '<div style="overflow:auto"><table class="r60-t r60-rep"><thead><tr>' + HEAD.map((h, i) => '<th' + (i > 5 ? ' style="text-align:center"' : '') + '>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+      (rows.length ? rows.map(r => '<tr>' + toArr(r).map((v, i) => cell(v, i > 5)).join('') + '</tr>').join('') : '<tr><td colspan="14">لا سجلات.</td></tr>') +
+      '</tbody></table></div>';
+    const tot = rows.reduce((a, r) => ({ c: a.c + r.courses, t: a.t + r.th, p: a.p + r.pr, h: a.h + r.total }), { c: 0, t: 0, p: 0, h: 0 });
+    ov.querySelector('#r60Bd').innerHTML =
+      '<div class="r60-sum"><span>أعضاء: ' + rows.length + '</span><span>مقررات: ' + tot.c + '</span><span>ساعات نظري: ' + tot.t + '</span><span>ساعات عملي: ' + tot.p + '</span><span>إجمالي الساعات: ' + tot.h + '</span></div>' +
+      '<div class="r60-note">الهاتف والبريد من سجل «أعضاء القسم» نفسه. اللجان والإشراف والرحلات مطابقة بالاسم داخل حقل الأعضاء/المشرفين، والتكليفات بربط «مكلّف بالتنفيذ».</div>' +
+      '<div class="r60-sum" style="margin:0 0 10px"><label>السنة: <select id="r60Y" style="padding:6px;border-radius:8px;border:1px solid #d7dfea">' + opt(RPT.years, RPT.year, 'كل السنوات') + '</select></label>' +
+      '<label>الفصل: <select id="r60S" style="padding:6px;border-radius:8px;border:1px solid #d7dfea">' + opt(RPT.sems || [], RPT.sem, 'كل الفصول') + '</select></label></div>' +
+      table;
+    ov.querySelector('#r60Ft').innerHTML =
+      '<button type="button" class="r60-b gold" id="r60Xl">⬇ Excel</button>' +
+      '<button type="button" class="r60-b" id="r60Pdf">🖨 PDF / طباعة</button>' +
+      '<button type="button" class="r60-b" id="r60Again">تحديث الأرقام</button>' +
+      '<span class="r60-msg">' + (RPT.year || RPT.sem ? 'مفلتر' : 'كل البيانات') + '</span>';
+    const y = ov.querySelector('#r60Y'), s = ov.querySelector('#r60S');
+    if (y) y.onchange = async () => { RPT.year = y.value; await drawReport(); };
+    if (s) s.onchange = async () => { RPT.sem = s.value; await drawReport(); };
+    ov.querySelector('#r60Xl').onclick = () => {
+      const rows2 = [HEAD].concat(RPT.rows.map(toArr));
+      loadXlsx().then(() => {
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows2), 'بيان الأعضاء');
+        download(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }), 'بيان-الأعضاء-والأعباء.xlsx');
+      }).catch(() => download(csvBlob(rows2), 'بيان-الأعضاء-والأعباء.csv'));
+    };
+    ov.querySelector('#r60Pdf').onclick = () => printReport();
+    ov.querySelector('#r60Again').onclick = () => drawReport();
+  }
+  async function drawReport() {
+    const bd = ov.querySelector('#r60Bd');
+    bd.innerHTML = '<div class="r60-note">جارٍ التحميل…</div>';
+    try { await buildReport(); RPT.sems = [...new Set((RPT.allSems || []))]; }
+    catch (e) { bd.innerHTML = '<div class="r60-note">تعذر تحميل البيانات: ' + esc((e && e.message) || e) + '</div>'; return; }
+    renderReport();
+  }
+  function printReport() {
+    const rows = RPT.rows;
+    const th = HEAD.map(h => '<th>' + esc(h) + '</th>').join('');
+    const tr = rows.map(r => '<tr>' + toArr(r).map(v => '<td>' + esc(v == null ? '' : v) + '</td>').join('') + '</tr>').join('');
+    const html = '<h1>بيان أعضاء القسم والأعباء</h1><h2>' + esc((RPT.year || 'كل السنوات') + (RPT.sem ? ' — ' + RPT.sem : '')) + ' — ' + rows.length + ' عضوًا</h2>' +
+      '<table><thead><tr>' + th + '</tr></thead><tbody>' + tr + '</tbody></table>';
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;width:0;height:0;border:0';
+    document.body.append(fr);
+    const full = window.IRSHAD_PRINT && IRSHAD_PRINT.html ? IRSHAD_PRINT.html(html) : ('<html dir="rtl"><head><meta charset="utf-8"><style>body{font-family:Tahoma;direction:rtl;padding:18px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px;font-size:11px}h1{font-size:16px}</style></head><body>' + html + '</body></html>');
+    fr.contentDocument.open(); fr.contentDocument.write(full); fr.contentDocument.close();
+    setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 4000); }, 300);
+  }
+
+  /* ---------- الأزرار: استيراد في «البرامج واللوائح»، وبيان في «أعضاء القسم» ---------- */
+  function addBtn(row, id, label, fn, before) {
+    if (!row || row.querySelector('#' + id)) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = id; b.className = 'secondary'; b.textContent = label;
+    b.onclick = fn;
+    if (before && before.parentElement === row) row.insertBefore(b, before); else row.appendChild(b);
+  }
+  function inject() {
+    const h1 = document.querySelector('.page-heading h1');
+    const title = h1 ? String(h1.textContent || '').trim() : '';
+    const row = h1 && h1.closest('.page-heading') && h1.closest('.page-heading').querySelector('.button-row');
+    if (title === 'أعضاء القسم' && CAN('faculty', 'view')) addBtn(row, 'r60Rep', '📊 بيان الأعضاء والأعباء', openReport, row && row.querySelector('button.primary'));
+    if (CAN('courses', 'create')) {
+      const bI = document.getElementById('bI');
+      if (bI && bI.parentElement) addBtn(bI.parentElement, 'r60Imp', '⬆ استيراد مقررات (Excel/Word)', openImport, bI);
+    }
+  }
+  let t = 0;
+  const later = () => { clearTimeout(t); t = setTimeout(inject, 250); };
+  try { new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { }
+  setInterval(inject, 2000);
+  setTimeout(inject, 1200);
+  window.IRSHAD_COURSES_IMPORT = { open: openImport, report: openReport };
 })();
 </script>
 
