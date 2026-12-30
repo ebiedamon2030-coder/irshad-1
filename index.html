@@ -16517,4 +16517,1256 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
 })();
 </script>
 
+
+<script id="irshad-r62-postgrad">
+/* ==========================================================================
+   IRSHAD r62 — وحدة «طلاب الدراسات العليا» (ماجستير ودكتوراه)
+   جدول موحّد لكل الطلاب (السابقين والجدد) + باقي المدة + فلترة + بحث،
+   صفحة لكل طالب، بيان مطبوع A4، استيراد Word/Excel بشاشة مراجعة ومقارنة،
+   وتصدير Excel/Word. لا تُخزَّن أي بيانات طلاب في هذا الملف: كل شيء في Firestore.
+   البيانات تُحفظ في وحدة research الحالية (kind='r') فلا تحتاج قواعد جديدة.
+   ========================================================================== */
+(() => {
+  'use strict';
+  const API = (p, m, b) => window.IRSHAD_DATA.api(p, m, b);
+  const CAN = (m, a) => !!(window.IRSHAD_CAN && window.IRSHAD_CAN(m, a));
+  const MOD = 'research';
+  const ME = () => window.IRSHAD_CURRENT_USER || {};
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ARD = '٠١٢٣٤٥٦٧٨٩';
+
+  /* ---------- تطبيع النص العربي ---------- */
+  function norm(v) {
+    return String(v == null ? '' : v)
+      .replace(/[٠-٩]/g, c => ARD.indexOf(c))
+      .replace(/[\u064B-\u0652\u0640\u200c\u200d]/g, '')
+      .replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  const nameKey = v => norm(v).replace(/[^\u0600-\u06FFa-z0-9]/g, '');
+  const clean = v => String(v == null ? '' : v).replace(/\u200b/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  const oneLine = v => clean(v).replace(/\s+/g, ' ');
+
+  /* ---------- تواريخ ---------- */
+  const MON = { 'يناير': 1, 'فبراير': 2, 'مارس': 3, 'ابريل': 4, 'أبريل': 4, 'مايو': 5, 'يونيو': 6, 'يونيه': 6, 'يوليو': 7, 'يوليه': 7, 'اغسطس': 8, 'أغسطس': 8, 'سبتمبر': 9, 'اكتوبر': 10, 'أكتوبر': 10, 'نوفمبر': 11, 'ديسمبر': 12 };
+  const pad2 = n => String(n).padStart(2, '0');
+  const iso = (y, m, d) => (y + '-' + pad2(m) + '-' + pad2(d));
+  const validIso = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  function mkDate(y, m, d) {
+    y = +y; m = +m; d = +d;
+    if (!y || !m || !d || m > 12 || d > 31 || y < 1950 || y > 2100) return '';
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return '';
+    return iso(y, m, d);
+  }
+  /* كل التواريخ الموجودة في نص، بترتيب ظهورها */
+  function datesIn(text) {
+    const t = String(text || '').replace(/[٠-٩]/g, c => ARD.indexOf(c)).replace(/[\u200e\u200f]/g, ' ');
+    const out = [];
+    const re = /(\d{4})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})|(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})|(\d{1,2})\s*(?:من\s+)?([\u0600-\u06FF]{3,12})\s*(\d{4})/g;
+    let m;
+    while ((m = re.exec(t))) {
+      let v = '';
+      if (m[1]) v = mkDate(m[1], m[2], m[3]);
+      else if (m[4]) { let y = +m[6]; if (y < 100) y += 2000; v = mkDate(y, m[5], m[4]); }
+      else {
+        const mon = MON[norm(m[8])] || MON[m[8]];
+        if (mon) v = mkDate(m[9], mon, m[7]);
+      }
+      if (v) out.push({ at: m.index, iso: v });
+    }
+    return out;
+  }
+  const parseDate = v => { if (validIso(v)) return v; const d = datesIn(v); return d.length ? d[0].iso : ''; };
+  const addYears = (d, n) => { const p = String(d).split('-').map(Number); let t = new Date(Date.UTC(p[0] + n, p[1] - 1, p[2])); if (t.getUTCMonth() !== p[1] - 1) t = new Date(Date.UTC(p[0] + n, p[1] - 1, 28)); return t.toISOString().slice(0, 10); };
+  const todayIso = () => { const t = new Date(); return t.getFullYear() + '-' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()); };
+  const daysBetween = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 864e5);
+  const fmtD = d => validIso(d) ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : '—';
+  function monthsBetween(a, b) {
+    if (!validIso(a) || !validIso(b)) return null;
+    const x = String(a).split('-').map(Number), y = String(b).split('-').map(Number);
+    let n = (y[0] - x[0]) * 12 + (y[1] - x[1]);
+    if (y[2] < x[2]) n -= 1;
+    return n;
+  }
+  function fmtMonths(n) {
+    if (n == null) return '—';
+    const neg = n < 0; n = Math.abs(n);
+    const y = Math.floor(n / 12), mo = n % 12;
+    let s = y ? (y === 1 ? 'سنة' : y === 2 ? 'سنتان' : y + ' سنوات') : '';
+    if (mo) s += (s ? ' و' : '') + (mo === 1 ? 'شهر' : mo === 2 ? 'شهران' : mo + ' أشهر');
+    if (!s) s = 'أقل من شهر';
+    return (neg ? 'تجاوز بـ ' : '') + s;
+  }
+
+  /* ---------- مدد ---------- */
+  const termOf = deg => /دكتور/.test(norm(deg)) ? 4 : 3;
+  const LEVELS = {
+    ok: { ar: 'سارية', c: '#1b7a3d', bg: '#eaf6ee' },
+    soon: { ar: 'قرب الانتهاء', c: '#8a5a06', bg: '#fdf3e2' },
+    late: { ar: 'متأخر', c: '#a22d26', bg: '#fdeeed' },
+    done: { ar: 'تم المنح', c: '#3f4f66', bg: '#eef1f6' },
+    paused: { ar: 'موقوف القيد', c: '#5b4b8a', bg: '#f0edf8' },
+    cancelled: { ar: 'إلغاء تسجيل', c: '#5b6b82', bg: '#f1f3f7' },
+    nodata: { ar: 'بيانات ناقصة', c: '#8a6a2f', bg: '#fbf6e9' }
+  };
+  function effEnd(s) {
+    const base = validIso(s.reg) ? addYears(s.reg, termOf(s.degree)) : '';
+    const ds = [s.orig_end, base, s.ext1 && s.ext1.end, s.ext2 && s.ext2.end, s.last_ext_end].filter(validIso).sort();
+    return ds.length ? ds[ds.length - 1] : '';
+  }
+  function trackOf(s) {
+    const end = effEnd(s), days = end ? daysBetween(end, todayIso()) : null;
+    const txt = norm((s.status || '') + ' ' + (s.actions || ''));
+    let lv;
+    if (/تم المنح|منحت الدرجه|منح الدرجه|تمت المناقشه|تم منح/.test(txt)) lv = 'done';
+    else if (/موقوف/.test(txt)) lv = 'paused';
+    else if (/الغاء تسجيل/.test(txt)) lv = 'cancelled';
+    else if (!end) lv = 'nodata';
+    else if (days < 0) lv = 'late';
+    else if (days <= 90) lv = 'soon';
+    else lv = 'ok';
+    const months = end ? monthsBetween(todayIso(), end) : null;
+    return { end, days, months, lv, label: LEVELS[lv].ar, term: termOf(s.degree), base: validIso(s.reg) ? addYears(s.reg, termOf(s.degree)) : '' };
+  }
+  /* المدد: الأصلية + كل مد بالتواريخ والأشهر */
+  function durations(s) {
+    const rows = [];
+    const reg = s.reg, base = validIso(reg) ? addYears(reg, termOf(s.degree)) : '';
+    rows.push({ k: 'المدة النظامية', from: reg, to: s.orig_end || base, mo: monthsBetween(reg, s.orig_end || base), note: 'من التسجيل إلى انتهاء القيد الأصلي' });
+    [['المد الأول', s.ext1], ['المد الثاني', s.ext2]].forEach(([k, x]) => {
+      if (!x || (!x.text && !x.start && !x.end)) return;
+      rows.push({ k: k, from: x.start, to: x.end, mo: monthsBetween(x.start, x.end), note: x.text || '' });
+    });
+    if (s.last_ext_end) rows.push({ k: 'آخر مد مسجَّل', from: '', to: s.last_ext_end, mo: monthsBetween(reg, s.last_ext_end), note: 'إجمالي من التسجيل حتى آخر مد' });
+    return rows;
+  }
+  /* ---------- أعمدة الملف ---------- */
+  const COLS = [
+    ['name', 'اسم الطالب', ['اسمالطالب', 'اسمالطالبه', 'الاسم', 'اسمالباحث', 'اسمالباحثه', 'اسم', 'name', 'student']],
+    ['degree', 'الدرجة', ['الدرجه', 'الدرجهالعلميه', 'المرحله', 'الدراسه', 'degree', 'level']],
+    ['name_en', 'الاسم بالإنجليزية', ['الاسمبالانجليزيه', 'بالانجليزيه', 'nameen', 'englishname']],
+    ['reg', 'تاريخ التسجيل', ['تاريخالتسجيل', 'تاريخالقيد', 'اولقيد', 'تاريخاولقيد', 'التسجيل', 'reg', 'registration']],
+    ['title', 'عنوان الرسالة', ['عنوانالرساله', 'عنوانالبحث', 'العنوان', 'الموضوع', 'عنوان', 'title', 'topic']],
+    ['sup', 'المشرفين', ['المشرفين', 'المشرفون', 'لجنهالاشراف', 'المشرف', 'مشرفين', 'supervisors', 'supervisor']],
+    ['orig_end', 'انتهاء القيد الأصلي', ['انتهاءالقيدالاصلي', 'انتهاءالقيد', 'نهايهالقيدالاصلي', 'نهايهالقيد', 'انتهاءاصلي', 'originalend']],
+    ['ext1', 'المد الأول', ['المدالاول', 'التمديدالاول', 'المد1', 'ext1']],
+    ['ext2', 'المد الثاني (التاريخ/المدة)', ['المدالثاني', 'التمديدالثاني', 'المد2', 'ext2']],
+    ['last_ext_end', 'تاريخ انتهاء آخر مد', ['تاريخانتهاءاخرمد', 'انتهاءاخرمد', 'اخرمد', 'نهايهاخرمد', 'lastextend']],
+    ['status', 'الحالة الحالية', ['الحالهالحاليه', 'الحاله', 'حالهالقيد', 'حاله', 'status']],
+    ['actions', 'الإجراءات المتبقية', ['الاجراءاتالمتبقيه', 'الاجراءات', 'المتبقي', 'المتبقيه', 'actions']],
+    ['notes', 'ملاحظات', ['ملاحظات', 'الملاحظات', 'notes', 'note']]
+  ];
+  const AL = COLS.map(c => [c[0], c[2].map(nameKey)]);
+  function mapHeader(row) {
+    const map = {}, used = {};
+    (row || []).forEach((cell, j) => {
+      const h = nameKey(cell); if (!h) return;
+      let best = null, bestLen = 0;
+      AL.forEach(([k, aliases]) => {
+        if (used[k]) return;
+        aliases.forEach(a => { if (a && h.includes(a) && a.length > bestLen) { best = k; bestLen = a.length; } });
+      });
+      if (best && !used[best]) { map[best] = j; used[best] = 1; }
+    });
+    return map;
+  }
+  const isHeaderRow = m => m && m.name !== undefined && (m.reg !== undefined || m.title !== undefined || m.sup !== undefined);
+
+  /* ---------- المشرفون ---------- */
+  const SUP_RE = /(?:^|\s)((?:أ|ا|إ)\s*[.٫]?\s*(?:م\s*[.٫]?\s*)?د\s*[.٫]?\s*\/?|د\s*[.٫]?\s*\/)/g;
+  function rankOf(p) {
+    const t = nameKey(p);
+    if (t === 'د') return 'مدرس';
+    if (t === 'م') return 'أستاذ مساعد';
+    if (/^(أ|ا|إ)?مد$/.test(t)) return 'أستاذ مساعد';
+    if (/^(أ|ا|إ)?د$/.test(t)) return 'أستاذ';
+    return '';
+  }
+  function splitSupLine(line) {
+    const t = oneLine(line);
+    if (!t) return [];
+    const marks = []; let m; SUP_RE.lastIndex = 0;
+    while ((m = SUP_RE.exec(t))) { const at = m.index + (m[0].startsWith(' ') ? 1 : 0); marks.push({ at, prefix: m[1] }); if (m[0].length === 0) break; }
+    if (!marks.length) return [{ name: t, rank: '', role: '' }];
+    const out = [];
+    marks.forEach((mk, i) => {
+      const end = i + 1 < marks.length ? marks[i + 1].at : t.length;
+      const nm = t.slice(mk.at + mk.prefix.length, end).replace(/^[\s\/.،:]+|[\s\/.،:]+$/g, '').replace(/\s+/g, ' ').trim();
+      if (nm) out.push({ name: nm, rank: rankOf(mk.prefix), role: '' });
+    });
+    return out;
+  }
+  function parseSup(cell) {
+    const lines = String(cell || '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    lines.forEach(l => splitSupLine(l).forEach(x => {
+      const k = nameKey(x.name);
+      if (k && !out.some(o => nameKey(o.name) === k)) out.push(x);
+    }));
+    out.forEach((x, i) => { x.role = i === 0 ? 'مشرف أول' : i === 1 ? 'مشرف ثاني' : 'مشرف'; });
+    return out;
+  }
+  const supNames = arr => (arr || []).map(x => (x.rank ? x.rank + ' / ' : '') + x.name).join('\n');
+
+  /* ---------- العنوان عربي / إنجليزي ---------- */
+  function splitTitle(cell) {
+    const lines = String(cell || '').split(/\n+/).map(x => clean(x)).filter(Boolean);
+    const ar = [], en = [];
+    lines.forEach(l => {
+      const hasAr = /[\u0600-\u06FF]/.test(l), hasEn = /[A-Za-z]/.test(l);
+      if (hasAr && !hasEn) ar.push(l);
+      else if (hasEn && !hasAr) en.push(l);
+      else if (hasAr && hasEn) (l.match(/[\u0600-\u06FF]/g) || []).length >= (l.match(/[A-Za-z]/g) || []).length ? ar.push(l) : en.push(l);
+    });
+    return { ar: ar.join('\n').trim(), en: en.join('\n').trim() };
+  }
+
+  /* ---------- المدود ---------- */
+  function parseExt(cell) {
+    const text = oneLine(cell);
+    if (!text) return { text: '', start: '', end: '', months: null };
+    const ds = datesIn(text);
+    const start = ds.length ? ds[0].iso : '';
+    const end = ds.length > 1 ? ds[ds.length - 1].iso : '';
+    let months = null;
+    const mm = text.replace(/[٠-٩]/g, c => ARD.indexOf(c)).match(/(\d{1,3})\s*(شهر|شهور|أشهر|اشهر|سنه|سنة|سنوات|عام)/);
+    if (mm) months = /شهر|اشهر|أشهر/.test(mm[2]) ? +mm[1] : +mm[1] * 12;
+    if (months == null && start && end) months = monthsBetween(start, end);
+    return { text: text, start: start, end: end, months: months };
+  }
+
+  /* ---------- صف → طالب ---------- */
+  function rowToStudent(row, map, degreeHint) {
+    const g = k => (map[k] === undefined ? '' : clean(row[map[k]]));
+    const name = oneLine(g('name'));
+    const ttl = splitTitle(g('title'));
+    const degRaw = oneLine(g('degree')) || degreeHint || '';
+    const deg = /دكتور/.test(norm(degRaw)) ? 'دكتوراه' : /ماجستير/.test(norm(degRaw)) ? 'ماجستير' : /دبلوم/.test(norm(degRaw)) ? 'دبلوم' : '';
+    const s = {
+      name: name,
+      name_en: oneLine(g('name_en')),
+      degree: deg,
+      reg: parseDate(g('reg')),
+      reg_raw: oneLine(g('reg')),
+      title_ar: ttl.ar,
+      title_en: ttl.en,
+      sup: parseSup(g('sup')),
+      orig_end: parseDate(g('orig_end')),
+      orig_raw: oneLine(g('orig_end')),
+      ext1: parseExt(g('ext1')),
+      ext2: parseExt(g('ext2')),
+      last_ext_end: parseDate(g('last_ext_end')),
+      last_raw: oneLine(g('last_ext_end')),
+      status: oneLine(g('status')),
+      actions: oneLine(g('actions')),
+      notes: clean(g('notes')),
+      row: row.__n || 0
+    };
+    s.flags = rowFlags(s);
+    return s;
+  }
+  function rowFlags(s) {
+    const f = [];
+    if (!s.name) f.push({ k: 'bad', t: 'بلا اسم' });
+    else if (s.name.replace(/[^\u0600-\u06FFa-zA-Z]/g, '').length < 6) f.push({ k: 'warn', t: 'الاسم قصير أو غير كامل' });
+    if (!s.reg) f.push({ k: 'warn', t: 'تاريخ التسجيل ناقص' });
+    if (!s.title_ar && !s.title_en) f.push({ k: 'warn', t: 'عنوان الرسالة ناقص' });
+    if (!s.degree) f.push({ k: 'warn', t: 'الدرجة غير محددة' });
+    if (!s.status) f.push({ k: 'warn', t: 'الحالة الحالية ناقصة' });
+    if (s.orig_raw && !s.orig_end) f.push({ k: 'bad', t: 'انتهاء القيد غير مقروء: ' + s.orig_raw });
+    if (s.last_raw && !s.last_ext_end) f.push({ k: 'bad', t: 'تاريخ آخر مد غير مقروء: ' + s.last_raw });
+    if (s.reg && s.orig_end && daysBetween(s.orig_end, addYears(s.reg, termOf(s.degree))) < -31) f.push({ k: 'warn', t: 'انتهاء القيد الأصلي قبل المدة النظامية' });
+    if (s.reg && s.orig_end && daysBetween(s.orig_end, addYears(s.reg, termOf(s.degree))) > 31) f.push({ k: 'warn', t: 'انتهاء القيد الأصلي أطول من المدة النظامية' });
+    if (s.ext1 && s.ext1.text && !s.ext1.end) f.push({ k: 'warn', t: 'المد الأول بلا تاريخ انتهاء مقروء' });
+    if (s.ext2 && s.ext2.text && !s.ext2.end) f.push({ k: 'warn', t: 'المد الثاني بلا تاريخ انتهاء مقروء' });
+    if (!s.ext1.text && !s.ext2.text && s.last_ext_end && s.orig_end && s.last_ext_end > s.orig_end) f.push({ k: 'warn', t: 'يوجد آخر مد بلا تسجيل للمد' });
+    return f;
+  }
+  const hasBad = s => (s.flags || []).some(f => f.k === 'bad');
+  const hasWarn = s => (s.flags || []).some(f => f.k === 'warn');
+  /* ---------- سجلات Firestore (وحدة research) ---------- */
+  const isStudent = r => {
+    const d = (r && r.data) || {};
+    if (d.kind === 'p' || d.kind === 'd' || d.kind === 'f' || d.kind === 'imp') return false;
+    return d.kind === 'r' || !!(d.degree || d.reg || d.registration || d.enrol);
+  };
+  async function loadRecords() {
+    const out = await API('/records/' + MOD);
+    return (out && out.items || []).filter(r => !r.archived && isStudent(r));
+  }
+  function recToStudent(r) {
+    const d = r.data || {};
+    const s = {
+      id: r.id, version: r.version, status_rec: r.status, archived: !!r.archived,
+      name: oneLine(d.name || d.researcher || r.title || ''),
+      name_en: oneLine(d.name_en || ''),
+      degree: d.degree || '',
+      reg: validIso(d.reg || d.registration) ? (d.reg || d.registration) : parseDate(d.reg || d.registration),
+      reg_raw: oneLine(d.reg_raw || d.reg || d.registration || ''),
+      title_ar: clean(d.title_ar || ''), title_en: clean(d.title_en || ''),
+      sup: Array.isArray(d.sup) ? d.sup.filter(x => x && x.name).map(x => ({ name: x.name, rank: x.rank || '', role: x.role || '' })) : [],
+      orig_end: validIso(d.orig_end) ? d.orig_end : '',
+      orig_raw: oneLine(d.orig_raw || d.orig_end || ''),
+      ext1: d.ext1 && typeof d.ext1 === 'object' ? d.ext1 : parseExt(d.ext1 || ''),
+      ext2: d.ext2 && typeof d.ext2 === 'object' ? d.ext2 : parseExt(d.ext2 || ''),
+      last_ext_end: validIso(d.last_ext_end) ? d.last_ext_end : parseDate(d.last_ext_end || d.extension_due || ''),
+      last_raw: oneLine(d.last_raw || d.last_ext_end || ''),
+      status: oneLine(d.status_text || d.enrol_text || d.status || ''),
+      actions: oneLine(d.actions || ''),
+      notes: clean(d.notes || ''),
+      batch: d.pg_batch || '', first: d.pg_first_batch || '', chg: Array.isArray(d.pg_chg) ? d.pg_chg : [],
+      approved: r.status === 'معتمد', src: d.pg_src || '', log: Array.isArray(d.pg_log) ? d.pg_log : []
+    };
+    if (!s.sup.length && d.supervisors) s.sup = parseSup(String(d.supervisors).replace(/،/g, '\n'));
+    if (!s.title_ar && d.title) s.title_ar = clean(d.title);
+    return s;
+  }
+  function enrolOf(s) {
+    const txt = norm((s.status || '') + ' ' + (s.actions || ''));
+    if (/تم المنح|منحت الدرجه|منح الدرجه|تمت المناقشه/.test(txt)) return 'منحت الدرجة';
+    if (/موقوف/.test(txt)) return 'موقوف القيد';
+    if (/الغاء تسجيل/.test(txt)) return 'إلغاء تسجيل';
+    if ((s.ext1 && (s.ext1.text || s.ext1.end)) || (s.ext2 && (s.ext2.text || s.ext2.end))) return 'ممتد';
+    return 'مقيد';
+  }
+  function studentData(s, prev, batch) {
+    const d = Object.assign({}, prev || {});
+    d.kind = 'r';
+    d.name = s.name; d.name_en = s.name_en || ''; d.degree = s.degree;
+    d.reg = s.reg; d.reg_raw = s.reg_raw || ''; d.registration = s.reg;
+    d.title_ar = s.title_ar; d.title_en = s.title_en;
+    d.sup = s.sup; d.supervisors = s.sup.map(x => x.name).join('، ');
+    d.orig_end = s.orig_end; d.orig_raw = s.orig_raw || '';
+    d.ext1 = s.ext1; d.ext2 = s.ext2;
+    d.last_ext_end = s.last_ext_end; d.last_raw = s.last_raw || '';
+    d.extension_due = s.last_ext_end || s.orig_end || d.extension_due || '';
+    d.status_text = s.status; d.actions = s.actions; d.notes = s.notes;
+    d.enrol = enrolOf(s);
+    d.researcher = s.name;
+    d.pg_batch = batch;
+    if (!d.pg_first_batch) d.pg_first_batch = batch;
+    d.pg_src = s.src || d.pg_src || 'word';
+    d.pg_at = new Date().toISOString();
+    return d;
+  }
+  /* فروق البيانات بين السجل الحالي وصف الملف */
+  const DIFF_FIELDS = [
+    ['degree', 'الدرجة'], ['reg', 'تاريخ التسجيل'], ['title_ar', 'عنوان الرسالة (عربي)'],
+    ['title_en', 'عنوان الرسالة (إنجليزي)'], ['orig_end', 'انتهاء القيد الأصلي'],
+    ['last_ext_end', 'تاريخ انتهاء آخر مد'], ['status', 'الحالة الحالية'],
+    ['actions', 'الإجراءات المتبقية'], ['notes', 'ملاحظات']
+  ];
+  function diffOf(oldS, newS) {
+    const ch = [];
+    DIFF_FIELDS.forEach(([k, label]) => {
+      const a = k === 'reg' || k === 'orig_end' || k === 'last_ext_end' ? (oldS[k] || '') : oneLine(oldS[k] || '');
+      const b = k === 'reg' || k === 'orig_end' || k === 'last_ext_end' ? (newS[k] || '') : oneLine(newS[k] || '');
+      if (String(a) !== String(b)) ch.push({ k, label, old: a, new: b });
+    });
+    const sn = arr => (arr || []).map(x => nameKey(x.name)).join('|');
+    if (sn(oldS.sup) !== sn(newS.sup)) ch.push({ k: 'sup', label: 'المشرفون', old: supNames(oldS.sup).replace(/\n/g, '، '), new: supNames(newS.sup).replace(/\n/g, '، ') });
+    const ex = k => oneLine((oldS[k] && oldS[k].text) || '') + '|' + oneLine((newS[k] && newS[k].text) || '');
+    ['ext1', 'ext2'].forEach(k => {
+      const a = oneLine((oldS[k] && oldS[k].text) || '') || (oldS[k] && oldS[k].end) || '';
+      const b = oneLine((newS[k] && newS[k].text) || '') || (newS[k] && newS[k].end) || '';
+      if (String(a) !== String(b)) ch.push({ k: k, label: k === 'ext1' ? 'المد الأول' : 'المد الثاني', old: a, new: b });
+    });
+    return ch;
+  }
+  function latestBatch(recs) {
+    let mx = '';
+    (recs || []).forEach(r => { const b = ((r.data || {}).pg_batch) || ''; if (b > mx) mx = b; });
+    return mx;
+  }
+  const newCount = recs => {
+    const lb = latestBatch(recs);
+    return lb ? recs.filter(r => ((r.data || {}).pg_batch) === lb && ((r.data || {}).pg_first_batch) === lb).length : 0;
+  };
+  /* ---------- عمليات الكتابة ---------- */
+  const who = () => oneLine(ME().name || ME().email || 'مستخدم');
+  async function createStudent(s, batch) {
+    const d = studentData(s, { pg_log: [{ at: new Date().toISOString(), by: who(), act: 'إنشاء' }] }, batch);
+    return API('/records/' + MOD, 'POST', { title: s.name, status: 'مسودة', data: d });
+  }
+  async function updateStudent(r, s, batch, chg) {
+    const prev = Object.assign({}, r.data || {});
+    const d = studentData(s, prev, batch);
+    d.pg_chg = (chg || []).map(x => ({ k: x.k, label: x.label, old: String(x.old == null ? '' : x.old).slice(0, 400), new: String(x.new == null ? '' : x.new).slice(0, 400) }));
+    const lg = Array.isArray(prev.pg_log) ? prev.pg_log.slice(-18) : [];
+    lg.push({ at: new Date().toISOString(), by: who(), act: chg && chg.length ? 'تحديث' : 'حفظ', ch: (chg || []).map(x => x.label).slice(0, 12) });
+    d.pg_log = lg;
+    return API('/record/' + r.id, 'PUT', { title: s.name, data: d, version: r.version, parent_id: r.parent_id || null });
+  }
+  const isHead = () => { const r = ME().role; return r === 'chair' || r === 'admin'; };
+  async function approveRec(r) { return API('/record/' + r.id + '/transition', 'POST', { status: 'معتمد', version: r.version }); }
+  async function unlockRec(r) { return API('/record/' + r.id + '/transition', 'POST', { status: 'مسودة', version: r.version }); }
+  /* ---------- الواجهة ---------- */
+  const CSS = `
+#r62{position:fixed;inset:0;z-index:2147481500;background:#eef2f8;display:none;flex-direction:column;direction:rtl;font-family:Tahoma,'Segoe UI',Arial,sans-serif;color:#16233a;overflow:hidden}
+#r62.on{display:flex}
+#r62 .hd{background:#102b55;color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;flex-shrink:0}
+#r62 .hd b{font-size:15.5px;flex:1;font-weight:700}
+#r62 .hd .cnt{font-size:12px;background:#ffffff22;border:1px solid #ffffff33;border-radius:999px;padding:3px 10px}
+#r62 .hd button{background:none;border:1px solid #ffffff55;color:#fff;border-radius:9px;padding:7px 11px;font:700 12.5px inherit;cursor:pointer}
+#r62 .bars{background:#fff;border-bottom:1px solid #dde4ee;flex-shrink:0}
+#r62 .tabs{display:flex;gap:6px;padding:8px 12px 0;flex-wrap:wrap;overflow:visible}
+#r62 .tabs button{border:1px solid #d7dfea;background:#f7f9fc;color:#25395c;border-radius:999px 999px 0 0;padding:8px 13px;font:700 12.5px inherit;cursor:pointer;white-space:nowrap;border-bottom:none}
+#r62 .tabs button.on{background:#102b55;color:#fff;border-color:#102b55}
+#r62 .tabs button i{font-style:normal;background:#c5a15a;color:#102b55;border-radius:999px;padding:1px 6px;margin-inline-start:5px;font-size:11px}
+#r62 .filters{display:flex;gap:7px;flex-wrap:wrap;align-items:center;padding:9px 12px}
+#r62 .filters input,#r62 .filters select{border:1px solid #d7dfea;border-radius:9px;padding:8px 9px;font:13px inherit;background:#fff;color:#16233a;min-width:0}
+#r62 .filters input[type=search]{flex:1;min-width:180px}
+#r62 .acts{display:flex;gap:7px;flex-wrap:wrap;padding:0 12px 10px}
+#r62 .b{border:1px solid #cdd6e3;background:#fff;color:#102b55;border-radius:10px;padding:8px 12px;font:700 12.5px inherit;cursor:pointer}
+#r62 .b.pri{background:#102b55;color:#fff;border-color:#102b55}
+#r62 .b.gold{background:#c5a15a;color:#102b55;border-color:#c5a15a}
+#r62 .b:disabled{opacity:.5;cursor:default}
+#r62 .bd{flex:1;overflow:auto;padding:10px 12px 30px;min-height:0}
+#r62 .msg{font-size:12.5px;color:#5b6b82;padding:6px 2px}
+#r62 table.t{width:100%;border-collapse:collapse;background:#fff;font-size:12.5px;box-shadow:0 1px 3px #0001}
+#r62 table.t th,#r62 table.t td{border:1px solid #e2e8f1;padding:6px 7px;text-align:right;vertical-align:top}
+#r62 table.t th{background:#eef2f8;position:sticky;top:0;z-index:2;font-size:12px;white-space:nowrap}
+#r62 table.t tr:hover td{background:#f7faff}
+#r62 table.t tr.row{cursor:pointer}
+#r62 .nm{font-weight:700;color:#102b55}
+#r62 .ttl{white-space:pre-line;font-size:11.5px;line-height:1.6;min-width:230px;max-width:330px}
+#r62 .ttl .en{direction:ltr;text-align:left;font-family:Arial,Helvetica,sans-serif;color:#41506a;display:block;margin-top:3px}
+#r62 .sup{white-space:pre-line;font-size:11.5px;line-height:1.55;min-width:140px}
+#r62 .pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;white-space:nowrap}
+#r62 .tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:10.5px;font-weight:700;margin-inline-start:4px;vertical-align:middle}
+#r62 .tag.n{background:#1b7a3d;color:#fff}
+#r62 .tag.a{background:#c5a15a;color:#102b55}
+#r62 .tag.w{background:#fdf3e2;color:#8a5a06;border:1px solid #e8cfa4}
+#r62 .rm{font-weight:700;white-space:nowrap}
+#r62 .cards{display:grid;gap:9px}
+#r62 .card{background:#fff;border:1px solid #e2e8f1;border-radius:12px;padding:10px 11px;cursor:pointer}
+#r62 .card .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+#r62 .card .kv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:#41506a;margin-top:6px}
+#r62 .card .kv span b{color:#16233a}
+#r62 .card .ttl{min-width:0;max-width:none;margin-top:6px}
+#r62 .empty{background:#fff;border:1px dashed #c9d3e2;border-radius:12px;padding:18px;text-align:center;color:#5b6b82;font-size:13px}
+#r62 .note{background:#f4f7fc;border:1px solid #e3e8f0;border-radius:10px;padding:8px 10px;font-size:12px;color:#5b6b82;margin-bottom:8px}
+@media(max-width:760px){
+  #r62 .hd b{font-size:13.5px}
+  #r62 .filters input[type=search]{min-width:120px}
+  #r62 .b{padding:8px 10px;font-size:12px}
+}`;
+  function css() { if (!document.getElementById('r62Css')) { const st = document.createElement('style'); st.id = 'r62Css'; st.textContent = CSS; document.head.appendChild(st); } }
+  let root = null, CUR = null;
+  const S = { recs: [], stu: [], q: '', deg: '', st: '', yr: '', tab: 'all', sort: 'end', busy: false, batch: '' };
+  const $ = (s, r) => (r || root || document).querySelector(s);
+  const $$ = (s, r) => Array.prototype.slice.call((r || root || document).querySelectorAll(s));
+  const LV = lv => LEVELS[lv] || LEVELS.nodata;
+  const pill = lv => '<span class="pill" style="color:' + LV(lv).c + ';background:' + LV(lv).bg + '">' + LV(lv).ar + '</span>';
+
+  function open() {
+    css();
+    if (!root) {
+      root = document.createElement('div'); root.id = 'r62';
+      root.innerHTML = '<div class="hd"><b>طلاب الدراسات العليا — ماجستير ودكتوراه</b><span class="cnt" id="r62Cnt"></span><button type="button" id="r62X">إغلاق ✕</button></div>' +
+        '<div class="bars" id="r62Bars"></div><div class="bd" id="r62Bd"><div class="msg">جارٍ التحميل…</div></div>';
+      document.body.appendChild(root);
+      $('#r62X').onclick = close;
+    }
+    root.classList.add('on');
+    load();
+  }
+  function close() { if (root) root.classList.remove('on'); }
+
+  async function load(force) {
+    if (S.busy) return; S.busy = true;
+    $('#r62Bd').innerHTML = '<div class="msg">جارٍ قراءة بيانات الطلاب من Firestore…</div>';
+    try {
+      S.recs = await loadRecords();
+      S.batch = latestBatch(S.recs);
+      S.stu = S.recs.map(recToStudent).map(s => { s.t = trackOf(s); return s; });
+      S.busy = false;
+      render();
+    } catch (e) {
+      S.busy = false;
+      $('#r62Bd').innerHTML = '<div class="empty">تعذر قراءة بيانات الطلاب: ' + esc((e && e.message) || e) + '<br><br><button class="b" id="r62Retry">إعادة المحاولة</button></div>';
+      const b = $('#r62Retry'); if (b) b.onclick = () => load(true);
+    }
+  }
+
+  function inTab(s) {
+    const lv = s.t.lv;
+    if (S.tab === 'all') return true;
+    if (S.tab === 'new') return !!S.batch && s.batch === S.batch && s.first === S.batch;
+    if (S.tab === 'soon') return lv === 'soon' || lv === 'late';
+    if (S.tab === 'late') return lv === 'late';
+    if (S.tab === 'done') return lv === 'done' || lv === 'cancelled';
+    return true;
+  }
+  function matches(s) {
+    if (S.deg && s.degree !== S.deg) return false;
+    if (S.st === 'level:soon' ? !(s.t.lv === 'soon' || s.t.lv === 'late') : (S.st && s.status !== S.st)) return false;
+    if (S.yr && String(s.reg || '').slice(0, 4) !== S.yr) return false;
+    if (S.q) {
+      const q = norm(S.q).split(/\s+/).filter(Boolean);
+      const hay = norm([s.name, s.name_en, s.title_ar, s.title_en, s.sup.map(x => x.name).join(' '), s.notes, s.status, s.actions, s.degree].join(' '));
+      return q.every(t => hay.indexOf(t) >= 0);
+    }
+    return true;
+  }
+  function view() {
+    const rows = S.stu.filter(s => inTab(s) && matches(s));
+    const endv = s => s.t.end || '9999-99-99';
+    rows.sort((a, b) => {
+      if (S.sort === 'name') return a.name.localeCompare(b.name, 'ar');
+      if (S.sort === 'reg') return String(b.reg || '').localeCompare(String(a.reg || ''));
+      const la = a.t.lv === 'late' ? 0 : a.t.lv === 'soon' ? 1 : a.t.lv === 'nodata' ? 2 : 3;
+      const lb = b.t.lv === 'late' ? 0 : b.t.lv === 'soon' ? 1 : b.t.lv === 'nodata' ? 2 : 3;
+      return la - lb || String(endv(a)).localeCompare(String(endv(b))) || a.name.localeCompare(b.name, 'ar');
+    });
+    return rows;
+  }
+  const years = () => {
+    const y = {};
+    S.stu.forEach(s => { const k = String(s.reg || '').slice(0, 4); if (k) y[k] = 1; });
+    return Object.keys(y).sort().reverse();
+  };
+  const statuses = () => {
+    const y = {};
+    S.stu.forEach(s => { if (s.status) y[s.status] = (y[s.status] || 0) + 1; });
+    return Object.keys(y);
+  };
+
+  function bars() {
+    const nNew = S.stu.filter(s => S.batch && s.batch === S.batch && s.first === S.batch).length;
+    const nSoon = S.stu.filter(s => s.t.lv === 'soon' || s.t.lv === 'late').length;
+    const nDone = S.stu.filter(s => s.t.lv === 'done' || s.t.lv === 'cancelled').length;
+    const T = [['all', 'الكل', S.stu.length], ['new', 'الجدد', nNew], ['soon', 'قرب الانتهاء', nSoon], ['late', 'متأخر', S.stu.filter(s => s.t.lv === 'late').length], ['done', 'منتهي', nDone], ['cmp', 'المقارنة', 0]];
+    const tabs = T.map(([k, n, c]) => '<button type="button" data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + n + (c ? '<i>' + c + '</i>' : '') + '</button>').join('');
+    const yr = years().map(y => '<option value="' + y + '"' + (S.yr === y ? ' selected' : '') + '>' + y + '</option>').join('');
+    const sts = statuses().map(x => '<option value="' + esc(x) + '"' + (S.st === x ? ' selected' : '') + '>' + esc(x) + '</option>').join('');
+    const acts = [
+      CAN(MOD, 'create') || CAN(MOD, 'edit') ? '<button class="b pri" type="button" id="r62Imp">⬆ استيراد ملف Word / Excel</button>' : '',
+      CAN(MOD, 'create') ? '<button class="b" type="button" id="r62Add">+ طالب جديد</button>' : '',
+      '<button class="b gold" type="button" id="r62Xls">⬇ Excel</button>',
+      '<button class="b gold" type="button" id="r62Word">⬇ Word</button>',
+      '<button class="b" type="button" id="r62Print">🖨 طباعة A4</button>',
+      '<button class="b" type="button" id="r62Ref">↻ تحديث</button>'
+    ].join('');
+    $('#r62Bars').innerHTML =
+      '<div class="tabs">' + tabs + '</div>' +
+      (S.tab === 'cmp' ? '' : '<div class="filters">' +
+        '<input type="search" id="r62Q" placeholder="بحث بالاسم أو جزء من العنوان (عربي / إنجليزي)…" value="' + esc(S.q) + '">' +
+        '<select id="r62Deg"><option value="">كل الدرجات</option><option value="ماجستير"' + (S.deg === 'ماجستير' ? ' selected' : '') + '>ماجستير</option><option value="دكتوراه"' + (S.deg === 'دكتوراه' ? ' selected' : '') + '>دكتوراه</option></select>' +
+        '<select id="r62St"><option value="">كل الحالات</option><option value="level:soon"' + (S.st === 'level:soon' ? ' selected' : '') + '>قرب الانتهاء + متأخر</option>' + sts + '</select>' +
+        '<select id="r62Yr"><option value="">كل سنوات القيد</option>' + yr + '</select>' +
+        '<select id="r62Sort"><option value="end"' + (S.sort === 'end' ? ' selected' : '') + '>الأقرب انتهاءً</option><option value="name"' + (S.sort === 'name' ? ' selected' : '') + '>الاسم</option><option value="reg"' + (S.sort === 'reg' ? ' selected' : '') + '>سنة القيد</option></select>' +
+        '</div><div class="acts">' + acts + '</div>');
+    $$('#r62Bars [data-tab]').forEach(b => b.onclick = () => { S.tab = b.getAttribute('data-tab'); render(); });
+    const q = $('#r62Q');
+    if (q) q.oninput = () => { S.q = q.value; draw(); };
+    const d = $('#r62Deg'); if (d) d.onchange = () => { S.deg = d.value; draw(); };
+    const s2 = $('#r62St'); if (s2) s2.onchange = () => { S.st = s2.value; draw(); };
+    const y2 = $('#r62Yr'); if (y2) y2.onchange = () => { S.yr = y2.value; draw(); };
+    const so = $('#r62Sort'); if (so) so.onchange = () => { S.sort = so.value; draw(); };
+    const bind = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+    bind('#r62Ref', () => load(true));
+    bind('#r62Imp', () => importOpen());
+    bind('#r62Add', () => studentForm(null));
+    bind('#r62Xls', () => exportExcel());
+    bind('#r62Word', () => exportWord());
+    bind('#r62Print', () => printTable());
+  }
+  function render() { if (!root) return; bars(); draw(); }
+  function draw() {
+    const rows = view();
+    const cnt = $('#r62Cnt');
+    if (cnt) cnt.textContent = rows.length + ' من ' + S.stu.length;
+    if (S.tab === 'cmp') { drawCompare(); return; }
+    $('#r62Bd').innerHTML = rows.length ? (window.matchMedia('(max-width:760px)').matches ? cardsHtml(rows) : tableHtml(rows)) : '<div class="empty">لا يوجد طلاب مطابقون للفلتر الحالي.</div>';
+    $$('#r62Bd [data-id]').forEach(el => el.onclick = ev => {
+      if (ev.target.closest('button')) return;
+      const s = S.stu.find(x => x.id === el.getAttribute('data-id')); if (s) studentPage(s);
+    });
+  }
+  function badge(s) {
+    let t = '';
+    if (S.batch && s.batch === S.batch && s.first === S.batch) t += '<span class="tag n">جديد</span>';
+    if (s.approved) t += '<span class="tag a">معتمد</span>';
+    if (hasBad(s)) t += '<span class="tag w">مراجعة</span>';
+    else if (hasWarn(s)) t += '<span class="tag w">ناقص</span>';
+    return t;
+  }
+  const titleCell = s => '<div class="ttl">' + (s.title_ar ? esc(s.title_ar) : '<i style="color:#8a93a3">—</i>') + (s.title_en ? '<span class="en">' + esc(s.title_en) + '</span>' : '') + '</div>';
+  function tableHtml(rows) {
+    const h = '<tr><th style="width:34px">م</th><th>اسم الطالب</th><th>الدرجة</th><th>التسجيل</th><th>المدة النظامية</th><th>انتهاء القيد الأصلي</th><th>المد الأول</th><th>المد الثاني</th><th>آخر مد</th><th>باقي المدة</th><th>الحالة</th><th>عنوان الرسالة</th><th>المشرفون</th><th>الإجراءات المتبقية</th></tr>';
+    const b = rows.map((s, i) => {
+      const t = s.t;
+      return '<tr class="row" data-id="' + s.id + '"><td>' + (i + 1) + '</td>' +
+        '<td><span class="nm">' + esc(s.name) + '</span>' + badge(s) + (s.notes ? '<div style="font-size:11px;color:#8a6a2f;margin-top:3px">' + esc(s.notes).replace(/\n/g, ' ') + '</div>' : '') + '</td>' +
+        '<td>' + esc(s.degree || '—') + '</td>' +
+        '<td>' + fmtD(s.reg) + '</td>' +
+        '<td>' + t.term + ' سنوات</td>' +
+        '<td>' + fmtD(s.orig_end) + '</td>' +
+        '<td style="font-size:11.5px">' + (s.ext1 && s.ext1.text ? esc(s.ext1.text) + (s.ext1.end ? '<div>' + fmtD(s.ext1.end) + '</div>' : '') : '—') + '</td>' +
+        '<td style="font-size:11.5px">' + (s.ext2 && s.ext2.text ? esc(s.ext2.text) + (s.ext2.end ? '<div>' + fmtD(s.ext2.end) + '</div>' : '') : '—') + '</td>' +
+        '<td>' + fmtD(s.last_ext_end) + '</td>' +
+        '<td class="rm" style="color:' + LV(t.lv).c + '">' + (t.end ? fmtMonths(t.months) : '—') + '</td>' +
+        '<td>' + pill(t.lv) + '</td>' +
+        '<td>' + titleCell(s) + '</td>' +
+        '<td class="sup">' + (s.sup.length ? esc(supNames(s.sup)) : '—') + '</td>' +
+        '<td>' + esc(s.actions || '—') + '</td></tr>';
+    }).join('');
+    return '<table class="t"><thead>' + h + '</thead><tbody>' + b + '</tbody></table>';
+  }
+  function cardsHtml(rows) {
+    return '<div class="cards">' + rows.map(s => {
+      const t = s.t;
+      return '<div class="card" data-id="' + s.id + '"><div class="top"><div><span class="nm">' + esc(s.name) + '</span>' + badge(s) + '</div>' + pill(t.lv) + '</div>' +
+        '<div class="kv"><span>الدرجة: <b>' + esc(s.degree || '—') + '</b></span><span>التسجيل: <b>' + fmtD(s.reg) + '</b></span><span>الانتهاء: <b>' + fmtD(t.end) + '</b></span><span>باقي المدة: <b style="color:' + LV(t.lv).c + '">' + (t.end ? fmtMonths(t.months) : '—') + '</b></span></div>' +
+        '<div class="kv"><span>المشرفون: <b>' + esc(s.sup.map(x => x.name).join('، ') || '—') + '</b></span></div>' +
+        titleCell(s) + '</div>';
+    }).join('') + '</div>';
+  }
+  /* ---------- صفحة الطالب ---------- */
+  function backBar(title, extra) {
+    return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:9px">' +
+      '<button class="b" type="button" id="r62Back">→ رجوع للجدول</button>' +
+      '<b style="font-size:14px;color:#102b55;flex:1">' + esc(title) + '</b>' + (extra || '') + '</div>';
+  }
+  const kv = (k, v) => '<tr><th style="width:26%;background:#f4f7fc;font-size:12px">' + esc(k) + '</th><td style="font-size:13px;white-space:pre-line">' + (v == null || v === '' ? '—' : esc(v)) + '</td></tr>';
+  function durationsHtml(s) {
+    const rows = durations(s);
+    return '<table class="t" style="margin-top:4px"><thead><tr><th>المدة</th><th>من</th><th>إلى</th><th>عدد الأشهر</th><th>ملاحظة</th></tr></thead><tbody>' +
+      rows.map(r => '<tr><td><b>' + esc(r.k) + '</b></td><td>' + fmtD(r.from) + '</td><td>' + fmtD(r.to) + '</td><td>' + (r.mo == null ? '—' : r.mo) + '</td><td style="font-size:11.5px">' + esc(r.note || '') + '</td></tr>').join('') +
+      '</tbody></table>';
+  }
+  function studentPage(s) {
+    const t = s.t;
+    const head = isHead();
+    const canEdit = CAN(MOD, 'edit') || CAN(MOD, 'create');
+    const acts = [
+      '<button class="b gold" type="button" id="r62Stmt">🖨 بيان الطالب (A4)</button>',
+      canEdit && !s.approved ? '<button class="b" type="button" id="r62Edit">✎ تعديل البيانات</button>' : '',
+      head && !s.approved ? '<button class="b pri" type="button" id="r62Appr">✔ اعتماد</button>' : '',
+      head && s.approved ? '<button class="b" type="button" id="r62Unlock">↺ فتح للتعديل</button>' : ''
+    ].join('');
+    $('#r62Bars').innerHTML = '';
+    $('#r62Bd').innerHTML = backBar(s.name, acts) +
+      '<div class="note">' + pill(t.lv) + ' &nbsp; باقي المدة: <b>' + (t.end ? fmtMonths(t.months) : '—') + '</b> &nbsp;|&nbsp; تاريخ الانتهاء: <b>' + fmtD(t.end) + '</b> &nbsp;|&nbsp; المدة النظامية: <b>' + t.term + ' سنوات</b>' + (s.approved ? ' &nbsp;|&nbsp; <b>معتمد</b>' : '') + '</div>' +
+      '<table class="t"><tbody>' +
+      kv('اسم الطالب', s.name) + kv('الاسم بالإنجليزية', s.name_en) + kv('الدرجة', s.degree) +
+      kv('تاريخ أول قيد', fmtD(s.reg)) + kv('انتهاء القيد الأصلي', fmtD(s.orig_end)) +
+      kv('آخر مد', s.last_ext_end ? fmtD(s.last_ext_end) : '') +
+      kv('الحالة الحالية', s.status) + kv('الإجراءات المتبقية', s.actions) +
+      kv('المشرفون', s.sup.map(x => (x.rank ? x.rank + ' / ' : '') + x.name + (x.role ? '  (' + x.role + ')' : '')).join('\n')) +
+      '</tbody></table>' +
+      '<div class="note" style="margin-top:10px">عنوان الرسالة — عربي</div>' +
+      '<div style="background:#fff;border:1px solid #e2e8f1;border-radius:10px;padding:10px;font-size:13.5px;line-height:1.9;white-space:pre-line">' + (s.title_ar ? esc(s.title_ar) : '—') + '</div>' +
+      '<div class="note" style="margin-top:10px">عنوان الرسالة — إنجليزي</div>' +
+      '<div style="background:#fff;border:1px solid #e2e8f1;border-radius:10px;padding:10px;font-size:13px;line-height:1.8;direction:ltr;text-align:left;font-family:Arial,Helvetica,sans-serif;white-space:pre-line">' + (s.title_en ? esc(s.title_en) : '—') + '</div>' +
+      '<div class="note" style="margin-top:10px">المدد</div>' + durationsHtml(s) +
+      (s.notes ? '<div class="note" style="margin-top:10px">ملاحظات</div><div style="background:#fbf6e9;border:1px solid #e8dcc0;border-radius:10px;padding:10px;font-size:13px;white-space:pre-line">' + esc(s.notes) + '</div>' : '') +
+      (s.log && s.log.length ? '<div class="note" style="margin-top:10px">سجل التغييرات (آخر ' + s.log.length + ')</div><table class="t"><thead><tr><th style="width:130px">التاريخ</th><th style="width:120px">بواسطة</th><th style="width:80px">الإجراء</th><th>ما تغيّر</th></tr></thead><tbody>' + s.log.slice().reverse().map(x => '<tr><td style="direction:ltr;text-align:right">' + esc(String(x.at || '').replace('T', ' ').slice(0, 16)) + '</td><td>' + esc(x.by || '') + '</td><td>' + esc(x.act || '') + '</td><td style="font-size:11.5px">' + esc((x.ch || []).join('، ')) + '</td></tr>').join('') + '</tbody></table>' : '') +
+      (hasWarn(s) || hasBad(s) ? '<div class="note" style="margin-top:10px;background:#fdf3e2;border-color:#e8cfa4;color:#8a5a06"><b>ملاحظات على البيانات:</b><br>' + s.flags.map(f => '• ' + esc(f.t)).join('<br>') + '</div>' : '');
+    $('#r62Back').onclick = () => render();
+    $('#r62Stmt').onclick = () => printStatement(s);
+    const e1 = $('#r62Edit'); if (e1) e1.onclick = () => studentForm(s);
+    const a1 = $('#r62Appr'); if (a1) a1.onclick = async () => {
+      if (!confirm('اعتماد بيانات الطالب: ' + s.name + '؟\nبعد الاعتماد يصبح السجل غير قابل للتعديل حتى يُفتح من جديد.')) return;
+      try { await approveRec({ id: s.id, version: s.version }); CUR = s.id; await load(true); toast('تم الاعتماد.'); }
+      catch (e) { alert((e && e.message) || e); }
+    };
+    const u1 = $('#r62Unlock'); if (u1) u1.onclick = async () => {
+      if (!confirm('فتح السجل للتعديل؟')) return;
+      try { await unlockRec({ id: s.id, version: s.version }); await load(true); toast('تم فتح السجل للتعديل.'); }
+      catch (e) { alert((e && e.message) || e); }
+    };
+  }
+  function toast(msg) {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.cssText = 'position:fixed;inset-inline:0;bottom:24px;margin:auto;width:max-content;max-width:90%;background:#1b7a3d;color:#fff;padding:10px 16px;border-radius:999px;font:700 13px Tahoma,Arial;z-index:2147481600;box-shadow:0 8px 24px #0003';
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 2600);
+  }
+
+  /* ---------- نموذج إضافة/تعديل ---------- */
+  function studentForm(s) {
+    const isNew = !s;
+    const v = k => esc(s ? (s[k] == null ? '' : s[k]) : '');
+    const ext = (k) => esc(s && s[k] ? (s[k].text || '') : '');
+    $('#r62Bars').innerHTML = '';
+    $('#r62Bd').innerHTML = backBar(isNew ? 'طالب جديد' : 'تعديل بيانات: ' + s.name,
+      '<button class="b pri" type="button" id="r62Save">حفظ</button>') +
+      '<div class="note">كل الحقول اختيارية ما عدا الاسم. الحفظ يكتب في Firestore مباشرة (وحدة الدراسات العليا).</div>' +
+      '<div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));background:#fff;border:1px solid #e2e8f1;border-radius:12px;padding:11px">' +
+      fld('اسم الطالب', 'f_name', v('name')) + fld('الاسم بالإنجليزية', 'f_name_en', v('name_en')) +
+      '<label style="font-size:12px;font-weight:700">الدرجة<select id="f_degree" style="width:100%;padding:8px;border:1px solid #d7dfea;border-radius:9px;font:13px inherit;margin-top:4px"><option value="">—</option><option value="ماجستير"' + (s && s.degree === 'ماجستير' ? ' selected' : '') + '>ماجستير</option><option value="دكتوراه"' + (s && s.degree === 'دكتوراه' ? ' selected' : '') + '>دكتوراه</option></select></label>' +
+      fld('تاريخ التسجيل (سنة-شهر-يوم)', 'f_reg', v('reg'), 'date') +
+      fld('انتهاء القيد الأصلي', 'f_orig_end', v('orig_end'), 'date') +
+      fld('تاريخ انتهاء آخر مد', 'f_last_ext_end', v('last_ext_end'), 'date') +
+      fld('المد الأول (نص كما في الملف)', 'f_ext1', ext('ext1')) +
+      fld('المد الثاني (نص كما في الملف)', 'f_ext2', ext('ext2')) +
+      fld('الحالة الحالية', 'f_status', v('status')) + fld('الإجراءات المتبقية', 'f_actions', v('actions')) +
+      '</div>' +
+      '<div style="display:grid;gap:8px;margin-top:9px;background:#fff;border:1px solid #e2e8f1;border-radius:12px;padding:11px">' +
+      area('عنوان الرسالة — عربي', 'f_title_ar', v('title_ar'), 3) +
+      area('عنوان الرسالة — إنجليزي', 'f_title_en', v('title_en'), 3) +
+      area('المشرفون (اسم في كل سطر، ويمكن كتابة الدرجة قبل الاسم)', 'f_sup', esc(s ? s.sup.map(x => (x.rank ? x.rank + ' / ' : '') + x.name).join('\n') : ''), 4) +
+      area('ملاحظات', 'f_notes', v('notes'), 2) +
+      '</div>';
+    $('#r62Back').onclick = () => (s ? studentPage(s) : render());
+    $('#r62Save').onclick = () => saveForm(s);
+  }
+  const fld = (label, id, val, type) => '<label style="font-size:12px;font-weight:700">' + esc(label) + '<input id="' + id + '" type="' + (type || 'text') + '" value="' + val + '" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d7dfea;border-radius:9px;font:13px inherit;margin-top:4px;direction:' + (type === 'date' ? 'ltr' : 'rtl') + '"></label>';
+  const area = (label, id, val, rows) => '<label style="font-size:12px;font-weight:700">' + esc(label) + '<textarea id="' + id + '" rows="' + (rows || 3) + '" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #d7dfea;border-radius:9px;font:13px inherit;margin-top:4px;line-height:1.7">' + val + '</textarea></label>';
+  async function saveForm(s) {
+    const g = id => { const el = $('#' + id); return el ? el.value.trim() : ''; };
+    const name = g('f_name');
+    if (!name) return alert('اسم الطالب مطلوب.');
+    const sup = parseSup(g('f_sup'));
+    const s2 = {
+      name: name, name_en: g('f_name_en'), degree: g('f_degree'),
+      reg: parseDate(g('f_reg')), reg_raw: g('f_reg'),
+      title_ar: g('f_title_ar'), title_en: g('f_title_en'), sup: sup,
+      orig_end: parseDate(g('f_orig_end')), orig_raw: g('f_orig_end'),
+      ext1: parseExt(g('f_ext1')), ext2: parseExt(g('f_ext2')),
+      last_ext_end: parseDate(g('f_last_ext_end')), last_raw: g('f_last_ext_end'),
+      status: g('f_status'), actions: g('f_actions'), notes: g('f_notes'),
+      src: 'manual'
+    };
+    const batch = S.batch || new Date().toISOString();
+    try {
+      if (!s) {
+        const r = await createStudent(s2, batch);
+        toast('تم حفظ الطالب.');
+        await load(true);
+        const nr = S.stu.find(x => x.id === (r && r.id));
+        if (nr) studentPage(nr); else render();
+      } else {
+        const rec = S.recs.find(x => x.id === s.id);
+        const chg = diffOf(s, s2);
+        await updateStudent(rec, s2, batch, chg);
+        toast('تم حفظ التعديلات.');
+        await load(true);
+        const nr = S.stu.find(x => x.id === s.id);
+        if (nr) studentPage(nr); else render();
+      }
+    } catch (e) { alert((e && e.message) || e); }
+  }
+  /* ---------- الطباعة والتصدير ---------- */
+  function printDoc(inner, o) {
+    o = o || {};
+    const base = window.IRSHAD_PRINT ? IRSHAD_PRINT.css('.rd-doc', false) : '';
+    const page = '@page{size:A4 ' + (o.landscape ? 'landscape' : 'portrait') + ';margin:' + (o.landscape ? '9mm 8mm' : '16mm 15mm') + '}';
+    const extra = (o.css || '') + '.rd-doc{direction:rtl}.rd-doc table{border-collapse:collapse;width:100%}' +
+      '.rd-doc table.tt th,.rd-doc table.tt td{border:1px solid #7c8798;padding:2.5pt 3pt;vertical-align:top;text-align:right}' +
+      '.rd-doc table.tt th{background:#e9eef6;font-size:8pt!important;font-weight:700}' +
+      '.rd-doc table.tt td{font-size:7.6pt!important;line-height:1.4!important}' +
+      '.rd-doc table.tt thead{display:table-header-group}.rd-doc table.tt tr{break-inside:avoid}' +
+      '.rd-doc .ar{white-space:pre-line;direction:rtl}.rd-doc .en{white-space:pre-line;direction:ltr;text-align:left;font-family:Arial,Helvetica,sans-serif}' +
+      '.rd-doc table.kv th{width:27%;background:#f2f5fa;font-size:10pt!important}.rd-doc table.kv td{font-size:10.5pt!important;white-space:pre-line}' +
+      '.rd-doc h1{font-size:15pt!important;text-align:center;margin:4pt 0 2pt}.rd-doc h2{font-size:11.5pt!important;margin:8pt 0 3pt}' +
+      '.rd-doc .head{text-align:center;font-size:10pt;line-height:1.5;border-bottom:1.5pt solid #102b55;padding-bottom:4pt;margin-bottom:6pt}' +
+      '.rd-doc .head b{font-size:11.5pt}';
+    const doc = '<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>' + esc(o.title || 'إرشاد') + '</title><style>' + page + base + extra + '</style></head><body><div class="rd-doc">' + inner + '</div></body></html>';
+    if (o.word) { if (window.IRSHAD_WORD) { IRSHAD_WORD.save(doc, o.title || 'irshad'); return; } }
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;width:0;height:0;border:0;inset-inline-start:-9999px';
+    document.body.appendChild(fr);
+    fr.contentDocument.open(); fr.contentDocument.write(doc); fr.contentDocument.close();
+    setTimeout(() => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { } setTimeout(() => fr.remove(), 6000); }, 350);
+  }
+  const deptLine = () => (window.IRSHAD_PRINT && IRSHAD_PRINT.dept) || 'قسم الإرشاد السياحي • كلية السياحة والفنادق • جامعة الأقصر';
+  const headHtml = () => '<div class="head"><b>جمهورية مصر العربية — وزارة التعليم العالي</b><br>جامعة الأقصر — كلية السياحة والفنادق<br>' + esc(deptLine()) + '</div>';
+  function printStatement(s) {
+    const t = s.t;
+    const dur = durations(s).map(r => '<tr><td>' + esc(r.k) + '</td><td>' + fmtD(r.from) + '</td><td>' + fmtD(r.to) + '</td><td>' + (r.mo == null ? '—' : r.mo) + '</td></tr>').join('');
+    const sup = s.sup.length ? s.sup.map((x, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc((x.rank ? x.rank + ' / ' : '') + x.name) + '</td><td>' + esc(x.role || '') + '</td></tr>').join('') : '<tr><td colspan="3">—</td></tr>';
+    const inner = headHtml() +
+      '<h1>بيان حالة طالب دراسات عليا</h1>' +
+      '<div style="text-align:left;font-size:9pt;margin-bottom:5pt">التاريخ: ' + fmtD(todayIso()) + '</div>' +
+      '<table class="kv"><tbody>' +
+      '<tr><th>اسم الطالب</th><td>' + esc(s.name) + (s.name_en ? ' <span class="en" style="display:inline;font-size:9pt">(' + esc(s.name_en) + ')</span>' : '') + '</td></tr>' +
+      '<tr><th>الدرجة</th><td>' + esc(s.degree || '—') + '</td></tr>' +
+      '<tr><th>تاريخ أول قيد</th><td>' + fmtD(s.reg) + '</td></tr>' +
+      '<tr><th>المدة النظامية</th><td>' + t.term + ' سنوات</td></tr>' +
+      '<tr><th>انتهاء القيد الأصلي</th><td>' + fmtD(s.orig_end) + '</td></tr>' +
+      '<tr><th>آخر مد</th><td>' + fmtD(s.last_ext_end) + '</td></tr>' +
+      '<tr><th>تاريخ الانتهاء الحالي</th><td>' + fmtD(t.end) + '</td></tr>' +
+      '<tr><th>باقي المدة</th><td>' + (t.end ? fmtMonths(t.months) : '—') + '</td></tr>' +
+      '<tr><th>الحالة</th><td>' + esc(s.status || '—') + ' — ' + esc(t.label) + '</td></tr>' +
+      '<tr><th>الإجراءات المتبقية</th><td>' + esc(s.actions || '—') + '</td></tr>' +
+      (s.notes ? '<tr><th>ملاحظات</th><td>' + esc(s.notes) + '</td></tr>' : '') +
+      '</tbody></table>' +
+      '<h2>عنوان الرسالة</h2><div class="ar">' + esc(s.title_ar || '—') + '</div>' +
+      (s.title_en ? '<div class="en" style="margin-top:3pt">' + esc(s.title_en) + '</div>' : '') +
+      '<h2>لجنة الإشراف</h2><table class="tt"><thead><tr><th style="width:8%">م</th><th>الاسم</th><th style="width:22%">الصفة</th></tr></thead><tbody>' + sup + '</tbody></table>' +
+      '<h2>المدد</h2><table class="tt"><thead><tr><th>المدة</th><th>من</th><th>إلى</th><th style="width:14%">عدد الأشهر</th></tr></thead><tbody>' + dur + '</tbody></table>' +
+      '<table style="width:100%;margin-top:16pt;border:none"><tr>' +
+      '<td style="width:50%;text-align:center;font-size:10pt">أمين مجلس القسم<br><br>..............................</td>' +
+      '<td style="width:50%;text-align:center;font-size:10pt">رئيس القسم<br><br>..............................</td></tr></table>' +
+      '<div class="rd-foot" style="font-size:8pt;color:#536174;margin-top:8pt;text-align:center">صدر هذا البيان من نظام إرشاد — ' + esc(s.name) + ' — ' + fmtD(todayIso()) + '</div>';
+    printDoc(inner, { title: 'بيان-' + s.name });
+  }
+  function printTable() {
+    const rows = view();
+    if (!rows.length) return alert('لا يوجد طلاب في الفلتر الحالي.');
+    const th = ['م', 'اسم الطالب', 'الدرجة', 'التسجيل', 'انتهاء أصلي', 'آخر مد', 'الانتهاء الحالي', 'باقي المدة', 'الحالة', 'عنوان الرسالة', 'المشرفون', 'الإجراءات'];
+    const body = rows.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.degree || '—') + '</td><td>' + fmtD(s.reg) + '</td><td>' + fmtD(s.orig_end) + '</td><td>' + fmtD(s.last_ext_end) + '</td><td>' + fmtD(s.t.end) + '</td><td>' + (s.t.end ? fmtMonths(s.t.months) : '—') + '</td><td>' + esc(s.t.label) + '</td>' +
+      '<td><div class="ar">' + esc(s.title_ar || '—') + '</div>' + (s.title_en ? '<div class="en">' + esc(s.title_en) + '</div>' : '') + '</td>' +
+      '<td class="ar">' + esc(s.sup.map(x => x.name).join('\n') || '—') + '</td><td>' + esc(s.actions || '—') + '</td></tr>').join('');
+    const inner = headHtml() +
+      '<h1>بيان طلاب الدراسات العليا</h1>' +
+      '<div style="display:flex;justify-content:space-between;font-size:8.5pt;margin-bottom:4pt"><span>العدد: ' + rows.length + '</span><span>التاريخ: ' + fmtD(todayIso()) + '</span><span>' + esc(filterLabel()) + '</span></div>' +
+      '<table class="tt"><thead><tr>' + th.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
+    printDoc(inner, { landscape: true, title: 'طلاب-الدراسات-العليا' });
+  }
+  function filterLabel() {
+    const p = [];
+    if (S.deg) p.push('الدرجة: ' + S.deg);
+    if (S.st) p.push('الحالة: ' + (S.st === 'level:soon' ? 'قرب الانتهاء + متأخر' : S.st));
+    if (S.yr) p.push('سنة القيد: ' + S.yr);
+    if (S.q) p.push('بحث: ' + S.q);
+    if (S.tab === 'new') p.push('الجدد');
+    if (S.tab === 'soon') p.push('قرب الانتهاء');
+    if (S.tab === 'late') p.push('متأخر');
+    if (S.tab === 'done') p.push('منتهي');
+    return p.length ? p.join(' • ') : 'كل الطلاب';
+  }
+  function loadXlsx() {
+    if (window.XLSX) return Promise.resolve();
+    return new Promise((ok, no) => {
+      const x = document.createElement('script');
+      x.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+      x.onload = ok;
+      x.onerror = () => no(Error('تعذر تحميل مكتبة Excel — تحقق من الاتصال، أو استخدم ملف CSV.'));
+      document.head.appendChild(x);
+    });
+  }
+  const dl = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500); };
+  const EXPORT_COLS = ['الاسم', 'الاسم بالإنجليزية', 'الدرجة', 'تاريخ التسجيل', 'المدة النظامية (سنوات)', 'انتهاء القيد الأصلي', 'المد الأول', 'المد الثاني', 'تاريخ انتهاء آخر مد', 'تاريخ الانتهاء الحالي', 'باقي المدة (أشهر)', 'باقي المدة', 'الحالة', 'التصنيف', 'عنوان الرسالة (عربي)', 'عنوان الرسالة (إنجليزي)', 'المشرفون', 'الإجراءات المتبقية', 'ملاحظات'];
+  const exportRow = s => [s.name, s.name_en, s.degree, fmtD(s.reg), s.t.term, fmtD(s.orig_end), (s.ext1 && s.ext1.text) || '', (s.ext2 && s.ext2.text) || '', fmtD(s.last_ext_end), fmtD(s.t.end), s.t.months == null ? '' : s.t.months, s.t.end ? fmtMonths(s.t.months) : '', s.status, s.t.label, s.title_ar, s.title_en, s.sup.map(x => (x.rank ? x.rank + ' / ' : '') + x.name).join(' | '), s.actions, s.notes];
+  function exportExcel() {
+    const rows = view(); if (!rows.length) return alert('لا يوجد طلاب في الفلتر الحالي.');
+    if (!CAN(MOD, 'export')) { if (!confirm('ليست لديك صلاحية التصدير. هل تريد المتابعة بصفتك مديرًا؟')) return; }
+    const data = [EXPORT_COLS].concat(rows.map(exportRow));
+    loadXlsx().then(() => {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      ws['!cols'] = EXPORT_COLS.map((c, i) => ({ wch: i === 0 ? 26 : i >= 14 ? 40 : 16 }));
+      XLSX.utils.book_append_sheet(wb, ws, 'طلاب الدراسات العليا');
+      dl(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }), 'طلاب-الدراسات-العليا-' + todayIso() + '.xlsx');
+    }).catch(() => {
+      const csv = '\ufeff' + data.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      dl(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'طلاب-الدراسات-العليا-' + todayIso() + '.csv');
+    });
+  }
+  function exportWord() {
+    const rows = view(); if (!rows.length) return alert('لا يوجد طلاب في الفلتر الحالي.');
+    const cols = ['م', 'اسم الطالب', 'الدرجة', 'التسجيل', 'آخر مد', 'الانتهاء', 'باقي المدة', 'الحالة', 'المشرفون'];
+    const body = rows.map((s, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(s.name) + '</td><td>' + esc(s.degree || '—') + '</td><td>' + fmtD(s.reg) + '</td><td>' + fmtD(s.last_ext_end) + '</td><td>' + fmtD(s.t.end) + '</td><td>' + (s.t.end ? fmtMonths(s.t.months) : '—') + '</td><td>' + esc(s.t.label) + '</td><td>' + esc(s.sup.map(x => x.name).join('، ')) + '</td></tr>').join('');
+    const inner = '<h1>بيان طلاب الدراسات العليا</h1><p>' + esc(filterLabel()) + ' — العدد: ' + rows.length + ' — التاريخ: ' + fmtD(todayIso()) + '</p>' +
+      '<table><thead><tr>' + cols.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + body + '</tbody></table>' +
+      '<p style="font-size:9pt">التفاصيل الكاملة (العنوانين والمدود والملاحظات) في تصدير Excel وفي «بيان الطالب» لكل طالب.</p>';
+    printDoc(inner, { word: true, title: 'طلاب-الدراسات-العليا-' + todayIso() });
+  }
+  /* ---------- تبويب المقارنة ---------- */
+  async function loadImportLogs() {
+    try { const all = await API('/records/' + MOD); return ((all && all.items) || []).filter(r => (r.data || {}).kind === 'imp' && !r.archived); }
+    catch (e) { return []; }
+  }
+  async function drawCompare() {
+    const bd = $('#r62Bd');
+    bd.innerHTML = '<div class="msg">جارٍ قراءة سجل الاستيراد…</div>';
+    const logs = await loadImportLogs();
+    logs.sort((a, b) => String((b.data || {}).at || '').localeCompare(String((a.data || {}).at || '')));
+    const last = logs[0];
+    const lb = S.batch;
+    const byStampNew = S.stu.filter(s => lb && s.batch === lb && s.first === lb);
+    const byStampChg = S.stu.filter(s => lb && s.batch === lb && s.first !== lb && (s.chg || []).length);
+    let head = '', body = '';
+    if (last) {
+      const d = last.data || {};
+      const list = (arr, cls) => (arr || []).length ? arr.map(x => '<li>' + esc(typeof x === 'string' ? x : x.name) + (x && x.fields ? ' <span style="color:#8a5a06">(' + esc(x.fields.join('، ')) + ')</span>' : '') + '</li>').join('') : '<li style="color:#8a93a3">لا شيء</li>';
+      head = '<div class="note">آخر استيراد: <b>' + fmtD(String(d.at || '').slice(0, 10)) + '</b> — بواسطة ' + esc(d.by || '—') + ' — الملف: ' + esc(d.file || '—') + ' — الصفوف: ' + (d.total || 0) + '</div>';
+      body = '<div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' +
+        '<div class="card" style="cursor:default"><b style="color:#1b7a3d">جديد في الملف (' + (d.nNew || 0) + ')</b><ul style="margin:6px 0;padding-inline-start:18px;font-size:12.5px">' + list(d.newList) + '</ul></div>' +
+        '<div class="card" style="cursor:default"><b style="color:#8a5a06">موجود واتغيرت بياناته (' + (d.nChg || 0) + ')</b><ul style="margin:6px 0;padding-inline-start:18px;font-size:12.5px">' + list(d.chgList) + '</ul></div>' +
+        '<div class="card" style="cursor:default"><b style="color:#a22d26">في النظام ومش في آخر ملف (' + (d.nMissing || 0) + ')</b><ul style="margin:6px 0;padding-inline-start:18px;font-size:12.5px">' + list(d.missList) + '</ul><div style="font-size:11.5px;color:#5b6b82">قد يكونون منحوا أو حُذفوا من الملف — راجعهم قبل أي إجراء.</div></div>' +
+        '</div>';
+    } else {
+      head = '<div class="note">لم يُسجَّل استيراد بعد. اضغط «استيراد ملف Word / Excel» من الجدول: اختار الملف، راجع، احفظ.</div>';
+      body = '<div class="card" style="cursor:default"><b>ما هو موجود في النظام الآن (' + S.stu.length + ')</b><ul style="margin:6px 0;padding-inline-start:18px;font-size:12.5px">' + (S.stu.length ? S.stu.slice(0, 60).map(s => '<li>' + esc(s.name) + ' — ' + esc(s.degree || '—') + '</li>').join('') : '<li style="color:#8a93a3">لا يوجد</li>') + '</ul></div>';
+    }
+    const stamp = '<div class="note" style="margin-top:10px">مؤشرات من السجلات نفسها: جديد آخر دفعة <b>' + byStampNew.length + '</b> — تغيّر في آخر دفعة <b>' + byStampChg.length + '</b> — إجمالي الطلاب <b>' + S.stu.length + '</b>.</div>';
+    bd.innerHTML = head + body + stamp;
+  }
+
+  /* ---------- قراءة الملفات ---------- */
+  function parseDelimited(text) {
+    const t = String(text || '').replace(/^\uFEFF/, '');
+    const first = (t.split(/\r?\n/).find(l => l.trim()) || '');
+    const counts = { ',': 0, ';': 0, '\t': 0 };
+    let q = false;
+    for (const ch of first) { if (ch === '"') q = !q; else if (!q && ch in counts) counts[ch]++; }
+    const d = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || ',';
+    const rows = []; let row = [], cell = '', inQ = false, i = 0;
+    while (i < t.length) {
+      const c = t[i];
+      if (inQ) { if (c === '"') { if (t[i + 1] === '"') { cell += '"'; i += 2; continue; } inQ = false; i++; continue; } cell += c; i++; continue; }
+      if (c === '"') { inQ = true; i++; continue; }
+      if (c === d) { row.push(cell); cell = ''; i++; continue; }
+      if (c === '\r') { i++; continue; }
+      if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; i++; continue; }
+      cell += c; i++;
+    }
+    row.push(cell); rows.push(row);
+    return rows.filter(r => r.some(x => String(x).trim() !== ''));
+  }
+  async function unzipEntry(buf, want) {
+    const dv = new DataView(buf), u8 = new Uint8Array(buf);
+    let eocd = -1;
+    for (let i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) { if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; } }
+    if (eocd < 0) throw Error('الملف ليس مستند Word صالحًا.');
+    let p = dv.getUint32(eocd + 16, true);
+    const n = dv.getUint16(eocd + 10, true), dec = new TextDecoder();
+    for (let k = 0; k < n; k++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+      const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+      const lo = dv.getUint32(p + 42, true), fn = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+      if (fn === want) {
+        const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true);
+        const data = u8.subarray(start, start + csize);
+        if (method === 0) return data;
+        if (method !== 8) throw Error('نوع ضغط غير مدعوم داخل الملف.');
+        if (typeof DecompressionStream === 'undefined') throw Error('المتصفح لا يدعم فك ضغط Word — استخدم Excel أو CSV.');
+        return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      }
+      p += 46 + nlen + elen + clen;
+    }
+    throw Error('لم أجد محتوى المستند داخل الملف.');
+  }
+  function docxRows(xml) {
+    const dec = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const cellText = tc => {
+      const paras = tc.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || [tc];
+      return paras.map(p => {
+        let out = '';
+        const re = /<w:(t|tab|br|cr)(?:\s[^>]*)?>(?:(.*?)<\/w:\1>)?/g;
+        let m;
+        while ((m = re.exec(p))) out += m[1] === 't' ? dec(String(m[2] || '').replace(/<[^>]+>/g, '')) : m[1] === 'tab' ? '\t' : '\n';
+        return out.replace(/[ \u00a0]+/g, ' ').trim();
+      }).filter(Boolean).join('\n');
+    };
+    const tables = xml.match(/<w:tbl>[\s\S]*?<\/w:tbl>/g) || [];
+    const best = [];
+    tables.forEach(t => {
+      const trs = t.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || [];
+      const rows = trs.map(tr => (tr.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || []).map(cellText));
+      if (rows.length > best.length) { best.length = 0; rows.forEach(r => best.push(r)); }
+    });
+    if (best.length) return best;
+    return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).map(p => cellText(p)).filter(Boolean)
+      .map(line => line.split(/\s*[|\t;]\s*|\s{3,}/).map(s => s.trim()).filter((x, i, a) => x !== '' || i < a.length - 1));
+  }
+  async function readTable(file) {
+    const nm = String(file.name || '').toLowerCase();
+    if (nm.endsWith('.docx')) {
+      const xml = new TextDecoder().decode(await unzipEntry(await file.arrayBuffer(), 'word/document.xml'));
+      return { rows: docxRows(xml), kind: 'word' };
+    }
+    if (nm.endsWith('.doc')) throw Error('صيغة .doc القديمة غير مدعومة — احفظ الملف .docx أو Excel.');
+    if (nm.endsWith('.csv') || nm.endsWith('.tsv') || nm.endsWith('.txt')) return { rows: parseDelimited(await file.text()), kind: 'csv' };
+    await loadXlsx();
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    const sn = wb.SheetNames.find(x => !/تعليمات|قوالب|قوائم/.test(x)) || wb.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
+    return { rows: rows, kind: 'excel' };
+  }
+  /* تشابه الأسماء */
+  function simScore(a, b) {
+    const A = String(a || '').split(' ').filter(Boolean), B = String(b || '').split(' ').filter(Boolean);
+    if (!A.length || !B.length) return 0;
+    const setB = new Set(B);
+    const common = A.filter(x => setB.has(x)).length;
+    let s = common / Math.max(A.length, B.length);
+    if (nameKey(a) === nameKey(b)) return 1;
+    if (A[0] === B[0] && A[A.length - 1] === B[B.length - 1] && common >= 2) s = Math.max(s, 0.8);
+    return s;
+  }
+  function bestMatch(name, recs) {
+    const k = nameKey(name);
+    let best = null, score = 0;
+    recs.forEach(r => {
+      const s = recFromRecordName(r);
+      if (!s) return;
+      const sc = nameKey(s) === k ? 1 : simScore(name, s);
+      if (sc > score) { score = sc; best = r; }
+    });
+    return score >= 0.6 ? { rec: best, score: score } : null;
+  }
+  const recFromRecordName = r => oneLine(((r.data || {}).name) || ((r.data || {}).researcher) || r.title || '');
+  /* ---------- معالج الاستيراد ---------- */
+  const IMP = { items: [], map: null, deg: '', file: '', busy: false, councils: null, header: -1, kind: '' };
+  function importOpen() {
+    if (!CAN(MOD, 'create') && !CAN(MOD, 'edit')) return alert('ليست لديك صلاحية الإضافة أو التعديل في وحدة الدراسات العليا.');
+    $('#r62Bars').innerHTML = '';
+    IMP.items = []; IMP.councils = null;
+    $('#r62Bd').innerHTML = backBar('استيراد طلاب من Word أو Excel',
+      '<button class="b" type="button" id="r62Tpl">⬇ قالب Excel</button>') +
+      '<div class="note">خطوتان: اختار الملف، راجع، احفظ. الملف يُقرأ داخل المتصفح ولا يُرفع لأي جهة، ولا يُحفظ أي طالب قبل ضغط «حفظ».</div>' +
+      '<div style="background:#fff;border:1px solid #e2e8f1;border-radius:12px;padding:14px">' +
+      '<p style="margin:0 0 8px;font-size:13px"><b>الملفات المقبولة:</b> Word (docx) — Excel (xlsx/xls) — CSV.</p>' +
+      '<p style="margin:0 0 10px;font-size:12.5px;color:#5b6b82">العمود الأول لازم يكون عناوين: اسم الطالب، تاريخ التسجيل، عنوان الرسالة، المشرفين، انتهاء القيد الأصلي، المد الأول، المد الثاني، تاريخ انتهاء آخر مد، الحالة الحالية، الإجراءات المتبقية، ملاحظات. أي عمود ناقص يفضل فاضي، والترتيب مش مهم.</p>' +
+      '<input type="file" id="r62File" accept=".docx,.xlsx,.xls,.csv,.tsv,.txt" style="display:block;max-width:100%;font:13px inherit">' +
+      '<div class="msg" id="r62ImpMsg"></div></div>';
+    $('#r62Back').onclick = () => render();
+    const t = $('#r62Tpl'); if (t) t.onclick = templateXlsx;
+    $('#r62File').onchange = e => { const f = e.target.files[0]; if (f) impRead(f); };
+  }
+  function templateXlsx() {
+    const head = ['اسم الطالب', 'الدرجة', 'تاريخ التسجيل', 'عنوان الرسالة', 'المشرفين', 'انتهاء القيد الأصلي', 'المد الأول', 'المد الثاني (التاريخ/المدة)', 'تاريخ انتهاء آخر مد', 'الحالة الحالية', 'الإجراءات المتبقية', 'ملاحظات'];
+    const sample = ['مثال: محمد أحمد علي', 'ماجستير', '15/9/2024', 'عنوان الرسالة بالعربية\nTitle in English', 'أ.د / اسم المشرف الأول\nد / اسم المشرف الثاني', '15/9/2027', '', '', '', 'قيد التسجيل', 'التشكيل والمنح', ''];
+    loadXlsx().then(() => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, sample]), 'الطلاب');
+      dl(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/octet-stream' }), 'قالب-طلاب-الدراسات-العليا.xlsx');
+    }).catch(() => {
+      const csv = '\ufeff' + [head, sample].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      dl(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'قالب-طلاب-الدراسات-العليا.csv');
+    });
+  }
+  async function loadCouncils() {
+    if (IMP.councils) return IMP.councils;
+    try {
+      const [c, a] = await Promise.all([API('/records/councils'), API('/records/agenda')]);
+      IMP.councils = { councils: (c.items || []).filter(x => !x.archived), agenda: (a.items || []).filter(x => !x.archived) };
+    } catch (e) { IMP.councils = { councils: [], agenda: [], err: (e && e.message) || String(e) }; }
+    return IMP.councils;
+  }
+  function councilHits(s, C) {
+    if (!C || !C.agenda.length) return [];
+    const nm = nameKey(s.name);
+    if (nm.length < 6) return [];
+    const byId = {}; C.councils.forEach(c => byId[c.id] = c);
+    const hits = [];
+    C.agenda.forEach(a => {
+      const txt = nameKey(String(a.title || '') + ' ' + String((a.data || {}).details || '') + ' ' + String((a.data || {}).text || ''));
+      if (!txt) return;
+      const parts = nm.split(' ').filter(x => x.length > 2);
+      const common = parts.filter(x => txt.indexOf(x) >= 0).length;
+      if (common < Math.min(2, parts.length)) return;
+      const c = byId[a.parent_id] || null, d = (c && c.data) || {};
+      const n = norm(a.title + ' ' + ((a.data || {}).details || ''));
+      const kind = /مد فتره|تمديد|مد التسجيل/.test(n) ? 'مد' : /منح|منحت|تمت المناقشه|لجنه المناقشه/.test(n) ? 'منح/مناقشة' : /وقف/.test(n) ? 'وقف قيد' : /تسجيل|قيد/.test(n) ? 'تسجيل' : 'موضوع';
+      hits.push({ no: d.number || '', date: d.date || '', kind: kind, title: oneLine(a.title || '').slice(0, 90) });
+    });
+    return hits.slice(0, 3);
+  }
+  async function impRead(file) {
+    const msg = $('#r62ImpMsg');
+    msg.textContent = 'جارٍ قراءة الملف…';
+    IMP.file = file.name;
+    try {
+      const t = await readTable(file);
+      if (!t.rows || !t.rows.length) { msg.textContent = 'الملف فاضي أو غير مقروء.'; return; }
+      let hi = -1, map = {};
+      for (let i = 0; i < Math.min(t.rows.length, 20); i++) {
+        const m = mapHeader(t.rows[i] || []);
+        if (isHeaderRow(m)) { hi = i; map = m; break; }
+      }
+      if (hi < 0) { msg.textContent = 'لم أجد صف عناوين واضح. لازم يكون فيه عمود «اسم الطالب» على الأقل (ويُفضّل تاريخ التسجيل أو عنوان الرسالة).'; return; }
+      IMP.kind = t.kind; IMP.map = map; IMP.header = hi;
+      const degFile = /دكتور/.test(norm(file.name)) ? 'دكتوراه' : /ماجستير/.test(norm(file.name)) ? 'ماجستير' : '';
+      IMP.deg = degFile;
+      const items = [];
+      for (let i = hi + 1; i < t.rows.length; i++) {
+        const row = t.rows[i] || [];
+        row.__n = i + 1;
+        const s = rowToStudent(row, map, degFile);
+        if (!s.name && !s.title_ar && !s.reg) continue;
+        s.row = i + 1;
+        items.push(s);
+      }
+      if (!items.length) { msg.textContent = 'لم أجد صفوفًا بعد صف العناوين.'; return; }
+      msg.textContent = 'جارٍ المطابقة مع الموجود في النظام وقراءة المحاضر…';
+      const [recs, C] = await Promise.all([loadRecords(), loadCouncils()]);
+      const stu = recs.map(recToStudent);
+      items.forEach(s => {
+        s.council = councilHits(s, C);
+        const exact = recs.find(r => nameKey(recFromRecordName(r)) === nameKey(s.name));
+        if (exact) {
+          const old = stu.find(x => x.id === exact.id) || recToStudent(exact);
+          s.rec = exact; s.old = old; s.diff = diffOf(old, s);
+          s.status = s.diff.length ? 'chg' : 'same';
+          s.keep = 'new';
+        } else {
+          const bm = bestMatch(s.name, recs);
+          if (bm && bm.score >= 0.6) {
+            const old = stu.find(x => x.id === bm.rec.id) || recToStudent(bm.rec);
+            s.rec = bm.rec; s.old = old; s.sim = Math.round(bm.score * 100);
+            s.diff = diffOf(old, s);
+            s.status = bm.score >= 0.8 ? 'similar' : 'maybe';
+            s.keep = bm.score >= 0.8 ? 'new' : 'add';
+          } else { s.status = 'new'; s.rec = null; s.diff = []; }
+        }
+        if (!s.name) s.status = 'bad';
+        s.pick = s.status !== 'bad' && s.status !== 'same';
+        if (s.status === 'same') s.pick = false;
+      });
+      IMP.items = items;
+      impReview(C);
+    } catch (e) { msg.textContent = 'تعذر قراءة الملف: ' + ((e && e.message) || e); }
+  }
+  const IMP_LABEL = { new: ['جديد', '#1b7a3d'], chg: ['متغير', '#8a5a06'], same: ['مطابق', '#5b6b82'], similar: ['اسم مشابه', '#7a4b8a'], maybe: ['شبيه — راجع', '#7a4b8a'], bad: ['غير صالح', '#a22d26'] };
+  function impReview(C) {
+    const it = IMP.items;
+    const n = k => it.filter(x => x.status === k).length;
+    const chip = (k, c) => '<span class="pill" style="color:' + c + ';background:#f2f5fa">' + k + ': ' + c + '</span>';
+    const sum = '<div class="note" style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<b>الملف: ' + esc(IMP.file) + '</b>' +
+      '<span>صفوف: ' + it.length + '</span><span style="color:#1b7a3d">جديد: ' + n('new') + '</span>' +
+      '<span style="color:#8a5a06">متغير: ' + n('chg') + '</span><span>مطابق: ' + n('same') + '</span>' +
+      '<span style="color:#7a4b8a">اسم مشابه: ' + n('similar') + n('maybe') + '</span><span style="color:#a22d26">غير صالح: ' + n('bad') + '</span>' +
+      (IMP.deg ? '<span>الدرجة: ' + IMP.deg + '</span>' : '') + '</div>' +
+      (C && C.err ? '<div class="note" style="background:#fdf3e2;border-color:#e8cfa4;color:#8a5a06">تعذرت قراءة المحاضر (' + esc(C.err) + ')، فالمقارنة مع المحاضر غير متاحة الآن.</div>' : '');
+    const degSel = IMP.deg ? '' : '<select id="impDeg" style="padding:7px;border:1px solid #d7dfea;border-radius:9px;font:13px inherit"><option value="">— اختر الدرجة —</option><option value="ماجستير">ماجستير</option><option value="دكتوراه">دكتوراه</option></select>';
+    const rows = it.map((s, i) => {
+      const L = IMP_LABEL[s.status] || IMP_LABEL.new;
+      const diff = (s.diff || []).length ? '<div style="margin-top:4px;font-size:11.5px;color:#41506a">' + s.diff.slice(0, 6).map(d => '<div><b>' + esc(d.label) + ':</b> <span style="color:#a22d26">' + esc(String(d.old || '—').slice(0, 60)) + '</span> ← <span style="color:#1b7a3d">' + esc(String(d.new || '—').slice(0, 60)) + '</span></div>').join('') + '</div>' : '';
+      const ch = s.council && s.council.length ? '<div style="margin-top:4px;font-size:11px;color:#5b4b8a">في المحاضر: ' + s.council.map(x => 'مجلس ' + esc(x.no || '؟') + (x.date ? ' (' + fmtD(x.date) + ')' : '') + ' — ' + esc(x.kind)).join(' · ') + '</div>' : '';
+      const sim = s.sim ? '<div style="font-size:11px;color:#7a4b8a">تشابه الاسم: ' + s.sim + '%</div>' : '';
+      const choice = (s.status === 'chg' || s.status === 'similar' || s.status === 'maybe') ?
+        '<div style="margin-top:4px;font-size:11.5px"><label><input type="radio" name="k' + i + '" data-k="' + i + '" value="new"' + (s.keep === 'new' ? ' checked' : '') + '> خد الجديد</label> <label style="margin-inline-start:8px"><input type="radio" name="k' + i + '" data-k="' + i + '" value="old"' + (s.keep === 'old' ? ' checked' : '') + '> خلي القديم</label></div>' : '';
+      const fl = (s.flags || []).length ? '<div style="font-size:11px;color:#8a5a06">⚠ ' + esc(s.flags.map(f => f.t).join(' | ')) + '</div>' : '';
+      return '<tr><td><input type="checkbox" data-p="' + i + '"' + (s.pick ? ' checked' : '') + (s.status === 'bad' ? ' disabled' : '') + '></td>' +
+        '<td><input type="text" data-n="' + i + '" value="' + esc(s.name) + '" style="width:100%;border:1px solid #d7dfea;border-radius:7px;padding:4px 6px;font:12.5px inherit">' + sim + fl + '</td>' +
+        '<td>' + esc(s.degree || IMP.deg || '—') + '</td>' +
+        '<td>' + fmtD(s.reg) + '</td>' +
+        '<td><span class="pill" style="background:' + L[1] + ';color:#fff">' + L[0] + '</span>' + choice + ch + diff + '</td></tr>';
+    }).join('');
+    const seen = {};
+    it.forEach(s => { if (s.rec) seen[s.rec.id] = 1; });
+    const missing = S.stu.filter(x => !seen[x.id]);
+    $('#r62Bd').innerHTML = sum +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 8px">' + degSel +
+      '<button class="b pri" type="button" id="impSave">حفظ المحدد (0)</button>' +
+      '<button class="b" type="button" id="impAll">تحديد الكل</button>' +
+      '<button class="b" type="button" id="impNone">إلغاء التحديد</button>' +
+      '<button class="b" type="button" id="impBack">ملف آخر</button>' +
+      '<span class="msg" id="impMsg2"></span></div>' +
+      '<table class="t"><thead><tr><th style="width:30px"></th><th>الاسم (قابل للتعديل)</th><th>الدرجة</th><th>التسجيل</th><th>الحالة والمقارنة</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      (missing.length ? '<div class="note" style="margin-top:10px">في النظام ومش في هذا الملف (' + missing.length + '): ' + esc(missing.slice(0, 40).map(x => x.name).join('، ')) + (missing.length > 40 ? '…' : '') + '<br>لن يُحذف أو يتغير أي منهم.</div>' : '');
+    const btn = $('#impSave');
+    const refresh = () => {
+      const k = IMP.items.filter(x => x.pick && x.status !== 'bad').length;
+      btn.textContent = 'حفظ المحدد (' + k + ')';
+      btn.disabled = !k;
+    };
+    $$('#r62Bd [data-p]').forEach(b => b.onchange = () => { IMP.items[+b.getAttribute('data-p')].pick = b.checked; refresh(); });
+    $$('#r62Bd [data-n]').forEach(inp => inp.oninput = () => { IMP.items[+inp.getAttribute('data-n')].name = inp.value; });
+    $$('#r62Bd [data-k]').forEach(r => r.onchange = () => { IMP.items[+r.getAttribute('data-k')].keep = r.value; });
+    const ds = $('#impDeg'); if (ds) ds.onchange = () => { IMP.deg = ds.value; };
+    $('#impAll').onclick = () => { IMP.items.forEach(x => { if (x.status !== 'bad') x.pick = true; }); impReview(C); };
+    $('#impNone').onclick = () => { IMP.items.forEach(x => x.pick = false); impReview(C); };
+    $('#impBack').onclick = importOpen;
+    btn.onclick = () => impSave();
+    refresh();
+  }
+  async function impSave() {
+    const sel = IMP.items.filter(x => x.pick && x.status !== 'bad');
+    if (!sel.length) return;
+    if (!IMP.deg && sel.some(x => !x.degree)) return alert('حدد الدرجة (ماجستير/دكتوراه) قبل الحفظ.');
+    if (!confirm('حفظ ' + sel.length + ' صفًا؟\nجديد: ' + sel.filter(x => !x.rec).length + ' — تحديث: ' + sel.filter(x => x.rec).length)) return;
+    const batch = new Date().toISOString();
+    const by = oneLine(ME().name || ME().email || 'مستخدم');
+    const btn = $('#impSave'); if (btn) btn.disabled = true;
+    const msg = $('#impMsg2');
+    let okN = 0, okU = 0, kept = 0; const fail = [];
+    const newList = [], chgList = [];
+    for (let i = 0; i < sel.length; i++) {
+      const s = sel[i];
+      if (msg) msg.textContent = 'جارٍ الحفظ ' + (i + 1) + ' من ' + sel.length + '…';
+      try {
+        if (!s.rec) {
+          await createStudent(s, batch);
+          okN++; newList.push(s.name);
+        } else {
+          if (s.keep === 'old') { kept++; continue; }
+          const chg = (s.diff || []).length ? s.diff : [];
+          const rec = S.recs.find(r => r.id === s.rec.id) || s.rec;
+          if (rec.status === 'معتمد') { fail.push(s.name + ': السجل معتمد — افتحه للتعديل من صفحته ثم أعد الاستيراد.'); continue; }
+          await updateStudent(rec, s, batch, chg);
+          okU++; chgList.push({ name: s.name, fields: chg.map(c => c.label) });
+        }
+      } catch (e) { fail.push(s.name + ': ' + ((e && e.message) || e)); }
+    }
+    const seenKeys = {};
+    sel.forEach(s => { if (s.rec) seenKeys[s.rec.id] = 1; });
+    const missing = S.stu.filter(x => !seenKeys[x.id]).map(x => x.name);
+    try {
+      await API('/records/' + MOD, 'POST', {
+        title: 'استيراد طلاب — ' + fmtD(todayIso()), status: 'مسودة', data: {
+          kind: 'imp', at: batch, by: by, file: IMP.file, total: IMP.items.length,
+          nNew: okN, nChg: okU, nKept: kept, nMissing: missing.length,
+          newList: newList, chgList: chgList, missList: missing
+        }
+      });
+    } catch (e) { }
+    impDone(okN, okU, kept, fail);
+    await load(true);
+  }
+  function impDone(okN, okU, kept, fail) {
+    $('#r62Bd').innerHTML = '<div class="note" style="background:#eaf6ee;border-color:#bfe0c9;color:#1b7a3d;font-size:13px"><b>تم الحفظ.</b> جديد: ' + okN + ' — محدَّث: ' + okU + (kept ? ' — احتفظت بالقديم: ' + kept : '') + '.</div>' +
+      (fail.length ? '<div class="note" style="background:#fdeeed;border-color:#e6b8b4;color:#a22d26"><b>لم يُحفظ ' + fail.length + ':</b><br>' + fail.slice(0, 20).map(f => '• ' + esc(f)).join('<br>') + '</div>' : '') +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="b pri" type="button" id="impGo">الجدول</button><button class="b" type="button" id="impCmp">تبويب المقارنة</button><button class="b" type="button" id="impMore">استيراد ملف آخر</button></div>';
+    $('#impGo').onclick = () => { S.tab = 'all'; render(); };
+    $('#impCmp').onclick = () => { S.tab = 'cmp'; render(); };
+    $('#impMore').onclick = importOpen;
+  }
+  /* ---------- الشريط الجانبي ---------- */
+  const NAV_ID = 'r62Nav';
+  const ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+  function navAllowed() {
+    try {
+      return document.body && document.body.dataset && document.body.dataset.irshadApproved === 'true'
+        && (CAN(MOD, 'view') || CAN(MOD, 'create') || CAN(MOD, 'edit'));
+    } catch (e) { return false; }
+  }
+  function navTick() {
+    if (!navAllowed()) return;
+    const nv = document.querySelector('.sidebar nav');
+    if (!nv || nv.querySelector('#' + NAV_ID)) return;
+    let g = nv.querySelector('#rs-navg');
+    if (!g) {
+      g = document.createElement('div'); g.className = 'nav-group'; g.id = 'r62NavG';
+      const cap = document.createElement('div'); cap.className = 'nav-caption'; cap.textContent = 'الدراسات العليا';
+      g.appendChild(cap); nv.appendChild(g);
+    }
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'nav-item'; b.id = NAV_ID;
+    b.title = 'طلاب الدراسات العليا — الجدول والمدود والمقارنة';
+    b.innerHTML = ICON + '<span>طلاب الدراسات العليا</span>';
+    b.onclick = () => {
+      open();
+      const sc = document.querySelector('.nav-scrim');
+      if (sc) sc.click();
+    };
+    g.appendChild(b);
+  }
+  /* ---------- التشغيل ---------- */
+  try { css(); } catch (e) { }
+  setInterval(navTick, 1500);
+  setTimeout(navTick, 1200);
+  window.IRSHAD_PG = {
+    open: open, close: close, reload: () => load(true),
+    _test: {
+      norm: norm, nameKey: nameKey, parseDate: parseDate, datesIn: datesIn, parseSup: parseSup,
+      splitTitle: splitTitle, parseExt: parseExt, mapHeader: mapHeader, rowToStudent: rowToStudent,
+      trackOf: trackOf, durations: durations, monthsBetween: monthsBetween, fmtMonths: fmtMonths,
+      rowFlags: rowFlags, diffOf: diffOf
+    }
+  };
+})();
+
+</script>
 </body></html>
