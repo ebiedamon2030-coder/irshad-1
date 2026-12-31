@@ -17728,8 +17728,7 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
   const ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
   function navAllowed() {
     try {
-      return document.body && document.body.dataset && document.body.dataset.irshadApproved === 'true'
-        && (CAN(MOD, 'view') || CAN(MOD, 'create') || CAN(MOD, 'edit'));
+      return !!(document.body && document.body.dataset && document.body.dataset.irshadApproved === 'true');
     } catch (e) { return false; }
   }
   function navTick() {
@@ -17754,9 +17753,18 @@ body.rqNotice #irshadUpd,body.rqNotice .rqTopNotice{transition:top .15s}
     g.appendChild(b);
   }
   /* ---------- التشغيل ---------- */
+  /* فتح مباشر بالرابط: .../#postgrad */
+  let lastHash = '';
+  function hashTick() {
+    const h = String(location.hash || '');
+    if (h === lastHash) return;
+    lastHash = h;
+    if (/#(postgrad|pg|طلاب)/i.test(h) && navAllowed()) open();
+  }
   try { css(); } catch (e) { }
-  setInterval(navTick, 1500);
-  setTimeout(navTick, 1200);
+  setInterval(function () { navTick(); hashTick(); }, 900);
+  setTimeout(function () { navTick(); hashTick(); }, 600);
+  try { new MutationObserver(function () { navTick(); hashTick(); }).observe(document.documentElement, { childList: true, subtree: true }); } catch (e) { }
   window.IRSHAD_PG = {
     open: open, close: close, reload: () => load(true),
     _test: {
